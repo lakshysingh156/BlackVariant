@@ -1,0 +1,44 @@
+"""FastAPI application factory.
+
+The server never executes user agent code. Agent code runs only in the user's own
+process (laptop or CI), which uploads traces and results here. See ADR 0002.
+"""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from blackvariant import __version__
+from blackvariant.api.errors import register_error_handlers
+from blackvariant.api.health import router as health_router
+from blackvariant.api.middleware import RequestContextMiddleware
+from blackvariant.config import Settings, get_settings
+from blackvariant.logging import configure_logging, get_logger
+
+logger = get_logger(__name__)
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved = settings if settings is not None else get_settings()
+    configure_logging(level=resolved.log_level)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        logger.info("app.started", environment=resolved.environment, version=__version__)
+        yield
+        logger.info("app.stopped")
+
+    app = FastAPI(
+        title="Blackvariant API",
+        version=__version__,
+        docs_url="/v1/docs",
+        openapi_url="/v1/openapi.json",
+        redoc_url=None,
+        lifespan=lifespan,
+    )
+    app.state.settings = resolved
+    app.add_middleware(RequestContextMiddleware)
+    register_error_handlers(app)
+    app.include_router(health_router)
+    return app
