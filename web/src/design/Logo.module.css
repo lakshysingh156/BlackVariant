@@ -1,0 +1,26 @@
+.mark {
+  display: inline-flex;
+  flex: none;
+  color: var(--bv-fg);
+}
+
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  color: var(--bv-fg);
+  font-size: var(--bv-text-md);
+  font-weight: var(--bv-weight-semibold);
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.wordmark:hover {
+  color: var(--bv-fg);
+  text-decoration: none;
+}
+
+.wordmarkMuted {
+  color: var(--bv-muted);
+  font-weight: var(--bv-weight-regular);
+}

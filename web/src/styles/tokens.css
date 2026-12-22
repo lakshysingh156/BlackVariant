@@ -1,0 +1,176 @@
+/*
+ * Blackvariant design tokens. Single source of truth for colour, type,
+ * spacing, radius, elevation substitutes, motion and layering.
+ * Components must consume these variables and never hardcode values.
+ *
+ * Every colour pair used for text or meaningful UI is contrast-tested in
+ * src/styles/tokens.test.ts. Change a value here and that test tells you
+ * whether the change still meets WCAG AA.
+ */
+
+:root {
+  color-scheme: dark;
+
+  /* Surfaces: near-black steps, lowest to highest elevation */
+  --bv-bg: #101012;
+  --bv-surface: #161619;
+  --bv-surface-2: #1c1c20;
+  --bv-surface-3: #24242a;
+  --bv-surface-hover: #1f1f24;
+
+  /* Ink */
+  --bv-fg: #e4e4e7;
+  --bv-muted: #9c9ca6;
+  --bv-subtle: #85858f;
+  --bv-disabled: #5f5f69;
+
+  /* Hairlines */
+  --bv-border: rgba(255, 255, 255, 0.07);
+  --bv-border-strong: rgba(255, 255, 255, 0.13);
+
+  /* Accent: selection, links, information. Never decorative. */
+  --bv-accent: #79a8e6;
+  --bv-accent-hover: #93b9ee;
+  --bv-accent-ink: #0f141b;
+  --bv-accent-soft: rgba(121, 168, 230, 0.13);
+
+  /* Semantic */
+  --bv-success: #7cc79a;
+  --bv-success-soft: rgba(124, 199, 154, 0.13);
+  --bv-warning: #d2a55f;
+  --bv-warning-soft: rgba(210, 165, 95, 0.13);
+  --bv-danger: #e27982;
+  --bv-danger-hover: #ea8d95;
+  --bv-danger-ink: #1c1113;
+  --bv-danger-soft: rgba(226, 121, 130, 0.13);
+
+  /* Neutral soft fill (badges) */
+  --bv-neutral-soft: rgba(255, 255, 255, 0.06);
+
+  /* Primary action: neutral high contrast, not accent-coloured */
+  --bv-primary-bg: #e4e4e7;
+  --bv-primary-bg-hover: #f4f4f5;
+  --bv-primary-fg: #101012;
+
+  /* Overlays and focus */
+  --bv-overlay: rgba(0, 0, 0, 0.6);
+  --bv-selection: rgba(121, 168, 230, 0.28);
+  --bv-focus-ring: #79a8e6;
+
+  /* Type */
+  --bv-font-sans:
+    "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --bv-font-mono:
+    "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --bv-text-2xs: 11px;
+  --bv-text-xs: 12px;
+  --bv-text-sm: 13px;
+  --bv-text-md: 14px;
+  --bv-text-lg: 16px;
+  --bv-text-xl: 20px;
+  --bv-text-2xl: 24px;
+  --bv-text-3xl: 32px;
+  --bv-text-4xl: 44px;
+  --bv-text-5xl: 56px;
+
+  --bv-leading-tight: 1.2;
+  --bv-leading-snug: 1.35;
+  --bv-leading-normal: 1.5;
+  --bv-leading-relaxed: 1.6;
+
+  --bv-weight-regular: 400;
+  --bv-weight-medium: 500;
+  --bv-weight-semibold: 600;
+
+  /* Spacing: 4px base grid */
+  --bv-space-1: 4px;
+  --bv-space-2: 8px;
+  --bv-space-3: 12px;
+  --bv-space-4: 16px;
+  --bv-space-5: 20px;
+  --bv-space-6: 24px;
+  --bv-space-8: 32px;
+  --bv-space-10: 40px;
+  --bv-space-12: 48px;
+  --bv-space-16: 64px;
+  --bv-space-20: 80px;
+  --bv-space-24: 96px;
+
+  /* Radius: controls stay <= 6px, containers 12px */
+  --bv-radius-xs: 2px;
+  --bv-radius-sm: 4px;
+  --bv-radius-md: 6px;
+  --bv-radius-lg: 8px;
+  --bv-radius-xl: 12px;
+  --bv-radius-2xl: 14px;
+  --bv-radius-full: 9999px;
+
+  /* Control heights */
+  --bv-control-sm: 28px;
+  --bv-control-md: 32px;
+  --bv-control-lg: 40px;
+
+  /* Borders */
+  --bv-border-width: 1px;
+
+  /* Motion: subtle, short, reduced-motion aware */
+  --bv-duration-fast: 110ms;
+  --bv-duration-base: 180ms;
+  --bv-ease: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Layering */
+  --bv-z-sticky: 10;
+  --bv-z-dropdown: 30;
+  --bv-z-overlay: 40;
+  --bv-z-modal: 50;
+  --bv-z-tooltip: 60;
+
+  /* Layout */
+  --bv-content-max: 1120px;
+  --bv-sidebar-width: 220px;
+  --bv-topbar-height: 48px;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bv-bg: #f5f5f6;
+  --bv-surface: #fcfcfc;
+  --bv-surface-2: #efeff1;
+  --bv-surface-3: #e4e4e7;
+  --bv-surface-hover: #f1f1f3;
+
+  --bv-fg: #1d1d20;
+  --bv-muted: #55575f;
+  --bv-subtle: #63656d;
+  --bv-disabled: #a0a2a8;
+
+  --bv-border: rgba(24, 24, 27, 0.1);
+  --bv-border-strong: rgba(24, 24, 27, 0.18);
+
+  --bv-accent: #2c66a8;
+  --bv-accent-hover: #235590;
+  --bv-accent-ink: #ffffff;
+  --bv-accent-soft: rgba(44, 102, 168, 0.1);
+
+  --bv-success: #157a52;
+  --bv-success-soft: rgba(21, 122, 82, 0.1);
+  --bv-warning: #8a5a00;
+  --bv-warning-soft: rgba(138, 90, 0, 0.1);
+  --bv-danger: #c2313b;
+  --bv-danger-hover: #a92a33;
+  --bv-danger-ink: #ffffff;
+  --bv-danger-soft: rgba(194, 49, 59, 0.09);
+
+  --bv-neutral-soft: rgba(24, 24, 27, 0.06);
+
+  --bv-primary-bg: #1d1d20;
+  --bv-primary-bg-hover: #2e2e33;
+  --bv-primary-fg: #fcfcfc;
+
+  --bv-overlay: rgba(24, 24, 27, 0.35);
+  --bv-selection: rgba(44, 102, 168, 0.2);
+  --bv-focus-ring: #2c66a8;
+}

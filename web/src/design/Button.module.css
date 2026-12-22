@@ -1,0 +1,122 @@
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--bv-space-2);
+  border: var(--bv-border-width) solid transparent;
+  border-radius: var(--bv-radius-md);
+  font-family: var(--bv-font-sans);
+  font-weight: var(--bv-weight-medium);
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  user-select: none;
+  transition:
+    background-color var(--bv-duration-fast) var(--bv-ease),
+    border-color var(--bv-duration-fast) var(--bv-ease),
+    color var(--bv-duration-fast) var(--bv-ease);
+}
+
+.button:focus-visible {
+  outline: 2px solid var(--bv-focus-ring);
+  outline-offset: 2px;
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Sizes */
+
+.sm {
+  height: var(--bv-control-sm);
+  padding: 0 var(--bv-space-2);
+  font-size: var(--bv-text-xs);
+}
+
+.md {
+  height: var(--bv-control-md);
+  padding: 0 var(--bv-space-3);
+  font-size: var(--bv-text-sm);
+}
+
+.lg {
+  height: var(--bv-control-lg);
+  padding: 0 var(--bv-space-4);
+  font-size: var(--bv-text-md);
+}
+
+/* Variants */
+
+.primary {
+  background: var(--bv-primary-bg);
+  color: var(--bv-primary-fg);
+  border-color: transparent;
+}
+
+.primary:hover:not(:disabled) {
+  background: var(--bv-primary-bg-hover);
+}
+
+.secondary {
+  background: var(--bv-surface-2);
+  color: var(--bv-fg);
+  border-color: var(--bv-border);
+}
+
+.secondary:hover:not(:disabled) {
+  background: var(--bv-surface-3);
+  border-color: var(--bv-border-strong);
+}
+
+.ghost {
+  background: transparent;
+  color: var(--bv-muted);
+}
+
+.ghost:hover:not(:disabled) {
+  background: var(--bv-surface-2);
+  color: var(--bv-fg);
+}
+
+.danger {
+  background: var(--bv-danger);
+  color: var(--bv-danger-ink);
+  border-color: transparent;
+}
+
+.danger:hover:not(:disabled) {
+  background: var(--bv-danger-hover);
+}
+
+/* Loading spinner: a bordered ring rotated by CSS only, no blur or shadow. */
+
+.spinner {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--bv-radius-full);
+  animation: bv-spin 0.7s linear infinite;
+  flex: none;
+}
+
+@keyframes bv-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.6;
+  }
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+}

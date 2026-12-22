@@ -1,0 +1,58 @@
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  padding: 0 var(--bv-space-2);
+  border-radius: var(--bv-radius-sm);
+  font-size: var(--bv-text-2xs);
+  font-weight: var(--bv-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.dot {
+  padding: 0;
+  height: auto;
+  background: transparent;
+  gap: 6px;
+}
+
+.mono {
+  font-family: var(--bv-font-mono);
+  font-size: var(--bv-text-2xs);
+}
+
+.neutral {
+  background: var(--bv-neutral-soft);
+  color: var(--bv-muted);
+}
+
+.accent {
+  background: var(--bv-accent-soft);
+  color: var(--bv-accent);
+}
+
+.success {
+  background: var(--bv-success-soft);
+  color: var(--bv-success);
+}
+
+.warning {
+  background: var(--bv-warning-soft);
+  color: var(--bv-warning);
+}
+
+.danger {
+  background: var(--bv-danger-soft);
+  color: var(--bv-danger);
+}
+
+.dotMark {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--bv-radius-full);
+  background: currentColor;
+  flex: none;
+}
