@@ -1,0 +1,28 @@
+FROM node:24-alpine AS builder
+
+WORKDIR /app
+
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+
+COPY web/ ./
+RUN npm run build
+
+FROM caddy:2.11.9-alpine AS runtime
+
+ENV XDG_CONFIG_HOME=/tmp/caddy/config \
+    XDG_DATA_HOME=/tmp/caddy/data
+
+COPY deploy/Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /app/dist /srv
+
+RUN addgroup -S -g 10001 app \
+    && adduser -S -u 10001 -G app -H -s /sbin/nologin app \
+    && mkdir -p /tmp/caddy/config /tmp/caddy/data \
+    && chown -R app:app /tmp/caddy /srv
+
+USER 10001:10001
+
+EXPOSE 8080
+
+CMD ["caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
