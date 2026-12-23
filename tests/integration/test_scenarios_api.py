@@ -290,6 +290,82 @@ checks:
     assert _problem(over_character_cap)["type"] == ("urn:blackvariant:problem:request-validation")
 
 
+def test_validate_scenario_reports_summary_errors_and_never_persists(
+    api_client: TestClient, tenant_a: SeededProject
+) -> None:
+    valid = api_client.post(
+        "/v1/scenarios/validate",
+        json={"yaml": SCENARIO_YAML},
+        headers=_auth(tenant_a),
+    )
+    assert valid.status_code == 200
+    body = valid.json()
+    assert body["valid"] is True
+    assert body["kind"] == "ok"
+    assert body["message"] is None
+    assert body["errors"] == []
+    assert body["summary"] == {
+        "name": "Refund ORD-1001",
+        "description": "Customer asks for a full refund on a delivered order.",
+        "tags": ["refund", "example"],
+        "user_turns": 1,
+        "checks": 2,
+        "recorded_calls": 1,
+        "read_tools": ["get_order"],
+        "write_tools": ["refund_order"],
+    }
+
+    invalid_yaml = api_client.post(
+        "/v1/scenarios/validate",
+        json={"yaml": "name: [unclosed"},
+        headers=_auth(tenant_a),
+    )
+    assert invalid_yaml.status_code == 200
+    broken = invalid_yaml.json()
+    assert broken["valid"] is False
+    assert broken["kind"] == "invalid_yaml"
+    assert broken["summary"] is None
+    assert "line 1" in broken["message"]
+    assert broken["errors"] == [
+        {"location": "", "message": broken["message"], "type": "invalid_yaml"}
+    ]
+
+    invalid_schema = api_client.post(
+        "/v1/scenarios/validate",
+        json={
+            "yaml": (
+                "name: Bad\nuser_turns: [hi]\nsimulation:\n  strategy: loose\n"
+                "tools:\n  refund_order: execute\n"
+            )
+        },
+        headers=_auth(tenant_a),
+    )
+    assert invalid_schema.status_code == 200
+    schema_body = invalid_schema.json()
+    assert schema_body["valid"] is False
+    assert schema_body["kind"] == "validation"
+    assert schema_body["summary"] is None
+    locations = {error["location"] for error in schema_body["errors"]}
+    assert any("simulation.strategy" in location for location in locations)
+    assert any("tools.refund_order" in location for location in locations)
+
+    too_large = api_client.post(
+        "/v1/scenarios/validate",
+        json={"yaml": "name: Huge\nuser_turns: [hi]\n#" + "é" * (MAX_SCENARIO_YAML_BYTES // 2 + 4)},
+        headers=_auth(tenant_a),
+    )
+    assert too_large.status_code == 200
+    assert too_large.json()["valid"] is False
+    assert too_large.json()["kind"] == "too_large"
+
+    # Validation never writes a scenario or version row.
+    listed = api_client.get("/v1/scenarios", headers=_auth(tenant_a))
+    assert listed.json() == {"items": [], "next_cursor": None}
+
+    unauthenticated = api_client.post("/v1/scenarios/validate", json={"yaml": SCENARIO_YAML})
+    assert unauthenticated.status_code == 401
+
+
 def test_failed_version_does_not_change_latest_version(
     api_client: TestClient, tenant_a: SeededProject
 ) -> None:

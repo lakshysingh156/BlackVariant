@@ -93,8 +93,18 @@ def parse_scenario_yaml(raw: bytes) -> ScenarioDocument:
         raise ScenarioParseError("invalid_yaml", str(exc)) from exc
     except RecursionError as exc:
         raise ScenarioParseError("too_deep", "Scenario YAML nests too deeply.") from exc
-    except (UnicodeDecodeError, yaml.YAMLError) as exc:
-        raise ScenarioParseError("invalid_yaml", "Scenario YAML is not valid YAML.") from exc
+    except UnicodeDecodeError as exc:
+        raise ScenarioParseError("invalid_yaml", "Scenario YAML is not valid UTF-8.") from exc
+    except yaml.YAMLError as exc:
+        message = "Scenario YAML is not valid YAML."
+        mark = getattr(exc, "problem_mark", None)
+        if mark is not None:
+            problem = getattr(exc, "problem", None) or "syntax error"
+            message = (
+                f"Scenario YAML is not valid YAML at line {mark.line + 1}, "
+                f"column {mark.column + 1}: {str(problem)[:160]}."
+            )
+        raise ScenarioParseError("invalid_yaml", message) from exc
     if not isinstance(data, dict):
         raise ScenarioParseError("validation", "Scenario YAML must be a mapping.")
     if json_depth(data) > MAX_JSON_DEPTH:

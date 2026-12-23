@@ -188,6 +188,8 @@ def test_invalid_yaml_syntax_and_non_mapping() -> None:
     with pytest.raises(ScenarioParseError) as caught:
         parse_scenario_yaml(b"name: [unclosed")
     assert caught.value.kind == "invalid_yaml"
+    assert "line 1" in caught.value.message
+    assert "column" in caught.value.message
 
     with pytest.raises(ScenarioParseError) as not_mapping:
         parse_scenario_yaml(b"- just\n- a\n- list\n")

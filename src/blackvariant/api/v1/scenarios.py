@@ -21,6 +21,9 @@ from blackvariant.api.v1.schemas import (
     ScenarioFromTraceRequest,
     ScenarioListResponse,
     ScenarioSummary,
+    ScenarioValidationIssue,
+    ScenarioValidationResponse,
+    ScenarioValidationSummary,
     ScenarioVersionDetail,
     ScenarioVersionListResponse,
     ScenarioVersionMeta,
@@ -35,7 +38,7 @@ from blackvariant.scenarios import (
     parse_scenario_yaml,
     scenario_from_trace,
 )
-from blackvariant.schemas.scenario import validation_errors
+from blackvariant.schemas.scenario import ScenarioDocument, validation_errors
 
 router = APIRouter(prefix="/v1/scenarios", tags=["scenarios"])
 
@@ -121,6 +124,32 @@ def _detail(row: Scenario, version: ScenarioVersion) -> ScenarioDetail:
     return ScenarioDetail(**summary.model_dump(), version=_version_detail(version))
 
 
+def _validation_summary(scenario: ScenarioDocument) -> ScenarioValidationSummary:
+    read_tools = sorted(name for name, kind in scenario.tools.items() if kind == "read")
+    write_tools = sorted(name for name, kind in scenario.tools.items() if kind == "write")
+    return ScenarioValidationSummary(
+        name=scenario.name,
+        description=scenario.description,
+        tags=list(scenario.tags),
+        user_turns=len(scenario.user_turns),
+        checks=len(scenario.checks),
+        recorded_calls=len(scenario.recorded_calls),
+        read_tools=read_tools,
+        write_tools=write_tools,
+    )
+
+
+def _validation_response(exc: ScenarioParseError) -> ScenarioValidationResponse:
+    errors = (
+        [ScenarioValidationIssue(**error) for error in exc.errors]
+        if exc.errors
+        else [ScenarioValidationIssue(location="", message=exc.message, type=exc.kind)]
+    )
+    return ScenarioValidationResponse(
+        valid=False, kind=exc.kind, message=exc.message, errors=errors
+    )
+
+
 async def _latest_version(session: AsyncSession, row: Scenario) -> ScenarioVersion | None:
     return await repositories.get_scenario_version(
         session,
@@ -201,6 +230,27 @@ async def create_scenario_from_trace(
         source_trace_id=trace.id,
     )
     return _detail(stored.scenario, stored.version)
+
+
+@router.post(
+    "/validate",
+    response_model=ScenarioValidationResponse,
+    summary="Validate scenario YAML without saving it",
+)
+async def validate_scenario(
+    payload: ScenarioYamlRequest,
+    _auth: AuthContext = Depends(require_api_key),
+) -> ScenarioValidationResponse:
+    """Report schema validity and a compact summary; nothing is stored or executed."""
+    try:
+        scenario = parse_scenario_yaml(payload.yaml.encode("utf-8"))
+    except ScenarioParseError as exc:
+        return _validation_response(exc)
+    return ScenarioValidationResponse(
+        valid=True,
+        kind="ok",
+        summary=_validation_summary(scenario),
+    )
 
 
 @router.get("", response_model=ScenarioListResponse, summary="List scenarios in the project")

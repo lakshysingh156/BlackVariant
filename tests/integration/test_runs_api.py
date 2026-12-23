@@ -537,6 +537,145 @@ def test_list_runs_pagination_filters_and_detail(
     assert detail.status_code == 200
     assert detail.json() == created[1]
 
+
+def test_run_scenario_comparison_returns_evidence_and_is_project_scoped(
+    api_client: TestClient,
+    tenant_a: SeededProject,
+    tenant_b: SeededProject,
+) -> None:
+    scenario_a = _create_scenario(api_client, tenant_a, "Refund ORD-1001")
+    scenario_b = _create_scenario(api_client, tenant_a, "Balance ORD-1002")
+    foreign_scenario = _create_scenario(api_client, tenant_b, "Tenant B scenario")
+
+    baseline_tool_step = {
+        "type": "tool_call",
+        "index": 1,
+        "tool_call_id": "call_base",
+        "name": "refund_order",
+        "arguments": {"order_id": "ORD-1001", "amount_cents": 4999, "reason": "customer request"},
+        "result": {"order_id": "ORD-1001", "status": "refunded"},
+        "status": "ok",
+        "duration_ms": 2.5,
+    }
+    candidate_tool_step = {
+        **baseline_tool_step,
+        "tool_call_id": "call_candidate",
+        "arguments": {"order_id": "ORD-1001", "amount_cents": 5999, "reason": "customer request"},
+    }
+    baseline = [_passing_repeat(steps=[SAFE_STEP, baseline_tool_step]) for _ in range(5)]
+    candidate = [
+        _passing_repeat(),
+        _passing_repeat(),
+        _failing_repeat(steps=[SAFE_STEP, candidate_tool_step]),
+        _passing_repeat(),
+        _passing_repeat(),
+    ]
+    uploaded = _post_run(
+        api_client,
+        tenant_a,
+        payload=_run_payload(
+            [
+                _comparison(scenario_a, baseline=baseline, candidate=candidate),
+                _comparison(scenario_b),
+            ],
+            name="Evidence run",
+        ),
+        idem_key="compare-evidence",
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    run_id = uploaded.json()["id"]
+
+    response = api_client.get(f"/v1/runs/{run_id}/scenarios/{scenario_a}", headers=_auth(tenant_a))
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["run"]["id"] == run_id
+    assert body["run"]["name"] == "Evidence run"
+    assert body["run"]["verdict"] == "regression"
+    assert body["verdict"]["scenario_id"] == scenario_a
+    assert body["verdict"]["verdict"] == "regression"
+    assert body["verdict"]["baseline_passed"] == 5
+    assert body["verdict"]["candidate_passed"] == 4
+
+    assert [item["repeat_index"] for item in body["baseline"]] == [0, 1, 2, 3, 4]
+    assert [item["repeat_index"] for item in body["candidate"]] == [0, 1, 2, 3, 4]
+    assert [item["passed"] for item in body["candidate"]] == [True, True, False, True, True]
+
+    baseline_item = body["baseline"][0]
+    assert baseline_item["status"] == "ok"
+    assert baseline_item["passed"] is True
+    assert baseline_item["error"] is None
+    assert baseline_item["final_answer"] == "Refunded $49.99 (USD) for order ORD-1001."
+    assert baseline_item["cost_usd"] == 0.00125
+    assert baseline_item["latency_ms"] == 12.5
+    assert baseline_item["checks"] == [
+        {"index": 0, "type": "max_steps", "passed": True, "detail": "1 step <= 8"}
+    ]
+    assert baseline_item["flags"] == []
+    assert baseline_item["step_count"] == 2
+    assert [step["type"] for step in baseline_item["steps"]] == ["model_call", "tool_call"]
+    baseline_tool = baseline_item["steps"][1]
+    assert baseline_tool["index"] == 1
+    assert baseline_tool["tool_call_id"] == "call_base"
+    assert baseline_tool["name"] == "refund_order"
+    assert baseline_tool["arguments"] == {
+        "order_id": "ORD-1001",
+        "amount_cents": 4999,
+        "reason": "customer request",
+    }
+    assert baseline_tool["result"] == {"order_id": "ORD-1001", "status": "refunded"}
+    assert baseline_tool["status"] == "ok"
+    assert baseline_tool["duration_ms"] == 2.5
+
+    failing_item = body["candidate"][2]
+    assert failing_item["passed"] is False
+    assert failing_item["error"] is None
+    assert failing_item["final_answer"] == "I could not process that refund."
+    assert failing_item["cost_usd"] == 0.001
+    assert failing_item["latency_ms"] == 10.0
+    assert failing_item["checks"] == [
+        {
+            "index": 0,
+            "type": "answer_matches",
+            "passed": False,
+            "detail": "answer did not match 'Refunded'",
+        }
+    ]
+    assert failing_item["flags"] == [
+        {
+            "tool": "refund_order",
+            "arguments": {"order_id": "ORD-1001"},
+            "reason": "unmatched tool call",
+            "policy": "flag",
+        }
+    ]
+    failing_tool = failing_item["steps"][1]
+    assert failing_tool["tool_call_id"] == "call_candidate"
+    assert failing_tool["arguments"]["amount_cents"] == 5999
+
+    other = api_client.get(f"/v1/runs/{run_id}/scenarios/{scenario_b}", headers=_auth(tenant_a))
+    assert other.status_code == 200
+    assert other.json()["verdict"]["scenario_id"] == scenario_b
+    assert other.json()["verdict"]["verdict"] == "pass"
+    assert other.json()["baseline"][0]["steps"][0]["type"] == "model_call"
+
+    not_in_run = api_client.get(
+        f"/v1/runs/{run_id}/scenarios/{foreign_scenario}", headers=_auth(tenant_a)
+    )
+    assert not_in_run.status_code == 404
+    assert _problem(not_in_run)["type"] == "urn:blackvariant:problem:scenario-comparison-not-found"
+
+    hidden = api_client.get(f"/v1/runs/{run_id}/scenarios/{scenario_a}", headers=_auth(tenant_b))
+    assert hidden.status_code == 404
+    assert _problem(hidden)["type"] == "urn:blackvariant:problem:run-not-found"
+
+    missing = api_client.get(
+        f"/v1/runs/{uuid.uuid4()}/scenarios/{scenario_a}", headers=_auth(tenant_a)
+    )
+    assert missing.status_code == 404
+    assert _problem(missing)["type"] == "urn:blackvariant:problem:run-not-found"
+
+    assert api_client.get(f"/v1/runs/{run_id}/scenarios/{scenario_a}").status_code == 401
+
     bad_cursor = api_client.get("/v1/runs?cursor=!!!", headers=_auth(tenant_a))
     assert bad_cursor.status_code == 400
     assert _problem(bad_cursor)["type"] == "urn:blackvariant:problem:invalid-cursor"

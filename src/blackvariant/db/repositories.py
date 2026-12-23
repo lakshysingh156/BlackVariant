@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select, tuple_
+from sqlalchemy import RowMapping, and_, func, or_, select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
@@ -720,3 +720,293 @@ async def list_run_verdicts(
         query = query.where(VerdictRow.verdict == verdict)
     rows = await session.scalars(query.order_by(VerdictRow.id.asc()))
     return list(rows)
+
+
+@dataclass(frozen=True)
+class RunScenarioEvidence:
+    verdict: VerdictRow
+    items: list[RunItem]
+    steps_by_item: dict[uuid.UUID, list[dict[str, Any]]]
+
+
+async def get_run_scenario_evidence(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    scenario_id: uuid.UUID,
+) -> RunScenarioEvidence | None:
+    """Stored verdict, repeat items and step payloads for one scenario in a project run."""
+    verdict = await session.scalar(
+        select(VerdictRow)
+        .join(Run, Run.id == VerdictRow.run_id)
+        .where(
+            Run.project_id == project_id,
+            VerdictRow.run_id == run_id,
+            VerdictRow.scenario_id == scenario_id,
+        )
+    )
+    if verdict is None:
+        return None
+    items = list(
+        await session.scalars(
+            select(RunItem)
+            .join(Run, Run.id == RunItem.run_id)
+            .where(
+                Run.project_id == project_id,
+                RunItem.run_id == run_id,
+                RunItem.scenario_id == scenario_id,
+            )
+            .order_by(RunItem.variant.asc(), RunItem.repeat_index.asc())
+        )
+    )
+    step_rows = list(
+        await session.scalars(
+            select(RunStep)
+            .join(RunItem, RunItem.id == RunStep.run_item_id)
+            .join(Run, Run.id == RunItem.run_id)
+            .where(
+                Run.project_id == project_id,
+                RunItem.run_id == run_id,
+                RunItem.scenario_id == scenario_id,
+            )
+            .order_by(
+                RunItem.variant.asc(),
+                RunItem.repeat_index.asc(),
+                RunStep.step_index.asc(),
+            )
+        )
+    )
+    steps_by_item: dict[uuid.UUID, list[dict[str, Any]]] = {item.id: [] for item in items}
+    for step in step_rows:
+        steps_by_item[step.run_item_id].append(step.payload)
+    return RunScenarioEvidence(verdict=verdict, items=items, steps_by_item=steps_by_item)
+
+
+TREND_RECENT_LIMIT = 20
+
+
+@dataclass(frozen=True)
+class TrendPointRow:
+    verdict_id: uuid.UUID
+    run_id: uuid.UUID
+    run_name: str
+    candidate_name: str
+    scenario_id: uuid.UUID
+    scenario_name: str
+    scenario_version: int
+    verdict: str
+    repeats: int
+    baseline_passed: int
+    candidate_passed: int
+    baseline_pass_rate: float
+    candidate_pass_rate: float
+    flakiness_score: float
+    noise_margin: float
+    reason: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class TrendScenarioBundle:
+    scenario: Scenario
+    latest_at: datetime
+    total: int
+    totals: dict[str, int]
+    recent: list[TrendPointRow]
+
+
+def _trend_point_columns() -> tuple[Any, ...]:
+    return (
+        VerdictRow.id.label("verdict_id"),
+        VerdictRow.run_id.label("run_id"),
+        Run.name.label("run_name"),
+        Candidate.name.label("candidate_name"),
+        VerdictRow.scenario_id.label("scenario_id"),
+        VerdictRow.scenario_name.label("scenario_name"),
+        VerdictRow.scenario_version.label("scenario_version"),
+        VerdictRow.verdict.label("verdict"),
+        VerdictRow.repeats.label("repeats"),
+        VerdictRow.baseline_passed.label("baseline_passed"),
+        VerdictRow.candidate_passed.label("candidate_passed"),
+        VerdictRow.baseline_pass_rate.label("baseline_pass_rate"),
+        VerdictRow.candidate_pass_rate.label("candidate_pass_rate"),
+        VerdictRow.flakiness_score.label("flakiness_score"),
+        VerdictRow.noise_margin.label("noise_margin"),
+        VerdictRow.reason.label("reason"),
+        VerdictRow.created_at.label("created_at"),
+    )
+
+
+def _trend_point(mapping: RowMapping) -> TrendPointRow:
+    return TrendPointRow(
+        verdict_id=mapping["verdict_id"],
+        run_id=mapping["run_id"],
+        run_name=mapping["run_name"],
+        candidate_name=mapping["candidate_name"],
+        scenario_id=mapping["scenario_id"],
+        scenario_name=mapping["scenario_name"],
+        scenario_version=mapping["scenario_version"],
+        verdict=mapping["verdict"],
+        repeats=mapping["repeats"],
+        baseline_passed=mapping["baseline_passed"],
+        candidate_passed=mapping["candidate_passed"],
+        baseline_pass_rate=mapping["baseline_pass_rate"],
+        candidate_pass_rate=mapping["candidate_pass_rate"],
+        flakiness_score=mapping["flakiness_score"],
+        noise_margin=mapping["noise_margin"],
+        reason=mapping["reason"],
+        created_at=mapping["created_at"],
+    )
+
+
+async def list_scenario_trend_points(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    scenario_id: uuid.UUID,
+    limit: int = 50,
+    cursor: tuple[datetime, uuid.UUID] | None = None,
+) -> list[TrendPointRow]:
+    """Newest-first verdict history for one scenario; returns up to ``limit + 1`` points."""
+    query = (
+        select(*_trend_point_columns())
+        .join(Run, Run.id == VerdictRow.run_id)
+        .join(Candidate, Candidate.id == Run.candidate_id)
+        .where(Run.project_id == project_id, VerdictRow.scenario_id == scenario_id)
+    )
+    if cursor is not None:
+        query = query.where(tuple_(VerdictRow.created_at, VerdictRow.id) < tuple_(*cursor))
+    rows = (
+        await session.execute(
+            query.order_by(VerdictRow.created_at.desc(), VerdictRow.id.desc()).limit(limit + 1)
+        )
+    ).all()
+    return [_trend_point(row._mapping) for row in rows]
+
+
+async def count_scenario_verdicts(
+    session: AsyncSession, *, project_id: uuid.UUID, scenario_id: uuid.UUID
+) -> dict[str, int]:
+    totals = {"pass": 0, "regression": 0, "flaky": 0, "improved": 0}
+    rows = (
+        await session.execute(
+            select(VerdictRow.verdict, func.count())
+            .join(Run, Run.id == VerdictRow.run_id)
+            .where(Run.project_id == project_id, VerdictRow.scenario_id == scenario_id)
+            .group_by(VerdictRow.verdict)
+        )
+    ).all()
+    for verdict, count in rows:
+        totals[verdict] = int(count)
+    return totals
+
+
+async def list_trend_summaries(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    limit: int = 50,
+    cursor: tuple[datetime, uuid.UUID] | None = None,
+) -> list[TrendScenarioBundle]:
+    """Scenarios with at least one verdict, newest activity first, with recent points.
+
+    Returns up to ``limit + 1`` scenario bundles keyed on ``(latest_at, scenario_id)``.
+    """
+    groups = (
+        select(
+            VerdictRow.scenario_id.label("scenario_id"),
+            func.max(VerdictRow.created_at).label("latest_at"),
+            func.count().label("total"),
+        )
+        .join(Run, Run.id == VerdictRow.run_id)
+        .where(Run.project_id == project_id)
+        .group_by(VerdictRow.scenario_id)
+        .subquery()
+    )
+    page_query = select(groups.c.scenario_id, groups.c.latest_at, groups.c.total)
+    if cursor is not None:
+        cursor_at, cursor_id = cursor
+        page_query = page_query.where(
+            or_(
+                groups.c.latest_at < cursor_at,
+                and_(groups.c.latest_at == cursor_at, groups.c.scenario_id < cursor_id),
+            )
+        )
+    page_rows = (
+        await session.execute(
+            page_query.order_by(groups.c.latest_at.desc(), groups.c.scenario_id.desc()).limit(
+                limit + 1
+            )
+        )
+    ).all()
+    page = page_rows
+    if not page:
+        return []
+    scenario_ids = [row.scenario_id for row in page]
+
+    scenarios = {
+        row.id: row
+        for row in await session.scalars(
+            select(Scenario).where(Scenario.project_id == project_id, Scenario.id.in_(scenario_ids))
+        )
+    }
+
+    totals: dict[uuid.UUID, dict[str, int]] = {
+        scenario_id: {"pass": 0, "regression": 0, "flaky": 0, "improved": 0}
+        for scenario_id in scenario_ids
+    }
+    total_rows = (
+        await session.execute(
+            select(VerdictRow.scenario_id, VerdictRow.verdict, func.count())
+            .join(Run, Run.id == VerdictRow.run_id)
+            .where(Run.project_id == project_id, VerdictRow.scenario_id.in_(scenario_ids))
+            .group_by(VerdictRow.scenario_id, VerdictRow.verdict)
+        )
+    ).all()
+    for scenario_id, verdict, count in total_rows:
+        totals[scenario_id][verdict] = int(count)
+
+    ranked = (
+        select(
+            *_trend_point_columns(),
+            func.row_number()
+            .over(
+                partition_by=VerdictRow.scenario_id,
+                order_by=(VerdictRow.created_at.desc(), VerdictRow.id.desc()),
+            )
+            .label("rank"),
+        )
+        .join(Run, Run.id == VerdictRow.run_id)
+        .join(Candidate, Candidate.id == Run.candidate_id)
+        .where(Run.project_id == project_id, VerdictRow.scenario_id.in_(scenario_ids))
+        .subquery()
+    )
+    recent_rows = (
+        await session.execute(
+            select(ranked)
+            .where(ranked.c.rank <= TREND_RECENT_LIMIT)
+            .order_by(ranked.c.scenario_id.asc(), ranked.c.rank.asc())
+        )
+    ).all()
+    recent: dict[uuid.UUID, list[TrendPointRow]] = {scenario_id: [] for scenario_id in scenario_ids}
+    for row in recent_rows:
+        point = _trend_point(row._mapping)
+        recent[point.scenario_id].append(point)
+
+    bundles: list[TrendScenarioBundle] = []
+    for page_row in page:
+        scenario_id = page_row.scenario_id
+        scenario = scenarios.get(scenario_id)
+        if scenario is None or not recent[scenario_id]:
+            raise RuntimeError(f"Trend data for scenario {scenario_id} is inconsistent.")
+        bundles.append(
+            TrendScenarioBundle(
+                scenario=scenario,
+                latest_at=page_row.latest_at,
+                total=int(page_row.total),
+                totals=totals[scenario_id],
+                recent=recent[scenario_id],
+            )
+        )
+    return bundles

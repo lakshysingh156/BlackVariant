@@ -3,7 +3,7 @@
 import re
 import uuid
 from datetime import datetime
-from typing import Literal, cast
+from typing import Any, Literal, cast
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
@@ -15,15 +15,21 @@ from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.v1.schemas import (
     CandidateOut,
     RunDetail,
+    RunItemDetailOut,
     RunListResponse,
+    RunScenarioComparison,
     RunSummary,
     VerdictOut,
 )
 from blackvariant.compare.verdict import Verdict as VerdictKind
 from blackvariant.db import repositories
-from blackvariant.db.models import Run
+from blackvariant.db.models import Run, RunItem
 from blackvariant.db.models import Verdict as VerdictRow
-from blackvariant.db.repositories import IdempotencyConflictError, RunScenarioReferenceError
+from blackvariant.db.repositories import (
+    IdempotencyConflictError,
+    RunScenarioEvidence,
+    RunScenarioReferenceError,
+)
 from blackvariant.schemas.run import MAX_RUN_BYTES, RunCreate, RunParseError, parse_run
 
 router = APIRouter(prefix="/v1/runs", tags=["runs"])
@@ -59,6 +65,42 @@ def _detail(row: Run, verdicts: list[VerdictRow]) -> RunDetail:
     return RunDetail(
         **_summary(row).model_dump(),
         verdicts=[VerdictOut.model_validate(verdict) for verdict in verdicts],
+    )
+
+
+def _item_detail(item: RunItem, steps: list[dict[str, Any]]) -> RunItemDetailOut:
+    return RunItemDetailOut.model_validate(
+        {
+            "repeat_index": item.repeat_index,
+            "status": item.status,
+            "passed": item.passed,
+            "error": item.error,
+            "final_answer": item.final_answer,
+            "step_count": item.step_count,
+            "check_count": item.check_count,
+            "cost_usd": float(item.cost_usd) if item.cost_usd is not None else None,
+            "latency_ms": item.latency_ms,
+            "checks": item.checks,
+            "flags": item.flags,
+            "steps": steps,
+        }
+    )
+
+
+def _comparison(row: Run, evidence: RunScenarioEvidence) -> RunScenarioComparison:
+    baseline: list[RunItemDetailOut] = []
+    candidate: list[RunItemDetailOut] = []
+    for item in evidence.items:
+        detail = _item_detail(item, evidence.steps_by_item.get(item.id, []))
+        if item.variant == "baseline":
+            baseline.append(detail)
+        elif item.variant == "candidate":
+            candidate.append(detail)
+    return RunScenarioComparison(
+        run=_summary(row),
+        verdict=VerdictOut.model_validate(evidence.verdict),
+        baseline=baseline,
+        candidate=candidate,
     )
 
 
@@ -218,6 +260,44 @@ async def list_runs(
         items=[_summary(row) for row in page],
         next_cursor=next_cursor,
     )
+
+
+@router.get(
+    "/{run_id}/scenarios/{scenario_id}",
+    response_model=RunScenarioComparison,
+    summary="Get baseline and candidate evidence for one scenario in a run",
+)
+async def get_run_scenario_comparison(
+    request: Request,
+    run_id: uuid.UUID,
+    scenario_id: uuid.UUID,
+    auth: AuthContext = Depends(require_api_key),
+    session: AsyncSession = Depends(get_session),
+) -> RunScenarioComparison | JSONResponse:
+    row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
+    if row is None:
+        return problem_response(
+            request,
+            status=404,
+            title="Run Not Found",
+            detail="No run with that id exists in this project.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-not-found",
+        )
+    evidence = await repositories.get_run_scenario_evidence(
+        session,
+        project_id=auth.project_id,
+        run_id=run_id,
+        scenario_id=scenario_id,
+    )
+    if evidence is None:
+        return problem_response(
+            request,
+            status=404,
+            title="Scenario Comparison Not Found",
+            detail="This scenario has no stored comparison in the run.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}scenario-comparison-not-found",
+        )
+    return _comparison(row, evidence)
 
 
 @router.get("/{run_id}", response_model=RunDetail, summary="Get one run with verdicts")

@@ -2,11 +2,12 @@
 
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from blackvariant.compare.verdict import Verdict as VerdictKind
+from blackvariant.schemas.run import RepeatCheck, RepeatFlag
 from blackvariant.schemas.scenario import (
     MAX_SCENARIO_CHECKS,
     MAX_SCENARIO_TAGS,
@@ -14,7 +15,7 @@ from blackvariant.schemas.scenario import (
     CheckSpec,
     ToolClassification,
 )
-from blackvariant.schemas.trace import JsonValue
+from blackvariant.schemas.trace import JsonValue, Step
 
 
 class TraceSummary(BaseModel):
@@ -79,6 +80,31 @@ class ScenarioFromTraceRequest(BaseModel):
     initial_state: dict[str, JsonValue] | None = None
     tools: dict[str, ToolClassification] | None = None
     checks: list[CheckSpec] | None = Field(default=None, max_length=MAX_SCENARIO_CHECKS)
+
+
+class ScenarioValidationIssue(BaseModel):
+    location: str
+    message: str
+    type: str
+
+
+class ScenarioValidationSummary(BaseModel):
+    name: str
+    description: str | None
+    tags: list[str]
+    user_turns: int
+    checks: int
+    recorded_calls: int
+    read_tools: list[str]
+    write_tools: list[str]
+
+
+class ScenarioValidationResponse(BaseModel):
+    valid: bool
+    kind: Literal["ok", "too_large", "invalid_yaml", "too_deep", "validation"]
+    message: str | None = None
+    errors: list[ScenarioValidationIssue] = Field(default_factory=list)
+    summary: ScenarioValidationSummary | None = None
 
 
 class ScenarioSummary(BaseModel):
@@ -173,4 +199,77 @@ class RunDetail(RunSummary):
 
 class RunListResponse(BaseModel):
     items: list[RunSummary]
+    next_cursor: str | None
+
+
+class RunItemDetailOut(BaseModel):
+    repeat_index: int
+    status: Literal["ok", "error"]
+    passed: bool
+    error: str | None
+    final_answer: str | None
+    step_count: int
+    check_count: int
+    cost_usd: float | None
+    latency_ms: float | None
+    checks: list[RepeatCheck]
+    flags: list[RepeatFlag]
+    steps: list[Step]
+
+
+class RunScenarioComparison(BaseModel):
+    run: RunSummary
+    verdict: VerdictOut
+    baseline: list[RunItemDetailOut]
+    candidate: list[RunItemDetailOut]
+
+
+class VerdictTotals(BaseModel):
+    pass_count: int
+    regression_count: int
+    flaky_count: int
+    improved_count: int
+
+
+class TrendPointOut(BaseModel):
+    verdict_id: uuid.UUID
+    run_id: uuid.UUID
+    run_name: str
+    candidate_name: str
+    scenario_id: uuid.UUID
+    scenario_name: str
+    scenario_version: int
+    verdict: VerdictKind
+    blocks_release: bool
+    quarantined: bool
+    repeats: int
+    baseline_passed: int
+    candidate_passed: int
+    baseline_pass_rate: float
+    candidate_pass_rate: float
+    flakiness_score: float
+    noise_margin: float
+    reason: str
+    created_at: datetime
+
+
+class ScenarioTrendsResponse(BaseModel):
+    scenario: ScenarioSummary
+    totals: VerdictTotals
+    total: int
+    items: list[TrendPointOut]
+    next_cursor: str | None
+
+
+class ScenarioTrendSummary(BaseModel):
+    scenario: ScenarioSummary
+    latest_at: datetime
+    total: int
+    totals: VerdictTotals
+    latest: TrendPointOut
+    recent: list[TrendPointOut]
+
+
+class TrendListResponse(BaseModel):
+    items: list[ScenarioTrendSummary]
     next_cursor: str | None
