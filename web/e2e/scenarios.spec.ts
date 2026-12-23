@@ -397,7 +397,12 @@ test("creates and versions a scenario, then inspects compare and trend screens",
 
   await page.getByRole("link", { name: "New scenario" }).click();
   await expect(page).toHaveURL(/\/scenarios\/new$/);
-  await expect(page.getByRole("heading", { name: "New scenario", level: 1 })).toBeVisible();
+  await expect(
+    page.getByText(
+      "Start from the template, adjust the YAML, and save version 1. Validation runs as you type.",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Refund ORD-1001", level: 1 })).toBeVisible();
   const validationCard = page.getByRole("region", { name: "Scenario validation" });
   await expect(validationCard.getByText("Valid", { exact: true })).toBeVisible();
   await expect(validationCard.getByText("Refund ORD-1001")).toBeVisible();
