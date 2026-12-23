@@ -3,7 +3,7 @@ NPM ?= npm
 PYTEST ?= $(UV) run pytest
 
 .PHONY: setup backend-setup web-setup lint typecheck test test-cov test-integration \
-	test-e2e migrate check build up down clean
+	test-e2e migrate replay check build up down clean
 
 setup: backend-setup web-setup
 
@@ -40,6 +40,11 @@ test-integration:
 
 migrate:
 	$(UV) run alembic upgrade head
+
+replay:
+	$(UV) run bv replay src/blackvariant/examples/refund_scenario.yaml \
+		--agent blackvariant.examples.refund_agent:replay_entrypoint \
+		--fakes blackvariant.examples.refund_fakes:make_fake_world
 
 test-e2e:
 	cd web && $(NPM) run test:e2e

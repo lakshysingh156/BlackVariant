@@ -8,14 +8,15 @@ Know what your agent will break before you ship the change.
 
 ## Status
 
-Milestones 0 (foundations) and 1 (trace capture and ingest) are complete.
-Every later milestone is listed below and marked when it lands.
+Milestones 0 (foundations), 1 (trace capture and ingest) and 2 (scenarios,
+simulated tools and local replay) are complete. Every later milestone is listed
+below and marked when it lands.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | 0 | Repo structure, CI, linting, Docker Compose, design tokens and base components, SECURITY.md skeleton, ADR template | Done |
 | 1 | Trace schema, SDK recorder, refund agent, upload API with auth | Done |
-| 2 | Scenarios, YAML checks, simulated tools, matching interface, local replay runner | Not started |
+| 2 | Scenarios, YAML checks, simulated tools, matching interface, local replay runner | Done |
 | 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Not started |
 | 4 | Scenario compare, trends, scenario editor | Not started |
 | 5 | CLI polish, GitHub Action, PR comments, JUnit and markdown reports | Not started |
@@ -34,15 +35,40 @@ What exists today:
 - **Example refund agent** (`blackvariant.examples.refund_agent`) with fake
   `get_order` / `refund_order` tools and a deterministic scripted model, runnable
   as a module and covered end to end (record → upload → read back).
+- **Scenarios and YAML checks** (`blackvariant.schemas.scenario`,
+  `blackvariant.scenarios`): strict data-only scenario schema v1 with scripted
+  user turns, initial fake-world state, tool classification, simulation
+  settings, recorded calls and checks (`tool_called`, `tool_not_called`,
+  `state_equals`, `max_steps`, `answer_matches`, local-only `python`
+  predicates). Safe YAML parsing (no anchors/aliases, core booleans, 128 KiB /
+  20k-node / depth-32 limits) and scenario drafts built from traces.
+- **Simulated tools** (`blackvariant.sim`): stateful fake worlds
+  (`StatefulFake`), recorded-result replay with `strict` / `exact` / `fuzzy`
+  argument matching (first matching call wins, consumed once), unmatched-call
+  policies `fail` / `flag` / `fallback`, and the side-effect guard: write or
+  unclassified tools never fall back to a real implementation
+  (`RealSideEffectError`). See [docs/scenario-yaml.md](docs/scenario-yaml.md).
+- **Local replay runner** (`blackvariant.replay`, `bv replay`): executes an
+  agent entry point against simulated tools in the local process, records
+  steps, evaluates YAML checks and supports a stateful fake-world factory.
+  Ships with two example scenarios and `refund_fakes.py`. The server never
+  executes agent code or scenario content.
 - **API** under `/v1`: `POST /v1/traces` (Bearer API key, required
   `Idempotency-Key`, RFC 7807 errors, 256 KiB cap), `GET /v1/traces` (cursor
   pagination, filters, ordering), `GET /v1/traces/{id}`, `GET /v1/api-keys`,
-  `DELETE /v1/api-keys/{id}`. Every query is project-scoped.
-- **Storage**: PostgreSQL 16 via SQLAlchemy 2 async + Alembic (`0001_initial`),
-  UUIDv7 ids, project-scoped repositories. The API container runs
-  `alembic upgrade head` before starting.
+  `DELETE /v1/api-keys/{id}`, scenario routes `POST /v1/scenarios`,
+  `POST /v1/scenarios/from-trace`, `GET /v1/scenarios` (cursor, tag filter,
+  ordering), `GET /v1/scenarios/{id}`, `POST /v1/scenarios/{id}/versions`,
+  `GET /v1/scenarios/{id}/versions` and
+  `GET /v1/scenarios/{id}/versions/{version}`. Every query is project-scoped.
+- **Storage**: PostgreSQL 16 via SQLAlchemy 2 async + Alembic
+  (`0001_initial`, `0002_scenarios`), UUIDv7 ids, project-scoped repositories.
+  Scenarios have immutable insert-only versions with canonical YAML and JSONB
+  payload. The API container runs `alembic upgrade head` before starting.
 - **CLI** (`bv`): `bv projects create|list`, `bv keys create|list|revoke`
-  (API key plaintext is shown once). Key creation is CLI-only in this milestone.
+  (API key plaintext is shown once) and `bv replay` (human summary or `--json`;
+  exits 0 pass, 1 check/runtime failure, 2 invalid input or config). Key
+  creation is CLI-only in this milestone.
 - FastAPI backend with environment-only settings, structured JSON logs with
   redaction, request ids, security headers, RFC 7807 errors, and `/healthz` +
   `/readyz` probes against real Postgres and Redis.
@@ -97,6 +123,25 @@ uv run python -m blackvariant.examples.refund_agent
 The example prints the agent answer and trace size. It uploads only when both
 `BV_API_URL` and `BV_API_KEY` are set; without them it just records locally.
 `GET /v1/traces` with the same key lists what was stored.
+
+### Replay a scenario locally (Milestone 2)
+
+`bv replay` runs in the local process and does not need a database or API key.
+The full DSL and contracts are in [docs/scenario-yaml.md](docs/scenario-yaml.md).
+
+```bash
+# Recorded-result replay only (no fake world needed).
+uv run bv replay src/blackvariant/examples/refund_scenario_already_refunded.yaml \
+  --agent blackvariant.examples.refund_agent:replay_entrypoint
+
+# Stateful fake world: refund mutates the fake order store so state_equals passes.
+uv run bv replay src/blackvariant/examples/refund_scenario.yaml \
+  --agent blackvariant.examples.refund_agent:replay_entrypoint \
+  --fakes blackvariant.examples.refund_fakes:make_fake_world
+```
+
+Both commands exit 0 and print `PASS` with five passing checks; add `--json`
+for the full result object.
 
 ## Verification commands
 

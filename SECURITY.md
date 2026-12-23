@@ -3,7 +3,7 @@
 Blackvariant replays recorded AI agent runs. Traces, scenarios and tool
 payloads are attacker-controlled data. This document lists the threats we
 design against, the controls for each, and honestly marks what is implemented
-today (Milestone 1) versus planned.
+today (Milestone 2) versus planned.
 
 Report vulnerabilities privately to the maintainers through GitHub security
 advisories on this repository. Do not open a public issue for a vulnerability.
@@ -22,7 +22,7 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 
 | # | Threat | Controls | Status |
 |---|---|---|---|
-| 1 | Malicious traces | Pydantic validation of every payload; size and JSON depth limits; never `eval`, `exec` or `pickle`; UI renders data as text, never as raw HTML | Done M1: strict schema, 256 KiB cap, depth 32, 200 steps, 40-char tags; UI rendering rules M3+ |
+| 1 | Malicious traces | Pydantic validation of every payload; size and JSON depth limits; never `eval`, `exec` or `pickle`; UI renders data as text, never as raw HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps, 40-char tags. Done M2: scenario YAML safe loader rejects anchors/aliases, core booleans only, 128 KiB / 20k-node / depth-32 caps, strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. UI rendering rules M3+ |
 | 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies; retention and deletion M7 |
 | 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope; rate limiting and audit log M7 |
 | 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1; roles, sessions, CSRF, login rate limiting M7 |
@@ -73,6 +73,45 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 
 Rate limiting on write endpoints is **not** implemented yet (Milestone 7), and
 there is no retention/deletion API yet.
+
+## Implemented in Milestone 2 (scenarios, simulation and local replay)
+
+- Scenario YAML is untrusted input parsed by a `yaml.SafeLoader` subclass:
+  anchors and aliases are rejected outright, YAML 1.1 boolean and timestamp
+  resolvers are replaced with core-schema rules, input is capped at 128 KiB
+  and 20,000 nodes, JSON depth is limited to 32 and the document is validated
+  by strict Pydantic models (`extra="forbid"`) with bounded counts, string
+  lengths and regex length. No `eval`, `exec`, `pickle` or dynamic import runs
+  on the server.
+- Python predicate checks (`type: python`) are accepted only as
+  `package.module:function` strings matching a strict pattern; a test asserts
+  the API stores them without importing or calling anything. `bv replay` and
+  `run_scenario` resolve them locally in the user's own process. Replay agent
+  and fakes entry points are likewise loaded only by the local CLI.
+- Scenario versions are immutable: the API exposes no update or delete route;
+  uploads append version N+1 and a failed validation leaves `latest_version`
+  and existing versions unchanged. Every scenario/version query is scoped to
+  the authenticated key's `project_id`; integration tests prove tenant A gets
+  404 for tenant B's scenario and for a from-trace request naming tenant B's
+  trace, and lists never include other projects. `source_trace_id` is
+  `ON DELETE SET NULL`.
+- Replay safety guard: `ToolSimulator` owns no real tool implementations, and
+  the handler map handed to the agent routes every non-empty tool name to the
+  simulator. `fallback` with a `write` tool, or any unclassified tool (which
+  defaults to `write`), raises `RealSideEffectError` and fails the run.
+  Unmatched calls under `fail` raise `UnmatchedToolCallError` and fail the run
+  even when the agent catches the exception. Unit tests cover each policy and
+  the write guard.
+- Simulated fakes receive a deep copy of `initial_state` and each run gets a
+  fresh fake; the agent never sees the original scenario state, and recorded
+  results are deep-copied to callers.
+- Scenario payloads, YAML and replay steps are never logged by the API; the
+  replay runner keeps steps in-process and does not upload them (upload is M3).
+
+Not yet implemented from the broader spec: rate limiting on scenario writes,
+scenario audit events, and spend controls (all Milestone 7). LLM provider
+adapters, judge checks and LLM-simulated users are not implemented; replay is
+still local-only against recorded calls and stateful fakes.
 
 ## Planned hardening (Milestone 7)
 

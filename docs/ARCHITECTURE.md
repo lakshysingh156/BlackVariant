@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Milestone 1. This document describes what exists in the repository
+Status: Milestone 2. This document describes what exists in the repository
 today and marks where later milestones plug in. Nothing here claims behaviour
 that is not implemented and tested.
 
@@ -20,7 +20,7 @@ src/blackvariant/
   logging.py         structlog JSON pipeline with request context and redaction
   redaction.py       secret/URL redaction processor and helpers
   ids.py             UUIDv7 generator (RFC 9562, monotonic sequence)
-  cli.py             Typer CLI (`bv projects ...`, `bv keys ...`)
+  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
     deps.py          session dependency, Bearer API key auth (project-scoped)
@@ -28,22 +28,34 @@ src/blackvariant/
     middleware.py    request id, access log, security headers, error capture
     errors.py        RFC 7807 problem+json error handlers
     health.py        /healthz and /readyz probes
-    v1/              /v1/traces and /v1/api-keys routers and response schemas
+    v1/              /v1 traces, api-keys and scenarios routers and schemas
   db/
     base.py          DeclarativeBase, naming conventions, timestamp mixin
-    models.py        Project, ApiKey, Trace, IdempotencyKey
+    models.py        Project, ApiKey, Trace, IdempotencyKey, Scenario, ScenarioVersion
     session.py       async engine/session factory, URL normalisation
-    repositories.py  project-scoped queries; idempotent trace storage
+    repositories.py  project-scoped queries; idempotent traces; scenario versions
   schemas/
     trace.py         trace schema v1, limits, parse_trace()
-  security/
-    keys.py          API key generation and SHA-256 hashing
+    scenario.py      scenario schema v1, checks, recorded calls, limits
+  scenarios/
+    yaml_io.py       safe YAML parser/canonical dumper (no aliases, core booleans)
+    builder.py       scenario draft from a trace
+  sim/
+    matching.py      strict/exact/fuzzy recorded-call matching
+    simulator.py     ToolSimulator, handler map, side-effect guard, flags
+    fakes.py         StatefulFake base class
+    state.py         dotted state paths and JSON equality/containment
+    checks.py        YAML check evaluation and local Python predicates
+  replay/
+    runner.py        local run_scenario(), entry point loading, ReplayResult
   sdk/
     recorder.py      Recorder, @bv.tool, model_call, redaction, sampling
     uploader.py      upload_trace() with idempotency keys
   examples/
     refund_agent.py  scripted refund agent with fake get_order/refund_order
-migrations/          Alembic environment and versions (0001_initial)
+    refund_fakes.py  RefundWorldFake stateful fake world
+    refund_scenario*.yaml  example scenarios
+migrations/          Alembic environment and versions (0001_initial, 0002_scenarios)
 tests/
   unit/              pure tests, run by default
   integration/       testcontainers Postgres 16 + Redis 8, run with -m integration
@@ -164,6 +176,87 @@ API keys are SHA-256 hashed at rest, shown once, revocable, and update
 `last_used_at` on use. Key creation is CLI-only in M1
 (`bv projects create`, `bv keys create`); the CLI reads `BV_DATABASE_URL`.
 
+## Scenarios, simulation and local replay (Milestone 2)
+
+The DSL, limits, matching rules and CLI output formats are documented in
+[docs/scenario-yaml.md](scenario-yaml.md); decisions are in ADR 0006 and
+ADR 0007.
+
+### Scenario document and checks
+
+`schemas/scenario.py` defines scenario v1 as data only: `name`, `description`,
+`tags`, `user_turns`, `initial_state`, `tools` (`read`/`write`),
+`simulation` (`strategy`, `unmatched`), `recorded_calls` and discriminated
+`checks`. `scenarios/yaml_io.py` parses untrusted YAML with a `SafeLoader`
+subclass that rejects anchors/aliases, replaces YAML 1.1 boolean/timestamp
+resolvers with core-schema rules, caps input at 128 KiB and 20,000 nodes, and
+enforces JSON depth 32 before strict Pydantic validation. Stored versions keep
+canonical YAML (`dump_scenario_yaml`).
+
+`scenarios/builder.py::scenario_from_trace` derives a draft from a trace: user
+messages of the latest model call become `user_turns`, every tool step becomes
+a `recorded_calls` entry, and observed tools default to `write` with optional
+overrides.
+
+`sim/checks.py` evaluates checks in order: `tool_called` (optional `args` with
+`partial` or `exact` mode), `tool_not_called`, `state_equals` (dotted path into
+the world state), `max_steps` (all replay steps), `answer_matches` (`re.search`)
+and `python` (`package.module:function`). Python predicates are resolved only
+by the local runner; the API validates the string format and never imports or
+executes it.
+
+### Simulated tools and safety guard
+
+`sim/simulator.py::ToolSimulator` resolves calls in order: stateful fake,
+recorded call matching (`sim/matching.py::match_tool_call`, strategies
+`strict|exact|fuzzy`, first match wins and is consumed once), then the
+unmatched policy. `fail` raises `UnmatchedToolCallError` and marks the run
+fatal even if the agent catches it; `flag` records a flag and returns a
+synthetic error result; `fallback` behaves like `flag` for `read` tools and
+raises `RealSideEffectError` for `write` or unclassified tools. The simulator
+holds no real tools and `ToolHandlerMap` routes every non-empty tool name to it,
+so a real implementation is unreachable by construction. `sim/fakes.py::
+StatefulFake` deep-copies `initial_state` into `self.state` and exposes
+`tools()` to fake handlers; each replay gets a fresh instance.
+
+### Local replay runner and CLI
+
+`replay/runner.py::run_scenario` runs entirely in the local process: it records
+steps through the SDK `Recorder`, drives the agent through each scripted user
+turn, passes the simulated handler map, requires a string answer, captures
+fatal simulator errors, computes the final world state and evaluates checks.
+The agent contract is `agent(messages, *, tools) -> str`; fakes factories take
+`initial_state` and return a `StatefulFake`. Entry points are loaded locally
+from `package.module:function`; setup failures raise `ReplayConfigError`.
+
+`bv replay <scenario.yaml> --agent ... [--fakes ...] [--json]` wraps the
+runner without needing a database or API key. Exit codes: 0 pass, 1 failed
+check or runtime error, 2 invalid scenario, entry point or fakes setup. The
+result object contains `scenario`, `passed`, `status`, `error`,
+`final_answer`, `steps`, `checks`, `flags` and `world_state`.
+
+### Scenario API and storage
+
+| Route | Behaviour |
+|---|---|
+| `POST /v1/scenarios` | Validate YAML and create scenario version 1 (201) |
+| `POST /v1/scenarios/from-trace` | Build a scenario draft from a project trace (404 `trace-not-found`, 422 `scenario-build-failed`, 201) |
+| `GET /v1/scenarios` | Keyset pagination (`limit`, `cursor`), `tag` filter, `order` `newest|oldest`; returns `items` + `next_cursor` |
+| `GET /v1/scenarios/{id}` | Scenario summary plus its latest version (canonical YAML + parsed payload) |
+| `POST /v1/scenarios/{id}/versions` | Append an immutable version (201); failed validation leaves `latest_version` untouched |
+| `GET /v1/scenarios/{id}/versions` | Version metadata list (version, schema_version, source_trace_id, created_at) |
+| `GET /v1/scenarios/{id}/versions/{version}` | One immutable version with YAML and payload |
+
+Validation failures map to RFC 7807 problems: 413 `scenario-too-large`, 400
+`scenario-invalid-yaml`, 422 `scenario-too-deep`, `scenario-validation` (with
+per-field `errors`) and `scenario-build-failed`; missing rows map to 404
+`scenario-not-found` / `scenario-version-not-found`. Migration `0002_scenarios`
+adds `scenarios` (summary + `latest_version`) and insert-only
+`scenario_versions` with unique `(scenario_id, version)`, FKs and check
+constraints; `source_trace_id` is `ON DELETE SET NULL`. Every repository query
+takes the authenticated `project_id`; integration tests cover cross-project
+isolation and auth.
+
 ## Web application
 
 React 19 + Vite + TypeScript strict, React Router for routes (lazy loaded),
@@ -183,9 +276,13 @@ container runs `alembic upgrade head` before starting uvicorn.
 
 ## Not implemented yet
 
-Everything beyond Milestone 1: scenarios and simulator (M2), repeats and
-verdicts (M3), compare and trends (M4), CLI polish and GitHub Action (M5),
-benchmark (M6), session auth, roles, provider key storage, spend controls,
-rate limits, retention (M7), final a11y and docs (M8). S3 offloading of traces
-over 256 KiB is also not implemented; oversize traces are rejected (ADR 0004).
-Each will be documented here when it lands.
+Everything beyond Milestone 2: repeats, verdicts, flaky detection and result
+upload (M3), compare and trends and scenario editor (M4), CLI polish and GitHub
+Action (M5), benchmark (M6), session auth, roles, provider key encryption,
+spend controls, rate limits, retention, audit log, backups (M7), final a11y and
+docs (M8). Runs list/detail UI is part of M3.
+Also not implemented: LLM provider adapters, response caching, judge checks and
+LLM-simulated users (later/v1.5), and S3 offloading of traces over 256 KiB
+(oversize traces are rejected, ADR 0004). `src/blackvariant/compare/verdict.py`
+is intentionally left for the project owner to implement in M3. Each item will
+be documented here when it lands.
