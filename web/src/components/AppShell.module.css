@@ -186,6 +186,19 @@
   }
 }
 
+@media (max-width: 640px) {
+  .sidebar {
+    flex-wrap: wrap;
+    row-gap: var(--bv-space-2);
+  }
+
+  .nav {
+    order: 3;
+    width: 100%;
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 560px) {
   .sidebar {
     gap: var(--bv-space-2);

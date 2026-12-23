@@ -80,18 +80,29 @@ async function problemFromResponse(response: Response): Promise<ApiError> {
 
 export interface RequestOptions {
   apiKey: string;
+  method?: "GET" | "POST";
+  body?: unknown;
   signal?: AbortSignal;
 }
 
-export async function requestJson<T>(path: string, { apiKey, signal }: RequestOptions): Promise<T> {
+export async function requestJson<T>(
+  path: string,
+  { apiKey, method = "GET", body, signal }: RequestOptions,
+): Promise<T> {
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    Authorization: `Bearer ${apiKey}`,
+  };
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
   let response: Response;
   try {
     response = await fetch(`${API_BASE}${path}`, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
       signal,
     });
   } catch (error) {

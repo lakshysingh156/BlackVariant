@@ -1,0 +1,34 @@
+.strip {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 14px;
+}
+
+.segment {
+  flex: none;
+  width: 6px;
+  height: 14px;
+  border-radius: var(--bv-radius-xs);
+}
+
+.pass {
+  background: var(--bv-success);
+}
+
+.regression {
+  background: var(--bv-danger);
+}
+
+.flaky {
+  background: var(--bv-warning);
+}
+
+.improved {
+  background: var(--bv-accent);
+}
+
+.empty {
+  color: var(--bv-subtle);
+  font-size: var(--bv-text-2xs);
+}

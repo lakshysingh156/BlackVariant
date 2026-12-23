@@ -87,6 +87,18 @@
   white-space: nowrap;
 }
 
+.scenarioLink {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.scenarioLink:hover {
+  color: var(--bv-fg);
+  text-decoration: underline;
+}
+
 .detailSkeleton {
   display: flex;
   flex-direction: column;

@@ -1,5 +1,5 @@
 import { requestJson } from "./client";
-import type { RunDetail, RunListResponse, Verdict } from "./types";
+import type { RunDetail, RunListResponse, RunScenarioComparison, Verdict } from "./types";
 
 export interface ListRunsParams {
   limit?: number;
@@ -24,4 +24,16 @@ export function listRuns(
 
 export function getRun(apiKey: string, runId: string, signal?: AbortSignal): Promise<RunDetail> {
   return requestJson<RunDetail>(`/v1/runs/${encodeURIComponent(runId)}`, { apiKey, signal });
+}
+
+export function getRunScenarioComparison(
+  apiKey: string,
+  runId: string,
+  scenarioId: string,
+  signal?: AbortSignal,
+): Promise<RunScenarioComparison> {
+  return requestJson<RunScenarioComparison>(
+    `/v1/runs/${encodeURIComponent(runId)}/scenarios/${encodeURIComponent(scenarioId)}`,
+    { apiKey, signal },
+  );
 }

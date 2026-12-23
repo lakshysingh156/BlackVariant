@@ -52,3 +52,26 @@ export function maskKey(key: string): string {
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${String(count)} ${count === 1 ? singular : plural}`;
 }
+
+const costFormatter = new Intl.NumberFormat("en-US", {
+  style: "currency",
+  currency: "USD",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 6,
+});
+
+export function formatCost(costUsd: number | null): string {
+  if (costUsd === null) return "—";
+  return costFormatter.format(costUsd);
+}
+
+function trimDecimal(value: number, maxFractionDigits: number): string {
+  const rounded = Number(value.toFixed(maxFractionDigits));
+  return String(rounded);
+}
+
+export function formatLatency(latencyMs: number | null): string {
+  if (latencyMs === null) return "—";
+  if (latencyMs < 1000) return `${trimDecimal(latencyMs, 1)} ms`;
+  return `${trimDecimal(latencyMs / 1000, 2)} s`;
+}

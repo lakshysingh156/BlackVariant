@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "./client";
-import { getRun, listRuns } from "./runs";
+import { getRun, getRunScenarioComparison, listRuns } from "./runs";
+import { addScenarioVersion, createScenario, listScenarios, validateScenario } from "./scenarios";
+import { getScenarioTrends, listTrends } from "./trends";
 import {
   fetchAuthHeader,
   fetchUrl,
   jsonResponse,
   makeRunDetail,
   makeRunSummary,
+  makeScenarioDetail,
+  makeValidation,
   mockFetch,
   problemResponse,
   TEST_API_KEY,
@@ -106,5 +110,74 @@ describe("API client", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error.title).toBe("Invalid response");
     expect(error.requestId).toBe("req_9");
+  });
+
+  it("sends scenario list filters, validation posts, and version appends as JSON", async () => {
+    const scenario = makeScenarioDetail();
+    const fetchMock = mockFetch(async (input) => {
+      const url = fetchUrl(input as RequestInfo | URL);
+      if (url === "/v1/scenarios/validate") return jsonResponse(makeValidation());
+      if (url.startsWith("/v1/scenarios?")) {
+        return jsonResponse({ items: [scenario], next_cursor: null });
+      }
+      if (url === `/v1/scenarios/${scenario.id}/versions`) {
+        return jsonResponse(scenario.version, { status: 201 });
+      }
+      return jsonResponse(scenario, { status: 201 });
+    });
+
+    await listScenarios(TEST_API_KEY, {
+      limit: 10,
+      cursor: "abc",
+      tag: "refund",
+      order: "oldest",
+    });
+    await validateScenario(TEST_API_KEY, "name: refund");
+    await createScenario(TEST_API_KEY, "name: refund");
+    await addScenarioVersion(TEST_API_KEY, scenario.id, "name: refund v3");
+
+    const calls = fetchMock.mock.calls;
+    expect(fetchUrl(calls[0]?.[0] as RequestInfo | URL)).toBe(
+      "/v1/scenarios?limit=10&cursor=abc&tag=refund&order=oldest",
+    );
+    expect(calls[0]?.[1]?.method).toBe("GET");
+    expect(fetchUrl(calls[1]?.[0] as RequestInfo | URL)).toBe("/v1/scenarios/validate");
+    expect(calls[1]?.[1]?.method).toBe("POST");
+    expect(JSON.parse(String(calls[1]?.[1]?.body))).toEqual({ yaml: "name: refund" });
+    expect((calls[1]?.[1]?.headers as Record<string, string>)["Content-Type"]).toBe(
+      "application/json",
+    );
+    expect(fetchAuthHeader(calls[1]?.[1])).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchUrl(calls[2]?.[0] as RequestInfo | URL)).toBe("/v1/scenarios");
+    expect(calls[2]?.[1]?.method).toBe("POST");
+    expect(fetchUrl(calls[3]?.[0] as RequestInfo | URL)).toBe(
+      `/v1/scenarios/${scenario.id}/versions`,
+    );
+    expect(JSON.parse(String(calls[3]?.[1]?.body))).toEqual({ yaml: "name: refund v3" });
+  });
+
+  it("requests comparison evidence and trend projections with pagination", async () => {
+    const detail = makeRunDetail();
+    const fetchMock = mockFetch(async (input) => {
+      const url = fetchUrl(input as RequestInfo | URL);
+      if (url.includes("/scenarios/")) return jsonResponse({});
+      return jsonResponse({ items: [], next_cursor: null });
+    });
+
+    await getRunScenarioComparison(TEST_API_KEY, "run id", "scenario/id");
+    await listTrends(TEST_API_KEY, { limit: 25, cursor: "cursor_2" });
+    await getScenarioTrends(TEST_API_KEY, "scenario/id", { limit: 10, cursor: "abc" });
+
+    const calls = fetchMock.mock.calls;
+    expect(fetchUrl(calls[0]?.[0] as RequestInfo | URL)).toBe(
+      "/v1/runs/run%20id/scenarios/scenario%2Fid",
+    );
+    expect(fetchUrl(calls[1]?.[0] as RequestInfo | URL)).toBe(
+      "/v1/trends?limit=25&cursor=cursor_2",
+    );
+    expect(fetchUrl(calls[2]?.[0] as RequestInfo | URL)).toBe(
+      "/v1/scenarios/scenario%2Fid/trends?limit=10&cursor=abc",
+    );
+    expect(detail.id).toBeDefined();
   });
 });

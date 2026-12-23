@@ -19,7 +19,7 @@ export function AppShell() {
     <div className={styles.shell}>
       <aside className={styles.sidebar} aria-label="Workspace">
         <div className={styles.brandRow}>
-          <Link to="/runs" className={styles.brandLink} aria-label="Blackvariant runs">
+          <Link to="/runs" className={styles.brandLink} aria-label="Blackvariant home">
             <Wordmark />
           </Link>
           <ThemeToggle />
@@ -32,6 +32,22 @@ export function AppShell() {
             }
           >
             Runs
+          </NavLink>
+          <NavLink
+            to="/scenarios"
+            className={({ isActive }) =>
+              isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
+            }
+          >
+            Scenarios
+          </NavLink>
+          <NavLink
+            to="/trends"
+            className={({ isActive }) =>
+              isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
+            }
+          >
+            Trends
           </NavLink>
         </nav>
         <div className={styles.footer}>

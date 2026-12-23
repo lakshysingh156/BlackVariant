@@ -4,13 +4,25 @@ import type { ReactNode } from "react";
 import { MemoryRouter, Routes } from "react-router-dom";
 import { vi } from "vitest";
 
-import type { RunDetail, RunSummary, VerdictRecord } from "../api/types";
+import type {
+  RunDetail,
+  RunSummary,
+  ScenarioDetail,
+  ScenarioSummary,
+  ScenarioTrendSummary,
+  ScenarioValidationResponse,
+  TrendPoint,
+  VerdictRecord,
+  VerdictTotals,
+} from "../api/types";
 import { API_KEY_STORAGE_KEY, AuthProvider } from "../lib/auth";
 
 export const TEST_API_KEY = "bv_test_key_1234";
 export const PROJECT_ID = "0190f3a0-0000-7000-8000-000000000000";
 export const RUN_ID = "0190f3a0-0000-7000-8000-000000000001";
 export const RUN_ID_TWO = "0190f3a0-0000-7000-8000-000000000002";
+export const SCENARIO_ID = "0190f3a0-0000-7000-8000-000000000200";
+export const SCENARIO_ID_TWO = "0190f3a0-0000-7000-8000-000000000201";
 export const CREATED_AT = "2026-12-22T10:00:00Z";
 
 export function makeRunSummary(overrides: Partial<RunSummary> = {}): RunSummary {
@@ -70,6 +82,126 @@ export function makeRunDetail(overrides: Partial<RunDetail> = {}): RunDetail {
       ...summaryOverrides,
     }),
     verdicts: verdicts ?? [],
+  };
+}
+
+export const SCENARIO_YAML = `scenario_version: 1
+name: billing refund
+description: Refunds delivered orders.
+tags: [refund, billing]
+user_turns:
+  - Please refund order ORD-1001
+tools:
+  get_order: read
+  refund_order: write
+simulation:
+  strategy: exact
+  unmatched: fail
+checks:
+  - type: tool_called
+    name: refund_order
+`;
+
+export function makeScenarioSummary(overrides: Partial<ScenarioSummary> = {}): ScenarioSummary {
+  return {
+    id: SCENARIO_ID,
+    project_id: PROJECT_ID,
+    name: "billing refund",
+    description: "Refunds delivered orders.",
+    tags: ["refund", "billing"],
+    latest_version: 2,
+    created_at: CREATED_AT,
+    updated_at: CREATED_AT,
+    ...overrides,
+  };
+}
+
+export function makeScenarioDetail(overrides: Partial<ScenarioDetail> = {}): ScenarioDetail {
+  const { version, ...summaryOverrides } = overrides;
+  const summary = makeScenarioSummary(summaryOverrides);
+  return {
+    ...summary,
+    version: version ?? {
+      version: summary.latest_version,
+      schema_version: 1,
+      source_trace_id: null,
+      created_at: summary.updated_at,
+      scenario_id: summary.id,
+      yaml: SCENARIO_YAML,
+      scenario: { scenario_version: 1, name: summary.name },
+    },
+  };
+}
+
+export function makeValidation(
+  overrides: Partial<ScenarioValidationResponse> = {},
+): ScenarioValidationResponse {
+  return {
+    valid: true,
+    kind: "ok",
+    message: null,
+    errors: [],
+    summary: {
+      name: "billing refund",
+      description: "Refunds delivered orders.",
+      tags: ["refund", "billing"],
+      user_turns: 1,
+      checks: 1,
+      recorded_calls: 0,
+      read_tools: ["get_order"],
+      write_tools: ["refund_order"],
+    },
+    ...overrides,
+  };
+}
+
+export function makeTrendPoint(overrides: Partial<TrendPoint> = {}): TrendPoint {
+  return {
+    verdict_id: "0190f3a0-0000-7000-8000-000000000300",
+    run_id: RUN_ID,
+    run_name: "refund-agent-suite",
+    candidate_name: "prompt-v2",
+    scenario_id: SCENARIO_ID,
+    scenario_name: "billing refund",
+    scenario_version: 2,
+    verdict: "pass",
+    blocks_release: false,
+    quarantined: false,
+    repeats: 5,
+    baseline_passed: 5,
+    candidate_passed: 5,
+    baseline_pass_rate: 1,
+    candidate_pass_rate: 1,
+    flakiness_score: 0,
+    noise_margin: 0,
+    reason: "Pass rate unchanged at 5/5; baseline is stable.",
+    created_at: CREATED_AT,
+    ...overrides,
+  };
+}
+
+export function makeTrendTotals(overrides: Partial<VerdictTotals> = {}): VerdictTotals {
+  return {
+    pass_count: 0,
+    regression_count: 0,
+    flaky_count: 0,
+    improved_count: 0,
+    ...overrides,
+  };
+}
+
+export function makeTrendSummary(
+  overrides: Partial<ScenarioTrendSummary> = {},
+): ScenarioTrendSummary {
+  const latest = overrides.latest ?? makeTrendPoint();
+  return {
+    scenario: makeScenarioSummary(),
+    latest_at: CREATED_AT,
+    total: 1,
+    totals: makeTrendTotals({ pass_count: 1 }),
+    latest,
+    recent: [latest],
+    ...overrides,
   };
 }
 

@@ -109,6 +109,9 @@ describe("RunDetailPage", () => {
     expect(
       within(passRow).getByText("Pass rate unchanged at 5/5; baseline is stable."),
     ).toBeTruthy();
+    expect(within(passRow).getByRole("link", { name: "Compare" }).getAttribute("href")).toBe(
+      `/runs/${run.id}/scenarios/0190f3a0-0000-7000-8000-000000000201`,
+    );
 
     const regressionRow = within(table).getByRole("row", { name: /cancel subscription/ });
     expect(within(regressionRow).getByText("Regression")).toBeTruthy();

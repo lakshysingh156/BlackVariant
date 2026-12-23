@@ -1,0 +1,82 @@
+.scenarioCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.scenarioName {
+  max-width: 280px;
+  overflow: hidden;
+  color: var(--bv-fg);
+  font-weight: var(--bv-weight-medium);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scenarioName:hover {
+  color: var(--bv-accent);
+  text-decoration: underline;
+}
+
+.stripLine {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+  flex-wrap: wrap;
+}
+
+.stripMeta {
+  color: var(--bv-subtle);
+  font-size: var(--bv-text-2xs);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.runCell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.runLink {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--bv-fg);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runLink:hover {
+  color: var(--bv-accent);
+  text-decoration: underline;
+}
+
+.subText {
+  color: var(--bv-subtle);
+  font-size: var(--bv-text-2xs);
+}
+
+.latestCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.actionLink {
+  color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.actionLink:hover {
+  color: var(--bv-fg);
+  text-decoration: underline;
+}

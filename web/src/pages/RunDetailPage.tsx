@@ -262,6 +262,7 @@ export default function RunDetailPage() {
                 <Th align="right">Candidate</Th>
                 <Th align="right">Flakiness</Th>
                 <Th>Reason</Th>
+                <Th>Evidence</Th>
               </Tr>
             </THead>
             <TBody>
@@ -308,6 +309,14 @@ export default function RunDetailPage() {
                   </Td>
                   <Td>
                     <div className={styles.reasonText}>{item.reason}</div>
+                  </Td>
+                  <Td>
+                    <Link
+                      to={`/runs/${run.id}/scenarios/${item.scenario_id}`}
+                      className={styles.scenarioLink}
+                    >
+                      Compare
+                    </Link>
                   </Td>
                 </Tr>
               ))}
