@@ -91,9 +91,9 @@ uv run bv projects create "Demo"
 uv run bv keys create <project-id> --name "laptop"
 ```
 
-Scenario creation is through the API in Milestone 3 (see
-[docs/runs-and-verdicts.md](docs/runs-and-verdicts.md) for an upload example);
-the scenario editor, compare screen and trends arrive in Milestone 4.
+Scenario creation is also available through the API (see
+[docs/runs-and-verdicts.md](docs/runs-and-verdicts.md) for an upload example)
+and directly in the web console under **Scenarios → New scenario**.
 
 ## What's working today
 
@@ -119,6 +119,12 @@ the scenario editor, compare screen and trends arrive in Milestone 4.
   limits and idempotency; project-scoped `/v1` API with cursor pagination and
   RFC 7807 errors. The React console lists runs and shows verdict detail with
   loading, empty and error states, light and dark themes and keyboard access.
+- **Scenario editor, comparison and trends** — `POST /v1/scenarios/validate`
+  validates YAML live without saving or executing it. The console creates and
+  versions scenarios from YAML, diffs baseline vs candidate tool calls and
+  arguments with per-repeat evidence and expandable replay steps, and shows
+  per-scenario and project-wide verdict history with pagination and verdict
+  strips.
 - **Platform and quality gates** — FastAPI, SQLAlchemy 2 async, Alembic
   (`0001`–`0003`), PostgreSQL 16, React 19 + Vite + strict TypeScript, TanStack
   Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a combined 85%
@@ -128,9 +134,9 @@ the scenario editor, compare screen and trends arrive in Milestone 4.
 ## Status
 
 Milestones 0 (foundations), 1 (trace capture and ingest), 2 (scenarios,
-simulated tools and local replay) and 3 (repeats, verdicts, run uploads and the
-runs console) are complete. Every later milestone is listed below and marked
-when it lands.
+simulated tools and local replay), 3 (repeats, verdicts, run uploads and the
+runs console) and 4 (scenario editor, compare evidence and trends) are
+complete. Every later milestone is listed below and marked when it lands.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -138,7 +144,7 @@ when it lands.
 | 1 | Trace schema, SDK recorder, refund agent, upload API with auth | Done |
 | 2 | Scenarios, YAML checks, simulated tools, matching interface, local replay runner | Done |
 | 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Done |
-| 4 | Scenario compare, trends, scenario editor | Not started |
+| 4 | Scenario editor, compare screen, trend history and comparison/trends APIs | Done |
 | 5 | CLI polish, GitHub Action, PR comments, JUnit and markdown reports | Not started |
 | 6 | Planted-regression benchmark | Not started |
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Not started |
@@ -155,7 +161,10 @@ when it lands.
   Milestone 7. Provider secrets are not stored yet.
 - Traces and run payloads are stored inline in PostgreSQL. S3/MinIO offloading
   for objects over 256 KiB is not wired yet; oversize payloads are rejected.
-- Scenario creation is HTTP-only until the Milestone 4 editor. The planted
+  Comparison evidence is returned inline for one scenario in one run.
+- The scenario editor has no YAML autocomplete or syntax highlighting; it
+  validates with the same parser as the save path. Trends are computed on read
+  from stored verdicts and there is no retention window yet. The planted
   regression benchmark (Milestone 6) has not been run, so no detection or
   false-alarm numbers are claimed. The license file is added in Milestone 8.
 - Redis and MinIO are running in Compose but are not yet on the active request

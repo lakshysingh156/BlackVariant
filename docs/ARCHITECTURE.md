@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Milestone 3. This document describes what exists in the repository
+Status: Milestone 4. This document describes what exists in the repository
 today and marks where later milestones plug in. Nothing here claims behaviour
 that is not implemented and tested.
 
@@ -33,7 +33,7 @@ src/blackvariant/
     middleware.py    request id, access log, security headers, error capture
     errors.py        RFC 7807 problem+json error handlers
     health.py        /healthz and /readyz probes
-    v1/              /v1 traces, api-keys, scenarios and runs routers + schemas
+    v1/              /v1 traces, api-keys, scenarios, runs and trends routers + schemas
   db/
     base.py          DeclarativeBase, naming conventions, timestamp mixin
     models.py        Project, ApiKey, Trace, IdempotencyKey, Scenario,
@@ -74,12 +74,13 @@ web/
   src/styles/        tokens.css (design tokens), base.css, console.module.css,
                      contrast + guard tests
   src/design/        design system primitives (Radix + CSS Modules)
-  src/api/           typed fetch client, runs endpoints, response types
-  src/lib/           cx, theme, auth context, formatting, verdict metadata
-  src/components/    AppShell, ConnectScreen, VerdictBadge, ThemeToggle, ...
-  src/pages/         RunsPage, RunDetailPage, DesignLanguage
+  src/api/           typed fetch client, runs/scenarios/trends endpoints, types
+  src/lib/           cx, theme, auth context, formatting, verdicts, diffing
+  src/components/    AppShell, ConnectScreen, VerdictBadge, VerdictStrip, ...
+  src/pages/         RunsPage, RunDetailPage, ScenariosPage, ScenarioEditorPage,
+                     ComparePage, TrendsPage, ScenarioTrendsPage, DesignLanguage
   src/test/          Vitest setup and console fixtures
-  e2e/               Playwright smoke and runs console tests
+  e2e/               Playwright smoke, runs and scenario/compare/trend flows
 deploy/
   Dockerfile.api     multi-stage Python image, non-root uid 10001, migrates on start
   Dockerfile.web     Vite build served by Caddy 2.11, non-root uid 10001
@@ -358,9 +359,9 @@ for server state. Styling is CSS Modules over CSS variables in
 `src/styles/tokens.css`; design decisions and component rules live in
 `web/DESIGN.md`.
 
-- Routes: `/` redirects to `/runs`, `/runs` is the runs list, `/runs/:runId`
-  is the detail view, `/__design` is the living design sheet. Unknown paths
-  redirect to `/runs`.
+- Routes in Milestone 3: `/` redirects to `/runs`, `/runs` is the runs list,
+  `/runs/:runId` is the detail view, `/__design` is the living design sheet.
+  Milestone 4 adds the scenario, compare and trend routes listed below.
 - `src/api/client.ts` uses relative `/v1` requests (`VITE_BV_API_URL` can
   override for a split deployment), sends the Bearer key, parses RFC 7807
   problems into `ApiError` with field errors and request id, and maps network
@@ -379,6 +380,81 @@ for server state. Styling is CSS Modules over CSS variables in
 - `/runs/:runId` shows counts, verdict badge, release-block explanation and a
   scenario verdict table with client-side verdict filtering, loading and 404
   states.
+## Scenario validation, comparison evidence and trends (Milestone 4)
+
+Decisions are in ADR 0010. No new tables or migrations were required.
+
+### Validation API
+
+`POST /v1/scenarios/validate` accepts `{"yaml": "..."}` (1..131,072 chars,
+strict model) and runs the same `parse_scenario_yaml` path as creation: safe
+YAML loader with no anchors/aliases, core booleans, 128 KiB / 20k-node /
+depth-32 caps and the strict scenario schema. It always returns HTTP 200 for
+parse/validation outcomes with `valid`, `kind`
+(`ok|too_large|invalid_yaml|too_deep|validation`), `message`, per-field
+`errors` (`location`, `message`, `type`) and, when valid, a `summary` of name,
+description, tags, user turns, checks, recorded calls and read/write tools.
+Nothing is stored or executed; Python predicate checks are only checked as
+strings.
+
+### Comparison evidence API
+
+`GET /v1/runs/{run_id}/scenarios/{scenario_id}` returns `{run, verdict,
+baseline, candidate}`. The run is resolved inside the authenticated project
+(`404 run-not-found`); the verdict row must exist for the scenario in that run
+(`404 scenario-comparison-not-found`). `baseline` and `candidate` are the
+stored run items ordered by `repeat_index` with status, passed, error, final
+answer, step/check counts, cost, latency, checks, flags and replay steps. This
+is the evidence behind the compare screen.
+
+### Trends API
+
+| Route | Behaviour |
+|---|---|
+| `GET /v1/scenarios/{id}/trends` | Scenario summary, lifetime `totals` and `total`, and keyset-paginated `TrendPointOut` rows newest-first by `(created_at, verdict_id)`; `limit` 1-100 (default 50), `cursor`; 404 `scenario-not-found`; 400 `invalid-cursor` |
+| `GET /v1/trends` | Scenarios with at least one verdict ordered by `(latest_at, scenario_id)` newest-first; each item has `latest_at`, lifetime `total`/`totals`, `latest` point and up to 20 recent points newest-first; same pagination and 400 `invalid-cursor` |
+
+Trend points carry verdict id, run id/name, candidate name, scenario
+id/name/version, verdict, `blocks_release`, `quarantined`, repeats, pass counts
+and rates, flakiness score, noise margin, reason and created time. Both queries
+join through runs and filter by the authenticated `project_id`; scenarios with
+no verdicts are excluded from the project list. Trends are read-only
+projections computed from existing verdict/run rows.
+
+### Web console
+
+- Routes: `/` redirects to `/runs`; `/runs`; `/runs/:runId`;
+  `/runs/:runId/scenarios/:scenarioId` (compare evidence); `/scenarios`;
+  `/scenarios/new`; `/scenarios/:scenarioId` (editor); `/scenarios/:scenarioId/trends`;
+  `/trends`; `/__design` (design sheet). All routes are lazy-loaded under the
+  same shell and keep the M3 connection model (`sessionStorage` key, masked,
+  cleared on Disconnect; M7 replaces it with session cookies).
+- `/scenarios` lists scenarios with server-side tag filter and sort, cursor
+  pagination, truncated tag lists, links to editor and trends, and designed
+  loading/empty/error/401 states.
+- The editor is one page for `/scenarios/new` and `/scenarios/:scenarioId`:
+  monospace YAML textarea with byte counter, 400 ms debounced validation against
+  `POST /v1/scenarios/validate`, live validation card (per-field errors or
+  summary), create / save-new-version actions (Ctrl/Cmd+S, invalid YAML
+  disables saving, unsaved-changes guard on unload), and immutable version
+  history. The UI never executes YAML content.
+- `/runs/:runId/scenarios/:scenarioId` shows the verdict summary and
+  release-block line, independent baseline/candidate repeat selectors
+  (defaulting to a passing baseline and failing candidate when available),
+  per-variant stat cards and final answers, a checks table, a tool-call
+  sequence diff aligned by longest common subsequence (`src/lib/diff.ts`),
+  recursive argument diffs for matched calls (`diffJson`), and expandable
+  replay steps whose payload is pretty-printed lazily on expand.
+- `/trends` and `/scenarios/:scenarioId/trends` show totals, a DOM/CSS verdict
+  strip drawn oldest to newest with an accessible label, paginated history
+  tables, and links to the scenario, run and compare evidence. The table
+  primitives handle horizontal overflow inside their own scroll container at
+  tablet and mobile widths.
+- No new web dependencies were added. The `web/src/api` layer adds typed
+  scenario, validation, comparison and trend calls; pure diff/JSON helpers have
+  unit tests; component tests cover loading, empty, error, pagination and 404
+  states; Playwright covers the full create → version → trends → compare flow
+  plus tablet (820 px) and mobile (390 px) overflow checks.
 - The Vite dev server proxies `/v1` to `http://127.0.0.1:8000`
   (`VITE_BV_PROXY_TARGET` overrides). The production Caddy image serves the SPA
   from `/srv` and proxies `/v1/*` to `api:8000`, adding the same baseline
@@ -395,11 +471,10 @@ requests at `http://localhost:8080`.
 
 ## Not implemented yet
 
-Everything beyond Milestone 3: scenario compare screen, trends and scenario
-editor (M4), CLI polish, GitHub Action, PR comments, JUnit/markdown reports
-(M5), planted-regression benchmark (M6), session auth, roles, CSRF cookies,
-provider key encryption, spend controls, rate limits, audit log, retention,
-backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
+Everything beyond Milestone 4: CLI polish, GitHub Action, PR comments,
+JUnit/markdown reports (M5), planted-regression benchmark (M6), session auth,
+roles, CSRF cookies, provider key encryption, spend controls, rate limits, audit
+log, retention, backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
 
 Also not implemented yet:
 
@@ -412,6 +487,9 @@ Also not implemented yet:
   calls happen and replay is deterministic against fakes and recorded calls.
 - S3/MinIO offloading of objects over 256 KiB; traces and run payloads are
   stored inline (oversize traces are rejected, ADR 0004; runs are capped at
-  2 MiB, ADR 0009).
-- Scenario creation is HTTP-only; there is no `bv scenarios` CLI and no
-  scenario editor in the web console until Milestone 4.
+  2 MiB, ADR 0009). Comparison evidence is returned inline for one scenario in
+  one run.
+- There is no `bv scenarios` CLI; scenario creation and versioning happen
+  through the console editor or the HTTP API. The editor does not provide YAML
+  completion or syntax highlighting, and trends are computed on read without a
+  retention window yet.

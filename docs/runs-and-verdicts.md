@@ -78,6 +78,7 @@ project.
 | `POST /v1/runs` | Required `Idempotency-Key`. Validates the payload, resolves referenced scenarios in the caller's project, recomputes verdicts, stores the run. 201 on create; 200 + `Idempotent-Replayed: true` for the same key and body; 409 for the same key with a different body |
 | `GET /v1/runs` | Keyset pagination (`limit` 1-100, `cursor`), optional `verdict` filter (`pass|regression|flaky|improved`), `order` `newest|oldest`; returns `items` + `next_cursor` |
 | `GET /v1/runs/{id}` | Run summary plus `verdicts`; 404 `run-not-found` for missing or other-project runs |
+| `GET /v1/runs/{id}/scenarios/{scenario_id}` | Stored comparison evidence for one scenario in the run: `{run, verdict, baseline, candidate}` with repeats ordered by `repeat_index`; 404 `run-not-found` or `scenario-comparison-not-found` (Milestone 4) |
 
 ### Request body (`schema_version: 1`)
 
@@ -177,8 +178,31 @@ replaces it with login and HttpOnly session cookies.
   connect screen.
 - `/runs/:runId`: run summary counts, verdict badge, release-block
   explanation, and a per-scenario verdict table with client-side verdict
-  filtering, loading and 404 states.
+  filtering, loading and 404 states. Each verdict row links to compare
+  evidence.
 - `/__design`: the living design language sheet (unchanged).
+
+Milestone 4 adds the scenario editor, compare screen and trend history:
+
+- `POST /v1/scenarios/validate` returns 200 for YAML parse/validation outcomes
+  with `valid`, `kind`, `errors` and a `summary`; it never stores or executes
+  anything. See ADR 0010.
+- `GET /v1/scenarios/{id}/trends` returns the scenario summary, lifetime
+  `totals`, `total`, keyset-paginated `TrendPointOut` rows newest-first
+  (`limit` 1-100, default 50, `cursor`) and `next_cursor`; 404
+  `scenario-not-found`, 400 `invalid-cursor`.
+- `GET /v1/trends` returns scenarios with at least one verdict ordered by
+  `(latest_at, scenario_id)` newest-first, each with `totals`, `total`,
+  `latest` and up to 20 `recent` points newest-first; 400 `invalid-cursor`.
+- `/scenarios` lists scenarios (tag filter, sort, pagination) and links to
+  `/scenarios/new` and `/scenarios/:id`.
+- `/scenarios/new` and `/scenarios/:id` validate YAML live, create scenario
+  version 1 or append immutable versions, and show version history.
+- `/runs/:runId/scenarios/:scenarioId` shows verdict evidence: per-repeat
+  selectors, final answers, checks, tool-call sequence diff, argument diffs
+  and expandable replay steps.
+- `/trends` and `/scenarios/:id/trends` show verdict history and counts with
+  pagination and links to runs and compare evidence.
 
 In `docker compose` the web image serves the built SPA from Caddy and proxies
 `/v1/*` to the `api` service, so the same relative requests work at
@@ -192,6 +216,7 @@ In `docker compose` the web image serves the built SPA from Caddy and proxies
 - Run payloads (steps and checks) are stored inline as JSONB up to the 2 MiB
   request cap; S3/MinIO offloading for large objects is not wired yet.
 - No LLM provider adapters, judge checks or LLM-simulated users.
-- No scenario compare screen, trends or scenario editor (Milestone 4).
+- No scenario compare screen, trends or scenario editor (Milestone 4) — landed
+  in Milestone 4, see ADR 0010.
 - Session login, CSRF cookies, roles, rate limits, audit events and retention
   are Milestone 7.

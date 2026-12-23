@@ -3,7 +3,7 @@
 Blackvariant replays recorded AI agent runs. Traces, scenarios and run
 payloads are attacker-controlled data. This document lists the threats we
 design against, the controls for each, and honestly marks what is implemented
-today (Milestone 3) versus planned.
+today (Milestone 4) versus planned.
 
 Report vulnerabilities privately to the maintainers through GitHub security
 advisories on this repository. Do not open a public issue for a vulnerability.
@@ -27,7 +27,7 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 | 1 | Malicious traces, scenarios and run payloads | Strict Pydantic validation with `extra="forbid"`; byte, JSON-depth, count and string limits; never `eval`, `exec` or `pickle`; UI renders data as text through React, never as HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps. Done M2: scenario YAML safe loader (no anchors/aliases, core booleans, 128 KiB / 20k-node / depth-32 caps), strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. Done M3: strict run schema, 2 MiB cap, depth 32, max 50 scenarios / 20 repeats / 100 checks / 200 flags / 200 steps per repeat / 5,000 total steps; server recomputes verdicts; UI uses React text rendering only (no `dangerouslySetInnerHTML` or `innerHTML`) |
 | 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace/scenario/run content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies. Done M3: run payloads and verdict reasons are never logged; access logs contain ids/paths only. Retention and deletion M7 |
 | 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log; console keeps key only for the tab | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope. Done M3: console sends the key only in an `Authorization` header to same-origin `/v1`, stores it in `sessionStorage` (not `localStorage`, cookies or URLs), masks it in the UI and clears it on Disconnect; documented residual XSS risk until M7 cookies/CSP. Rate limiting, audit log and CSP M7 |
-| 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1 (traces/keys), M2 (scenarios/versions/from-trace) and M3 (runs, verdict rows, scenario resolution, idempotency keys); roles, sessions, CSRF, login rate limiting M7 |
+| 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1 (traces/keys), M2 (scenarios/versions/from-trace), M3 (runs, verdict rows, scenario resolution, idempotency keys) and M4 (comparison evidence starts from the project's run; scenario trends and project trends join through runs; foreign scenario/run ids get 404); roles, sessions, CSRF, login rate limiting M7 |
 | 5 | Prompt injection in traced content | Judge and replay calls treat content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | No judge or LLM provider calls exist yet. When judges are added (later/v1.5), content is passed as data and never as instructions |
 | 6 | Runaway LLM spend | Max repeats and bounded payloads; per-run and per-project token and cost budgets, timeout, concurrency caps, project kill switch | Done M3: repeats bounded 1-20, at most 50 scenarios and 5,000 steps per run, synchronous in-request work bounded by the 2 MiB cap. Budgets, timeouts, concurrency caps and kill switch M7 (no LLM spend is possible yet because no provider adapters exist) |
 | 7 | Malicious content in the console | Text-only rendering, no raw HTML, strict TypeScript, strict CORS/same-origin proxy, CSP | Done M3: React escapes all API fields (scenario names, candidate names, reasons, error details); no HTML injection sinks exist; UI served same-origin and API called via relative `/v1` so no cross-origin CORS is opened. CSP and session cookies M7 |
@@ -167,6 +167,39 @@ LLM-simulated users are not implemented; replay is local against recorded
 calls and stateful fakes, and the server makes no outbound LLM calls. There is
 no background worker, response cache, pinned sampling params, per-run
 budget/timeout or SSE progress yet.
+
+## Implemented in Milestone 4 (scenario validation, comparison evidence, trends and editor)
+
+- **Validation is stateless and inert.** `POST /v1/scenarios/validate` accepts
+  a strict `{"yaml": "..."}` body capped at 131,072 characters and feeds it
+  through the same hardened `parse_scenario_yaml` path as scenario creation
+  (safe loader, no anchors/aliases, core booleans, 128 KiB / 20k-node /
+  depth-32 caps, strict schema). It returns a validation result or per-field
+  errors; it creates no rows, calls no agent code, and does not resolve or
+  import `python` predicate checks. Requires a valid project API key.
+- **Comparison evidence is scoped twice.** `GET /v1/runs/{run_id}/scenarios/
+  {scenario_id}` resolves the run inside the authenticated project first
+  (`404 run-not-found`), then requires a verdict row for that scenario in that
+  run (`404 scenario-comparison-not-found`). A foreign run or an unrelated
+  scenario cannot be used to probe existence or read baseline/candidate steps,
+  checks, answers or errors. Integration tests cover cross-project and
+  unrelated-scenario cases.
+- **Trends are project-scoped read-only projections.** `GET /v1/trends` and
+  `GET /v1/scenarios/{id}/trends` join stored verdicts through runs filtered by
+  the authenticated `project_id`; a scenario from another project returns 404,
+  scenarios with no verdicts never appear in the project list, and malformed
+  cursors return 400. No scenario content or steps are logged or echoed beyond
+  the stored verdict reason and ids.
+- **Editor and evidence UI render as text only.** The scenario editor sends
+  YAML text to the validation/save endpoints and never evaluates, renders as
+  HTML or stores it in the DOM as markup. Compare diffs (tool-call sequences,
+  argument leaves, expanded step payloads) are computed as data and rendered as
+  React text nodes; no `dangerouslySetInnerHTML` or `innerHTML` exists. The CSS
+  guard test still forbids gradients, shadows, backdrop filters and blur.
+- **Key handling is unchanged from M3.** The console still keeps the project
+  API key in `sessionStorage` for the tab and sends it only in the
+  `Authorization` header to same-origin `/v1`; the residual XSS risk and M7
+  session-cookie replacement remain as documented above.
 
 ## Planned hardening (Milestone 7)
 

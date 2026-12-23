@@ -74,9 +74,9 @@
   <rect x="924" y="308" width="212" height="144" rx="10" fill="#19191d" stroke="#2c2c33"/>
   <text x="940" y="335" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">Web console</text>
   <text x="940" y="359" class="sans" font-size="12" fill="#a1a1aa">React 19 · Vite · Router</text>
-  <text x="940" y="378" class="sans" font-size="12" fill="#a1a1aa">Runs and verdict detail</text>
-  <text x="940" y="397" class="sans" font-size="12" fill="#a1a1aa">Reads REST <tspan class="mono" font-size="11" fill="#c4c4cc">/v1</tspan></text>
-  <text x="940" y="416" class="sans" font-size="12" fill="#a1a1aa">Light and dark themes</text>
+  <text x="940" y="378" class="sans" font-size="12" fill="#a1a1aa">Runs, compare and trends</text>
+  <text x="940" y="397" class="sans" font-size="12" fill="#a1a1aa">Scenario editor and history</text>
+  <text x="940" y="416" class="sans" font-size="12" fill="#a1a1aa">Reads REST <tspan class="mono" font-size="11" fill="#c4c4cc">/v1</tspan> · light/dark</text>
   <text x="940" y="437" class="sans" font-size="11.5" fill="#85858f">Design sheet at /__design</text>
 
   <text x="48" y="508" class="sans" font-size="12" fill="#85858f">Server never executes agent code. Limits: scenario YAML ≤ 128 KiB · run payload ≤ 2 MiB · trace payload ≤ 256 KiB.</text>
