@@ -8,16 +8,17 @@ Know what your agent will break before you ship the change.
 
 ## Status
 
-Milestones 0 (foundations), 1 (trace capture and ingest) and 2 (scenarios,
-simulated tools and local replay) are complete. Every later milestone is listed
-below and marked when it lands.
+Milestones 0 (foundations), 1 (trace capture and ingest), 2 (scenarios,
+simulated tools and local replay) and 3 (repeats, verdicts, run uploads and the
+runs console) are complete. Every later milestone is listed below and marked
+when it lands.
 
 | Milestone | Scope | Status |
 |---|---|---|
 | 0 | Repo structure, CI, linting, Docker Compose, design tokens and base components, SECURITY.md skeleton, ADR template | Done |
 | 1 | Trace schema, SDK recorder, refund agent, upload API with auth | Done |
 | 2 | Scenarios, YAML checks, simulated tools, matching interface, local replay runner | Done |
-| 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Not started |
+| 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Done |
 | 4 | Scenario compare, trends, scenario editor | Not started |
 | 5 | CLI polish, GitHub Action, PR comments, JUnit and markdown reports | Not started |
 | 6 | Planted-regression benchmark | Not started |
@@ -30,8 +31,8 @@ What exists today:
   `tool_call` steps) with size, JSON depth, step and string limits; one
   definition shared by SDK, API and storage (`src/blackvariant/schemas/trace.py`).
 - **Python SDK** (`blackvariant.sdk`): `Recorder`, `@bv.tool`, `bv.model_call`,
-  secret redaction at finalize, string truncation, sampling, and an uploader
-  with idempotency keys (`upload_trace`).
+  secret redaction at finalize, string truncation, sampling, and uploaders with
+  idempotency keys (`upload_trace`, `upload_run`).
 - **Example refund agent** (`blackvariant.examples.refund_agent`) with fake
   `get_order` / `refund_order` tools and a deterministic scripted model, runnable
   as a module and covered end to end (record → upload → read back).
@@ -53,31 +54,56 @@ What exists today:
   steps, evaluates YAML checks and supports a stateful fake-world factory.
   Ships with two example scenarios and `refund_fakes.py`. The server never
   executes agent code or scenario content.
+- **Repeats and statistical verdicts** (`blackvariant.compare`): baseline and
+  candidate agents each replay N times (default 5, 1-20) with fresh fakes per
+  repeat. Verdicts are `pass` / `regression` / `flaky` / `improved` with a
+  baseline flakiness score, a 95% noise margin for flaky baselines, quarantine
+  for flaky scenarios, and only `regression` blocking a release. Run severity
+  order is `regression > flaky > improved > pass`.
+- **Run uploads** (`bv compare --scenario-id ...`): `bv compare` prints a human
+  summary or `--json`, exits 1 on regression, and can upload a validated run to
+  the API. The server recomputes verdicts, never trusts client verdicts, and
+  enforces idempotency. See
+  [docs/runs-and-verdicts.md](docs/runs-and-verdicts.md).
 - **API** under `/v1`: `POST /v1/traces` (Bearer API key, required
   `Idempotency-Key`, RFC 7807 errors, 256 KiB cap), `GET /v1/traces` (cursor
   pagination, filters, ordering), `GET /v1/traces/{id}`, `GET /v1/api-keys`,
   `DELETE /v1/api-keys/{id}`, scenario routes `POST /v1/scenarios`,
   `POST /v1/scenarios/from-trace`, `GET /v1/scenarios` (cursor, tag filter,
   ordering), `GET /v1/scenarios/{id}`, `POST /v1/scenarios/{id}/versions`,
-  `GET /v1/scenarios/{id}/versions` and
-  `GET /v1/scenarios/{id}/versions/{version}`. Every query is project-scoped.
+  `GET /v1/scenarios/{id}/versions`,
+  `GET /v1/scenarios/{id}/versions/{version}`, and run routes `POST /v1/runs`
+  (required `Idempotency-Key`, 2 MiB cap, strict schema), `GET /v1/runs`
+  (cursor, verdict filter, ordering) and `GET /v1/runs/{id}`. Every query is
+  project-scoped.
 - **Storage**: PostgreSQL 16 via SQLAlchemy 2 async + Alembic
-  (`0001_initial`, `0002_scenarios`), UUIDv7 ids, project-scoped repositories.
-  Scenarios have immutable insert-only versions with canonical YAML and JSONB
-  payload. The API container runs `alembic upgrade head` before starting.
+  (`0001_initial`, `0002_scenarios`, `0003_runs`), UUIDv7 ids, project-scoped
+  repositories. Scenarios have immutable insert-only versions with canonical
+  YAML and JSONB payload. Runs store candidate, per-scenario verdicts, run
+  items and steps (JSONB) with DB constraints. The API container runs
+  `alembic upgrade head` before starting.
 - **CLI** (`bv`): `bv projects create|list`, `bv keys create|list|revoke`
-  (API key plaintext is shown once) and `bv replay` (human summary or `--json`;
-  exits 0 pass, 1 check/runtime failure, 2 invalid input or config). Key
-  creation is CLI-only in this milestone.
+  (API key plaintext is shown once), `bv replay` (human summary or `--json`;
+  exits 0 pass, 1 check/runtime failure, 2 invalid input or config) and
+  `bv compare` (repeats, verdict, optional upload; exits 0 pass/improved/flaky,
+  1 regression or upload failure, 2 invalid input/config). Key creation is
+  CLI-only in this milestone.
+- **Web console** (React 19, Vite, TypeScript strict, React Router, TanStack
+  Query, Radix, CSS Modules): connect a project API key, browse runs at `/runs`
+  with server-side verdict filter, sort and cursor pagination, and inspect a
+  run at `/runs/{runId}` with summary counts, release-block explanation and a
+  filterable verdict table. Every screen has designed loading, empty and error
+  states; light and dark themes; keyboard-accessible controls. The API key is
+  kept in `sessionStorage` for the tab only (documented M3 limitation until M7
+  session cookies). The living design sheet is at `/__design`.
 - FastAPI backend with environment-only settings, structured JSON logs with
   redaction, request ids, security headers, RFC 7807 errors, and `/healthz` +
   `/readyz` probes against real Postgres and Redis.
 - Unit, property-based (Hypothesis) and integration tests (testcontainers
-  Postgres 16 + Redis 8) with a combined coverage gate of 85%.
-- Web workspace (React, Vite, TypeScript strict) with a dark-first design
-  token system, Radix-based primitives, and a living design sheet at `/`
-  (also `/__design`). The public landing page and app shell come later.
-- Docker Compose stack: Postgres, Redis, MinIO, API and web (Caddy).
+  Postgres 16 + Redis 8) with a combined coverage gate of 85%, plus Vitest
+  component tests and Playwright e2e.
+- Docker Compose stack: Postgres, Redis, MinIO, API and web (Caddy proxies
+  `/v1/*` to the API and serves the SPA).
 - CI: lint, format, types, unit + integration tests with combined coverage,
   build, e2e, pip-audit, npm audit, gitleaks, CodeQL, Dependabot.
 
@@ -102,7 +128,7 @@ Or run everything in containers (the API container migrates on startup):
 ```bash
 docker compose up -d --build
 # API: http://localhost:8000/healthz
-# Web: http://localhost:8080
+# Web console: http://localhost:8080
 ```
 
 ### Record and upload a trace (Milestone 1)
@@ -142,6 +168,45 @@ uv run bv replay src/blackvariant/examples/refund_scenario.yaml \
 
 Both commands exit 0 and print `PASS` with five passing checks; add `--json`
 for the full result object.
+
+### Compare, upload a run and open the console (Milestone 3)
+
+Repeats, verdicts, upload fields and API limits are documented in
+[docs/runs-and-verdicts.md](docs/runs-and-verdicts.md).
+
+```bash
+# 0. Prereqs from the trace section above: API running, $BV_API_KEY exported.
+# 1. Create the example scenario and capture its id. The API accepts the YAML
+#    inside JSON: {"yaml": "<scenario text>"}.
+SCENARIO_ID=$(
+  uv run python -c 'import json, pathlib; print(json.dumps({"yaml": pathlib.Path("src/blackvariant/examples/refund_scenario.yaml").read_text()}))' \
+  | curl -sS -X POST http://localhost:8000/v1/scenarios \
+      -H "Authorization: Bearer $BV_API_KEY" \
+      -H "Content-Type: application/json" \
+      --data-binary @- \
+  | uv run python -c 'import json, sys; print(json.load(sys.stdin)["id"])'
+)
+echo "$SCENARIO_ID"
+
+# 2. Replay baseline and candidate 5 times, print the verdict and upload the run.
+uv run bv compare src/blackvariant/examples/refund_scenario.yaml \
+  --baseline-agent blackvariant.examples.refund_agent:replay_entrypoint \
+  --baseline-fakes blackvariant.examples.refund_fakes:make_fake_world \
+  --candidate-agent blackvariant.examples.refund_agent:replay_entrypoint \
+  --candidate-fakes blackvariant.examples.refund_fakes:make_fake_world \
+  --repeats 5 \
+  --scenario-id "$SCENARIO_ID" \
+  --candidate-name "prompt-v2" \
+  --api-url http://localhost:8000 \
+  --api-key "$BV_API_KEY"
+```
+
+The run is stored and its verdicts are recomputed by the server. Start the web
+console with `cd web && npm run dev` and open `http://localhost:5173/`, or use
+the Compose web service at `http://localhost:8080`; paste the project API key
+to connect. The Vite dev server proxies `/v1` to `127.0.0.1:8000`. Scenario
+creation is HTTP-only in this milestone; the scenario editor and compare screen
+arrive in Milestone 4.
 
 ## Verification commands
 

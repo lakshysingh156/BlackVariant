@@ -1,16 +1,21 @@
 # Architecture
 
-Status: Milestone 2. This document describes what exists in the repository
+Status: Milestone 3. This document describes what exists in the repository
 today and marks where later milestones plug in. Nothing here claims behaviour
 that is not implemented and tested.
 
 ## System in one paragraph
 
 Blackvariant is regression testing for AI agents. The server stores traces,
-scenarios, runs and verdicts; it calls the configured LLM provider through one
-interface with fake tools to replay a scenario; it compares the replayed
-behaviour to the recorded baseline and produces a verdict. The server never
-executes user agent code (ADR 0002).
+scenarios, runs and verdicts. Agent replay runs in the user's own process
+(`bv replay` / `bv compare` / the Python SDK) against simulated tools and fake
+worlds; there is no server-side agent execution (ADR 0002). For a comparison,
+the CLI replays a baseline and a candidate N times each, computes a local
+preview verdict and can upload the per-repeat results to the API. The server
+validates the untrusted run payload, recomputes the statistical verdict per
+scenario and for the run, stores everything project-scoped, and the web
+console reads it over REST. No LLM provider adapters exist yet; replay is
+currently deterministic against recorded calls and stateful fakes.
 
 ## Repository layout
 
@@ -20,7 +25,7 @@ src/blackvariant/
   logging.py         structlog JSON pipeline with request context and redaction
   redaction.py       secret/URL redaction processor and helpers
   ids.py             UUIDv7 generator (RFC 9562, monotonic sequence)
-  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`)
+  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`, `bv compare`)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
     deps.py          session dependency, Bearer API key auth (project-scoped)
@@ -28,15 +33,17 @@ src/blackvariant/
     middleware.py    request id, access log, security headers, error capture
     errors.py        RFC 7807 problem+json error handlers
     health.py        /healthz and /readyz probes
-    v1/              /v1 traces, api-keys and scenarios routers and schemas
+    v1/              /v1 traces, api-keys, scenarios and runs routers + schemas
   db/
     base.py          DeclarativeBase, naming conventions, timestamp mixin
-    models.py        Project, ApiKey, Trace, IdempotencyKey, Scenario, ScenarioVersion
+    models.py        Project, ApiKey, Trace, IdempotencyKey, Scenario,
+                     ScenarioVersion, Candidate, Run, RunItem, RunStep, Verdict
     session.py       async engine/session factory, URL normalisation
-    repositories.py  project-scoped queries; idempotent traces; scenario versions
+    repositories.py  project-scoped queries; idempotent traces/runs; verdicts
   schemas/
     trace.py         trace schema v1, limits, parse_trace()
     scenario.py      scenario schema v1, checks, recorded calls, limits
+    run.py           run upload schema v1, limits, parse_run()
   scenarios/
     yaml_io.py       safe YAML parser/canonical dumper (no aliases, core booleans)
     builder.py       scenario draft from a trace
@@ -48,27 +55,35 @@ src/blackvariant/
     checks.py        YAML check evaluation and local Python predicates
   replay/
     runner.py        local run_scenario(), entry point loading, ReplayResult
+  compare/
+    verdict.py       flakiness score, verdict decision, run aggregation
+    repeats.py       repeat runner, ScenarioComparisonResult, run payload builder
   sdk/
     recorder.py      Recorder, @bv.tool, model_call, redaction, sampling
-    uploader.py      upload_trace() with idempotency keys
+    uploader.py      upload_trace() and upload_run() with idempotency keys
   examples/
     refund_agent.py  scripted refund agent with fake get_order/refund_order
     refund_fakes.py  RefundWorldFake stateful fake world
     refund_scenario*.yaml  example scenarios
-migrations/          Alembic environment and versions (0001_initial, 0002_scenarios)
+migrations/          Alembic environment and versions
+                     (0001_initial, 0002_scenarios, 0003_runs)
 tests/
   unit/              pure tests, run by default
   integration/       testcontainers Postgres 16 + Redis 8, run with -m integration
 web/
-  src/styles/        tokens.css (design tokens), base.css, contrast + guard tests
+  src/styles/        tokens.css (design tokens), base.css, console.module.css,
+                     contrast + guard tests
   src/design/        design system primitives (Radix + CSS Modules)
-  src/pages/         DesignLanguage.tsx, the living design sheet
-  src/lib/           cx, theme controller
-  e2e/               Playwright smoke tests
+  src/api/           typed fetch client, runs endpoints, response types
+  src/lib/           cx, theme, auth context, formatting, verdict metadata
+  src/components/    AppShell, ConnectScreen, VerdictBadge, ThemeToggle, ...
+  src/pages/         RunsPage, RunDetailPage, DesignLanguage
+  src/test/          Vitest setup and console fixtures
+  e2e/               Playwright smoke and runs console tests
 deploy/
   Dockerfile.api     multi-stage Python image, non-root uid 10001, migrates on start
   Dockerfile.web     Vite build served by Caddy 2.11, non-root uid 10001
-  Caddyfile          static serving, SPA fallback, baseline headers
+  Caddyfile          SPA static serving, /v1 proxy to api:8000, baseline headers
 docker-compose.yml   postgres, redis, minio, api, web for local development
 docs/adr/            architecture decision records
 ```
@@ -98,9 +113,9 @@ database and Redis URL schemes. No secrets are read from code or defaults.
 ### Logging and redaction
 
 structlog emits JSON lines. `logging.py` adds a redaction processor that masks
-secrets in log event values before serialisation. Raw trace content and
-scenario payloads must never be logged; later milestones feed only ids and
-sizes to the logger.
+secrets in log event values before serialisation. Raw trace content, scenario
+payloads and run payloads are never logged; handlers feed only ids and sizes to
+the logger.
 
 ### Health probes
 
@@ -126,7 +141,7 @@ of steps discriminated by `type`:
 
 `parse_trace(raw)` enforces the 256 KiB byte cap, valid JSON, a maximum nesting
 depth of 32 (iterative walk), then strict Pydantic validation (`extra="forbid"`).
-Failures map to typed problem responses (413, 400 or 422).
+Failures map to typed problem responses (413, 400, 422).
 
 ### SDK
 
@@ -140,8 +155,9 @@ Failures map to typed problem responses (413, 400 or 422).
   validates, and returns `TraceResult(sampled, trace, skipped_reason,
   idempotency_key)`. Traces over the byte cap are skipped by default
   (`on_oversize="skip"`) or raise `TraceTooLargeError` (`"error"`).
-- `upload_trace(base_url, api_key, result)` POSTs the trace with the
-  idempotency key and raises `UploadError` carrying the RFC 7807 problem.
+- `upload_trace(base_url, api_key, result)` and `upload_run(base_url, api_key,
+  payload, idempotency_key=...)` POST JSON with a Bearer key and raise
+  `UploadError` carrying the RFC 7807 problem.
 
 The example agent (`examples/refund_agent.py`) uses a deterministic scripted
 model with OpenAI-style tool calls and fake `get_order` / `refund_order`
@@ -173,7 +189,7 @@ columns (`agent_name`, `step_count`, `final_answer`, ...) come from one place,
 integration tests prove tenant A cannot read tenant B's trace.
 
 API keys are SHA-256 hashed at rest, shown once, revocable, and update
-`last_used_at` on use. Key creation is CLI-only in M1
+`last_used_at` on use. Key creation is CLI-only in M1/M3
 (`bv projects create`, `bv keys create`); the CLI reads `BV_DATABASE_URL`.
 
 ## Scenarios, simulation and local replay (Milestone 2)
@@ -239,7 +255,7 @@ result object contains `scenario`, `passed`, `status`, `error`,
 
 | Route | Behaviour |
 |---|---|
-| `POST /v1/scenarios` | Validate YAML and create scenario version 1 (201) |
+| `POST /v1/scenarios` | Validate YAML (`{"yaml": "..."}`) and create scenario version 1 (201) |
 | `POST /v1/scenarios/from-trace` | Build a scenario draft from a project trace (404 `trace-not-found`, 422 `scenario-build-failed`, 201) |
 | `GET /v1/scenarios` | Keyset pagination (`limit`, `cursor`), `tag` filter, `order` `newest|oldest`; returns `items` + `next_cursor` |
 | `GET /v1/scenarios/{id}` | Scenario summary plus its latest version (canonical YAML + parsed payload) |
@@ -257,32 +273,145 @@ constraints; `source_trace_id` is `ON DELETE SET NULL`. Every repository query
 takes the authenticated `project_id`; integration tests cover cross-project
 isolation and auth.
 
-## Web application
+## Repeats, verdicts and runs (Milestone 3)
 
-React 19 + Vite + TypeScript strict, React Router for routes (lazy loaded),
-TanStack Query for server state. Styling is CSS Modules over CSS variables in
+Contracts, limits and the wire format are documented in
+[docs/runs-and-verdicts.md](runs-and-verdicts.md); decisions are in ADR 0008
+and ADR 0009.
+
+### Repeats and statistical verdict
+
+`compare/repeats.py::run_repeats` replays one agent N times (default 5, 1-20).
+Each repeat gets a fresh fake world from `initial_state`, a new recorder and a
+clean conversation; agent and fakes callables are reused and must be
+stateless. Each `RepeatRecord` carries the replay result, wall-clock
+`latency_ms`, and `cost_usd` summed from optional `usage.cost_usd` values on
+model-call steps. `compare_scenario` runs baseline and candidate, then calls
+`compare/verdict.py::decide_verdict`.
+
+`verdict.py` is pure and I/O-free:
+
+- `flakiness_score = round(4 * p_b * (1 - p_b), 4)` in `[0, 1]` from baseline
+  pass rate.
+- Stable baseline (`p_b` in `{0, 1}`): `noise_margin = 0`; lower candidate
+  pass rate is `regression`, higher is `improved`, equal is `pass`.
+- Mixed (flaky) baseline: `noise_margin = z * sqrt(p_b(1-p_b)/n_b +
+  p_c(1-p_c)/n_c)` with `z = 1.96` default. Delta below `-margin` is
+  `regression`, above `+margin` is `improved`, otherwise `flaky` (quarantined).
+- Only `regression` sets `blocks_release`. Run aggregation severity:
+  `regression > flaky > improved > pass`; empty input raises `ValueError`.
+
+Each `VerdictResult` includes counts, pass rates, score, margin and a readable
+reason. Unit and Hypothesis property tests cover the boundaries and invariants.
+
+### `bv compare` and upload
+
+`bv compare <scenario.yaml>` takes `--baseline-agent` and `--candidate-agent`
+(required), optional `--baseline-fakes`/`--candidate-fakes`, `--repeats`,
+`--json`, and upload options `--scenario-id`, `--scenario-version`,
+`--candidate-name`, `--candidate-description`, `--run-name`, `--api-url`
+(`BV_API_URL`) and `--api-key` (`BV_API_KEY`). It prints a summary (or JSON),
+optional uploaded run info, and exits 0 for non-regressions, 1 for regression
+or upload failure, 2 for invalid input/config. `ScenarioComparisonResult.
+to_run_payload` builds the run payload; `RunCreate` validates it before send;
+`upload_run` POSTs with a fresh UUIDv7 `Idempotency-Key`. Local replay needs no
+network or database; upload happens only with `--scenario-id`.
+
+### Run upload schema
+
+`schemas/run.py` defines strict v1 models (`extra="forbid"`). `parse_run`
+enforces the 2 MiB byte cap, JSON parse, JSON depth 32, then validation:
+50 scenarios max, 1-20 repeats, equal baseline/candidate repeats and one
+repeat count across the run, unique scenario ids, 100 checks, 200 flags, 200
+steps per repeat, 5,000 total steps, 50 metadata keys, bounded strings, step
+and check indexes contiguous from 0, status/error consistency, and
+`passed == (status == "ok" and all(checks passed))`. Step payloads reuse
+`schemas/trace.py::Step`. The client never sends a verdict; the server
+recomputes it.
+
+### Runs API and storage
+
+| Route | Behaviour |
+|---|---|
+| `POST /v1/runs` | Required `Idempotency-Key` (`[A-Za-z0-9._:-]{1,128}`), Bearer key, JSON body. 413 `run-too-large`, 400 `run-invalid-json` / `invalid-idempotency-key`, 422 `run-validation` / `run-too-deep` / `run-scenario-not-found`, 409 `idempotency-conflict`. Creates run (201) or replays 200 + `Idempotent-Replayed: true` for the same project/key/body |
+| `GET /v1/runs` | Keyset pagination (`limit` 1-100, `cursor`), optional `verdict` filter, `order` `newest|oldest`; returns `items` + `next_cursor` |
+| `GET /v1/runs/{id}` | Run summary plus per-scenario `verdicts`; 404 `run-not-found` when missing or owned by another project |
+
+`repositories.store_run_idempotent` resolves scenario references inside the
+caller's project (`scenario_version` defaults to `latest_version`) before
+creating rows, computes each scenario verdict with `decide_from_counts` from
+uploaded pass counts, aggregates the run verdict, and stores candidate, run,
+run items, verdicts and step rows in one transaction. `idempotency_keys`
+records the request hash and `run_id`. Migration `0003_runs` (reversible,
+constraint-tested) adds `candidates`, `runs`, `run_items`, `steps`, `verdicts`
+and `idempotency_keys.run_id` (`ON DELETE SET NULL`), with FKs, check
+constraints and project-scoped indexes. Responses include
+`blocks_release = (verdict == "regression")`. Every query takes the
+authenticated `project_id`; integration tests cover idempotent replay,
+conflict, missing/cross-project scenarios, cross-project run isolation and
+route auth.
+
+### Web console and same-origin API
+
+React 19 + Vite + TypeScript strict, React Router (lazy routes), TanStack Query
+for server state. Styling is CSS Modules over CSS variables in
 `src/styles/tokens.css`; design decisions and component rules live in
 `web/DESIGN.md`.
 
-In Milestone 0 `/` and `/__design` both render the living design sheet. The
-public landing page and signed-in app shell replace `/` in later milestones.
+- Routes: `/` redirects to `/runs`, `/runs` is the runs list, `/runs/:runId`
+  is the detail view, `/__design` is the living design sheet. Unknown paths
+  redirect to `/runs`.
+- `src/api/client.ts` uses relative `/v1` requests (`VITE_BV_API_URL` can
+  override for a split deployment), sends the Bearer key, parses RFC 7807
+  problems into `ApiError` with field errors and request id, and maps network
+  or unreadable responses to clear messages. No new web dependencies were
+  added.
+- `src/lib/auth.tsx` stores the pasted project API key in `sessionStorage`
+  (`bv-api-key`) only after verifying it with `GET /v1/runs?limit=1`; the shell
+  masks it and Disconnect clears storage and the query cache. This is an
+  explicit M3 limitation until M7 session cookies. Because the key is readable
+  by scripts on the origin, the UI renders all data as text through React and
+  the CSS guard test stays in force.
+- `/runs` uses `useInfiniteQuery` with cursor pagination, server-side verdict
+  filter and sort menu, a dense table, and designed loading, empty (with a
+  ready-to-edit `bv compare` example), error (request id + retry) and 401
+  (back to connect) states.
+- `/runs/:runId` shows counts, verdict badge, release-block explanation and a
+  scenario verdict table with client-side verdict filtering, loading and 404
+  states.
+- The Vite dev server proxies `/v1` to `http://127.0.0.1:8000`
+  (`VITE_BV_PROXY_TARGET` overrides). The production Caddy image serves the SPA
+  from `/srv` and proxies `/v1/*` to `api:8000`, adding the same baseline
+  security headers.
 
 ## Local runtime
 
 `docker-compose.yml` runs postgres:16.16-alpine, redis:8.8-alpine, MinIO
 (pinned Bitnami archive build; the official minio/minio image is no longer
 published on Docker Hub), the API on :8000 and the web build on :8080. The API
-container runs `alembic upgrade head` before starting uvicorn.
+container runs `alembic upgrade head` before starting. The web container's
+Caddy config proxies `/v1/*` to `api:8000`, so the console uses same-origin
+requests at `http://localhost:8080`.
 
 ## Not implemented yet
 
-Everything beyond Milestone 2: repeats, verdicts, flaky detection and result
-upload (M3), compare and trends and scenario editor (M4), CLI polish and GitHub
-Action (M5), benchmark (M6), session auth, roles, provider key encryption,
-spend controls, rate limits, retention, audit log, backups (M7), final a11y and
-docs (M8). Runs list/detail UI is part of M3.
-Also not implemented: LLM provider adapters, response caching, judge checks and
-LLM-simulated users (later/v1.5), and S3 offloading of traces over 256 KiB
-(oversize traces are rejected, ADR 0004). `src/blackvariant/compare/verdict.py`
-is intentionally left for the project owner to implement in M3. Each item will
-be documented here when it lands.
+Everything beyond Milestone 3: scenario compare screen, trends and scenario
+editor (M4), CLI polish, GitHub Action, PR comments, JUnit/markdown reports
+(M5), planted-regression benchmark (M6), session auth, roles, CSRF cookies,
+provider key encryption, spend controls, rate limits, audit log, retention,
+backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
+
+Also not implemented yet:
+
+- Server-side worker/arq jobs, SSE run progress, response caching keyed by
+  provider/model/params/messages, pinned sampling params (temperature, seed),
+  per-run budgets/timeouts, concurrency limits and provider kill switch.
+  Verdict computation runs synchronously in `POST /v1/runs`.
+- LLM provider adapters (Anthropic/OpenAI/mock), optional LLM judge checks and
+  LLM-simulated users (later/v1.5). Until they exist, no server-side model
+  calls happen and replay is deterministic against fakes and recorded calls.
+- S3/MinIO offloading of objects over 256 KiB; traces and run payloads are
+  stored inline (oversize traces are rejected, ADR 0004; runs are capped at
+  2 MiB, ADR 0009).
+- Scenario creation is HTTP-only; there is no `bv scenarios` CLI and no
+  scenario editor in the web console until Milestone 4.

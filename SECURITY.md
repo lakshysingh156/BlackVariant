@@ -1,9 +1,9 @@
 # Security policy and threat model
 
-Blackvariant replays recorded AI agent runs. Traces, scenarios and tool
+Blackvariant replays recorded AI agent runs. Traces, scenarios and run
 payloads are attacker-controlled data. This document lists the threats we
 design against, the controls for each, and honestly marks what is implemented
-today (Milestone 2) versus planned.
+today (Milestone 3) versus planned.
 
 Report vulnerabilities privately to the maintainers through GitHub security
 advisories on this repository. Do not open a public issue for a vulnerability.
@@ -16,18 +16,21 @@ advisories on this repository. Do not open a public issue for a vulnerability.
   must resolve to a fake implementation; otherwise the run raises
   `RealSideEffectError` and fails.
 - The server performs no outbound requests to user-supplied URLs (no SSRF
-  surface). The only outbound calls are to the configured LLM provider.
+  surface). It makes no LLM provider calls yet; when provider adapters are
+  added they go through one interface (ADR 0004 / future ADR), not arbitrary
+  URLs.
 
 ## Threats and controls
 
 | # | Threat | Controls | Status |
 |---|---|---|---|
-| 1 | Malicious traces | Pydantic validation of every payload; size and JSON depth limits; never `eval`, `exec` or `pickle`; UI renders data as text, never as raw HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps, 40-char tags. Done M2: scenario YAML safe loader rejects anchors/aliases, core booleans only, 128 KiB / 20k-node / depth-32 caps, strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. UI rendering rules M3+ |
-| 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies; retention and deletion M7 |
-| 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope; rate limiting and audit log M7 |
-| 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1; roles, sessions, CSRF, login rate limiting M7 |
-| 5 | Prompt injection in traced content | Judge and replay calls treat trace content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | Planned M3 judge / M7 review |
-| 6 | Runaway LLM spend | Per-run and per-project token and cost budgets, max repeats, concurrency caps, project kill switch | Planned M7 |
+| 1 | Malicious traces, scenarios and run payloads | Strict Pydantic validation with `extra="forbid"`; byte, JSON-depth, count and string limits; never `eval`, `exec` or `pickle`; UI renders data as text through React, never as HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps. Done M2: scenario YAML safe loader (no anchors/aliases, core booleans, 128 KiB / 20k-node / depth-32 caps), strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. Done M3: strict run schema, 2 MiB cap, depth 32, max 50 scenarios / 20 repeats / 100 checks / 200 flags / 200 steps per repeat / 5,000 total steps; server recomputes verdicts; UI uses React text rendering only (no `dangerouslySetInnerHTML` or `innerHTML`) |
+| 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace/scenario/run content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies. Done M3: run payloads and verdict reasons are never logged; access logs contain ids/paths only. Retention and deletion M7 |
+| 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log; console keeps key only for the tab | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope. Done M3: console sends the key only in an `Authorization` header to same-origin `/v1`, stores it in `sessionStorage` (not `localStorage`, cookies or URLs), masks it in the UI and clears it on Disconnect; documented residual XSS risk until M7 cookies/CSP. Rate limiting, audit log and CSP M7 |
+| 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1 (traces/keys), M2 (scenarios/versions/from-trace) and M3 (runs, verdict rows, scenario resolution, idempotency keys); roles, sessions, CSRF, login rate limiting M7 |
+| 5 | Prompt injection in traced content | Judge and replay calls treat content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | No judge or LLM provider calls exist yet. When judges are added (later/v1.5), content is passed as data and never as instructions |
+| 6 | Runaway LLM spend | Max repeats and bounded payloads; per-run and per-project token and cost budgets, timeout, concurrency caps, project kill switch | Done M3: repeats bounded 1-20, at most 50 scenarios and 5,000 steps per run, synchronous in-request work bounded by the 2 MiB cap. Budgets, timeouts, concurrency caps and kill switch M7 (no LLM spend is possible yet because no provider adapters exist) |
+| 7 | Malicious content in the console | Text-only rendering, no raw HTML, strict TypeScript, strict CORS/same-origin proxy, CSP | Done M3: React escapes all API fields (scenario names, candidate names, reasons, error details); no HTML injection sinks exist; UI served same-origin and API called via relative `/v1` so no cross-origin CORS is opened. CSP and session cookies M7 |
 
 ## Implemented in Milestone 0
 
@@ -35,7 +38,7 @@ advisories on this repository. Do not open a public issue for a vulnerability.
   documents with no stack traces or internal messages.
 - Baseline response headers: `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. Caddy adds the same
-  baseline for the web build.
+  baseline for the web build and API proxy responses.
 - Log redaction processor for secrets in structured log values.
 - Configuration from environment only; URLs validated; no secrets in code.
 - Containers run as non-root (`uid 10001`) with pinned base images.
@@ -105,18 +108,71 @@ there is no retention/deletion API yet.
 - Simulated fakes receive a deep copy of `initial_state` and each run gets a
   fresh fake; the agent never sees the original scenario state, and recorded
   results are deep-copied to callers.
-- Scenario payloads, YAML and replay steps are never logged by the API; the
-  replay runner keeps steps in-process and does not upload them (upload is M3).
+- Scenario payloads, YAML and replay steps are never logged by the API.
 
-Not yet implemented from the broader spec: rate limiting on scenario writes,
-scenario audit events, and spend controls (all Milestone 7). LLM provider
-adapters, judge checks and LLM-simulated users are not implemented; replay is
-still local-only against recorded calls and stateful fakes.
+## Implemented in Milestone 3 (repeats, verdicts, run uploads and console)
+
+- **Run payloads are untrusted.** `POST /v1/runs` checks `Content-Length` and
+  the read body against a 2 MiB cap (413 `run-too-large`), parses JSON, rejects
+  nesting over depth 32 (422 `run-too-deep`), then validates strict Pydantic
+  models (`extra="forbid"`) with bounded scenarios (50), repeats (1-20), checks
+  (100), flags (200), steps per repeat (200), total step rows (5,000), metadata
+  keys (50) and strings. Step payloads reuse the already-hardened trace `Step`
+  schema. `Idempotency-Key` must match `[A-Za-z0-9._:-]{1,128}` or the request
+  is rejected with 400.
+- **Server-side verdicts only.** The wire schema has no verdict field. Each
+  repeat's `passed` must equal `status == "ok" and all(checks passed)` or the
+  request is rejected; the server recomputes every scenario verdict and the run
+  aggregate from pass counts with the same pure verdict function used locally.
+  A client cannot upload a passing run containing failing checks. Malformed
+  payloads (non-contiguous indexes, mixed repeat counts, duplicate scenarios,
+  status/error mismatch) return 422 with no rows written.
+- **Idempotency and scoping.** Same project + key + body replays the stored run
+  (200, `Idempotent-Replayed: true`); a different body returns 409; key reuse
+  across projects is independent. Referenced scenarios must exist in the
+  caller's project and their `scenario_version` is validated against stored
+  versions, otherwise 422 `run-scenario-not-found` with no rows created. Run
+  list, detail and verdict queries always filter by the authenticated key's
+  `project_id`; integration tests prove tenant B cannot see tenant A's runs,
+  cannot attach to tenant A's scenarios, and that run routes reject missing,
+  malformed and revoked keys. Idempotency records keep only the key hash and
+  `run_id` (`ON DELETE SET NULL`); payloads are never logged.
+- **Repeat safety.** Every repeat builds a fresh fake world from
+  `initial_state` and a fresh recorder, so uploads cannot carry state between
+  repeats. Agent and fakes callables are reused across repeats and documented
+  as required to be stateless.
+- **Console connection and rendering.** The web app uses same-origin relative
+  `/v1` requests. In local development Vite proxies `/v1` to the API; in
+  Compose, Caddy serves the SPA and proxies `/v1/*` to `api:8000`, so no CORS
+  relaxation is needed. The project API key is verified with
+  `GET /v1/runs?limit=1` before being shown, stored only in `sessionStorage`
+  under `bv-api-key` for the tab, masked in the sidebar (for long keys, first 8
+  and last 4 characters), sent only in the `Authorization` header, and removed
+  with the query cache on Disconnect. It is never placed in `localStorage`,
+  cookies, URLs, logs or client-side HTML. All API-provided text (run names,
+  candidate text, scenario names, verdict reasons, RFC 7807 detail and request
+  id) is rendered as React text nodes; the codebase contains no
+  `dangerouslySetInnerHTML` or `innerHTML`. A design guard test keeps gradients,
+  shadows, backdrop filters and blur out of the CSS.
+- **Known residual risk (explicit M3 limitation):** because the key lives in
+  `sessionStorage`, a script injection on the console origin could read it.
+  The key is project-scoped and revocable, the UI has no HTML injection sink,
+  and CSP arrives in M7; M7 replaces the key field with login and HttpOnly
+  Secure SameSite cookies plus CSRF protection.
+
+Not yet implemented from the broader spec: rate limiting on write endpoints,
+scenario/run audit events, retention, spend controls, CSP and strict CORS
+allowlist (all Milestone 7). LLM provider adapters, judge checks and
+LLM-simulated users are not implemented; replay is local against recorded
+calls and stateful fakes, and the server makes no outbound LLM calls. There is
+no background worker, response cache, pinned sampling params, per-run
+budget/timeout or SSE progress yet.
 
 ## Planned hardening (Milestone 7)
 
 - Session auth, CSRF, role checks (owner/member/viewer), login rate limiting
-  and argon2id passwords.
+  and argon2id passwords; replace `sessionStorage` API keys in the console
+  with HttpOnly, Secure, SameSite cookies.
 - Rate limits on write endpoints.
 - Provider key encryption at rest (AES-GCM, key from environment), never
   logged, never returned by the API.
