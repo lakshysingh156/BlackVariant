@@ -9,7 +9,7 @@ from blackvariant.sdk.recorder import (
     model_call,
     tool,
 )
-from blackvariant.sdk.uploader import UploadError, upload_trace
+from blackvariant.sdk.uploader import UploadError, upload_run, upload_trace
 
 __all__ = [
     "ModelResponse",
@@ -20,5 +20,6 @@ __all__ = [
     "UploadError",
     "model_call",
     "tool",
+    "upload_run",
     "upload_trace",
 ]

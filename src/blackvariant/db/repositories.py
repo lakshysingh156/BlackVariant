@@ -6,21 +6,34 @@ import re
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from blackvariant.compare.verdict import Verdict as VerdictKind
+from blackvariant.compare.verdict import (
+    aggregate_verdict,
+    decide_verdict,
+)
 from blackvariant.db.models import (
     ApiKey,
+    Candidate,
     IdempotencyKey,
     Project,
+    Run,
+    RunItem,
+    RunStep,
     Scenario,
     ScenarioVersion,
     Trace,
 )
+from blackvariant.db.models import Verdict as VerdictRow
 from blackvariant.ids import uuid7
+from blackvariant.schemas.run import RunCreate, ScenarioComparison
 from blackvariant.schemas.scenario import ScenarioDocument
 from blackvariant.schemas.trace import TraceCreate
 from blackvariant.security.keys import generate_api_key, hash_api_key
@@ -32,6 +45,10 @@ class SlugTakenError(Exception):
 
 class IdempotencyConflictError(Exception):
     """An idempotency key was reused with a different request payload."""
+
+
+class RunScenarioReferenceError(Exception):
+    """A run references a scenario or version that is not in the project."""
 
 
 def slugify(name: str) -> str:
@@ -432,4 +449,274 @@ async def list_scenarios(
         query = query.order_by(Scenario.created_at.asc(), Scenario.id.asc())
     query = query.limit(limit + 1)
     rows = await session.scalars(query)
+    return list(rows)
+
+
+@dataclass(frozen=True)
+class StoredRun:
+    run: Run
+    created: bool
+
+
+async def _resolve_run_scenarios(
+    session: AsyncSession, *, project_id: uuid.UUID, run: RunCreate
+) -> list[tuple[ScenarioComparison, Scenario, int]]:
+    scenario_ids = {comparison.scenario_id for comparison in run.scenarios}
+    scenario_rows = await session.scalars(
+        select(Scenario).where(Scenario.project_id == project_id, Scenario.id.in_(scenario_ids))
+    )
+    scenarios = {row.id: row for row in scenario_rows}
+    missing = scenario_ids - scenarios.keys()
+    if missing:
+        missing_id = sorted(missing, key=str)[0]
+        raise RunScenarioReferenceError(f"Scenario {missing_id} does not exist in this project.")
+
+    version_rows = await session.execute(
+        select(ScenarioVersion.scenario_id, ScenarioVersion.version).where(
+            ScenarioVersion.scenario_id.in_(scenario_ids)
+        )
+    )
+    available_versions = {(row[0], row[1]) for row in version_rows.all()}
+
+    resolved: list[tuple[ScenarioComparison, Scenario, int]] = []
+    for comparison in run.scenarios:
+        scenario = scenarios[comparison.scenario_id]
+        version = (
+            comparison.scenario_version
+            if comparison.scenario_version is not None
+            else scenario.latest_version
+        )
+        if (scenario.id, version) not in available_versions:
+            raise RunScenarioReferenceError(f"Scenario {scenario.id} has no version {version}.")
+        resolved.append((comparison, scenario, version))
+    return resolved
+
+
+def _build_run_rows(
+    *,
+    project_id: uuid.UUID,
+    run: RunCreate,
+    resolved: list[tuple[ScenarioComparison, Scenario, int]],
+) -> tuple[Candidate, Run, list[RunItem], list[RunStep], list[VerdictRow]]:
+    candidate = Candidate(
+        id=uuid7(),
+        project_id=project_id,
+        name=run.candidate.name,
+        description=run.candidate.description,
+        meta=dict(run.candidate.metadata),
+    )
+    run_row = Run(
+        id=uuid7(),
+        project_id=project_id,
+        candidate_id=candidate.id,
+        schema_version=run.schema_version,
+        name=run.name,
+        verdict="pass",
+        scenario_count=len(resolved),
+        repeats=len(resolved[0][0].baseline),
+        pass_count=0,
+        regression_count=0,
+        flaky_count=0,
+        improved_count=0,
+        meta=dict(run.metadata),
+    )
+    counts = {"pass": 0, "regression": 0, "flaky": 0, "improved": 0}
+    labels: list[VerdictKind] = []
+    items: list[RunItem] = []
+    steps: list[RunStep] = []
+    verdict_rows: list[VerdictRow] = []
+
+    for comparison, scenario, version in resolved:
+        outcome = decide_verdict(
+            [repeat.passed for repeat in comparison.baseline],
+            [repeat.passed for repeat in comparison.candidate],
+        )
+        counts[outcome.verdict] += 1
+        labels.append(outcome.verdict)
+        verdict_rows.append(
+            VerdictRow(
+                id=uuid7(),
+                run_id=run_row.id,
+                scenario_id=scenario.id,
+                scenario_name=scenario.name,
+                scenario_version=version,
+                verdict=outcome.verdict,
+                repeats=outcome.baseline_repeats,
+                baseline_passed=outcome.baseline_passed,
+                candidate_passed=outcome.candidate_passed,
+                baseline_pass_rate=outcome.baseline_pass_rate,
+                candidate_pass_rate=outcome.candidate_pass_rate,
+                flakiness_score=outcome.flakiness_score,
+                noise_margin=outcome.noise_margin,
+                reason=outcome.reason,
+            )
+        )
+        for variant, repeats in (
+            ("baseline", comparison.baseline),
+            ("candidate", comparison.candidate),
+        ):
+            for repeat_index, repeat in enumerate(repeats):
+                item_id = uuid7()
+                items.append(
+                    RunItem(
+                        id=item_id,
+                        run_id=run_row.id,
+                        scenario_id=scenario.id,
+                        variant=variant,
+                        repeat_index=repeat_index,
+                        status=repeat.status,
+                        passed=repeat.passed,
+                        error=repeat.error,
+                        final_answer=repeat.final_answer,
+                        step_count=len(repeat.steps),
+                        check_count=len(repeat.checks),
+                        cost_usd=(
+                            Decimal(str(repeat.cost_usd)) if repeat.cost_usd is not None else None
+                        ),
+                        latency_ms=repeat.latency_ms,
+                        checks=[check.model_dump(mode="json") for check in repeat.checks],
+                        flags=[flag.model_dump(mode="json") for flag in repeat.flags],
+                    )
+                )
+                for step in repeat.steps:
+                    steps.append(
+                        RunStep(
+                            id=uuid7(),
+                            run_item_id=item_id,
+                            step_index=step.index,
+                            type=step.type,
+                            payload=step.model_dump(mode="json", exclude_none=True),
+                        )
+                    )
+
+    run_row.verdict = aggregate_verdict(labels)
+    run_row.pass_count = counts["pass"]
+    run_row.regression_count = counts["regression"]
+    run_row.flaky_count = counts["flaky"]
+    run_row.improved_count = counts["improved"]
+    return candidate, run_row, items, steps, verdict_rows
+
+
+async def store_run_idempotent(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    idempotency_key: str,
+    raw_body: bytes,
+    run: RunCreate,
+) -> StoredRun:
+    """Create a run exactly once per (project, idempotency_key).
+
+    Same key + same payload replays the stored run (``created=False``).
+    Same key + different payload raises ``IdempotencyConflictError``. Every
+    scenario and version referenced by the run must belong to the project.
+    """
+    request_hash = hashlib.sha256(raw_body).hexdigest()
+    existing = await session.scalar(
+        select(IdempotencyKey).where(
+            IdempotencyKey.project_id == project_id, IdempotencyKey.key == idempotency_key
+        )
+    )
+    if existing is not None:
+        if existing.request_hash != request_hash or existing.run_id is None:
+            raise IdempotencyConflictError(
+                "This Idempotency-Key was already used with a different request."
+            )
+        original = await session.get(Run, existing.run_id)
+        if original is not None and original.project_id == project_id:
+            return StoredRun(run=original, created=False)
+        raise IdempotencyConflictError(
+            "This Idempotency-Key was already used with a different request."
+        )
+
+    resolved = await _resolve_run_scenarios(session, project_id=project_id, run=run)
+    candidate, run_row, items, steps, verdict_rows = _build_run_rows(
+        project_id=project_id, run=run, resolved=resolved
+    )
+    record = IdempotencyKey(
+        project_id=project_id,
+        key=idempotency_key,
+        request_hash=request_hash,
+        run_id=run_row.id,
+    )
+    session.add(candidate)
+    try:
+        await session.flush()
+        session.add(run_row)
+        await session.flush()
+        session.add_all(items)
+        await session.flush()
+        session.add_all(steps)
+        session.add_all(verdict_rows)
+        session.add(record)
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        winner = await session.scalar(
+            select(IdempotencyKey).where(
+                IdempotencyKey.project_id == project_id,
+                IdempotencyKey.key == idempotency_key,
+            )
+        )
+        if winner is not None and winner.request_hash == request_hash and winner.run_id:
+            original = await session.get(Run, winner.run_id)
+            if original is not None and original.project_id == project_id:
+                return StoredRun(run=original, created=False)
+        raise IdempotencyConflictError(
+            "This Idempotency-Key was already used with a different request."
+        ) from exc
+    await session.refresh(run_row)
+    return StoredRun(run=run_row, created=True)
+
+
+async def get_run(session: AsyncSession, *, project_id: uuid.UUID, run_id: uuid.UUID) -> Run | None:
+    return await session.scalar(
+        select(Run)
+        .options(selectinload(Run.candidate))
+        .where(Run.project_id == project_id, Run.id == run_id)
+    )
+
+
+async def list_runs(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    limit: int = 50,
+    cursor: tuple[datetime, uuid.UUID] | None = None,
+    verdict: str | None = None,
+    newest_first: bool = True,
+) -> list[Run]:
+    """Keyset paginated on ``(created_at, id)``. Returns up to ``limit + 1`` rows."""
+    query = select(Run).options(selectinload(Run.candidate)).where(Run.project_id == project_id)
+    if verdict is not None:
+        query = query.where(Run.verdict == verdict)
+    if cursor is not None:
+        if newest_first:
+            query = query.where(tuple_(Run.created_at, Run.id) < tuple_(*cursor))
+        else:
+            query = query.where(tuple_(Run.created_at, Run.id) > tuple_(*cursor))
+    if newest_first:
+        query = query.order_by(Run.created_at.desc(), Run.id.desc())
+    else:
+        query = query.order_by(Run.created_at.asc(), Run.id.asc())
+    query = query.limit(limit + 1)
+    rows = await session.scalars(query)
+    return list(rows)
+
+
+async def list_run_verdicts(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    run_id: uuid.UUID,
+    verdict: str | None = None,
+) -> list[VerdictRow]:
+    query = (
+        select(VerdictRow)
+        .join(Run, Run.id == VerdictRow.run_id)
+        .where(Run.project_id == project_id, VerdictRow.run_id == run_id)
+    )
+    if verdict is not None:
+        query = query.where(VerdictRow.verdict == verdict)
+    rows = await session.scalars(query.order_by(VerdictRow.id.asc()))
     return list(rows)

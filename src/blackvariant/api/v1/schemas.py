@@ -6,6 +6,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from blackvariant.compare.verdict import Verdict as VerdictKind
 from blackvariant.schemas.scenario import (
     MAX_SCENARIO_CHECKS,
     MAX_SCENARIO_TAGS,
@@ -119,3 +120,57 @@ class ScenarioListResponse(BaseModel):
 
 class ScenarioVersionListResponse(BaseModel):
     items: list[ScenarioVersionMeta]
+
+
+class CandidateOut(BaseModel):
+    name: str
+    description: str | None
+    metadata: dict[str, JsonValue]
+
+
+class VerdictOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    run_id: uuid.UUID
+    scenario_id: uuid.UUID
+    scenario_name: str
+    scenario_version: int
+    verdict: VerdictKind
+    repeats: int
+    baseline_passed: int
+    candidate_passed: int
+    baseline_pass_rate: float
+    candidate_pass_rate: float
+    flakiness_score: float
+    noise_margin: float
+    reason: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunSummary(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    verdict: VerdictKind
+    blocks_release: bool
+    scenario_count: int
+    repeats: int
+    pass_count: int
+    regression_count: int
+    flaky_count: int
+    improved_count: int
+    candidate: CandidateOut
+    metadata: dict[str, JsonValue]
+    created_at: datetime
+    updated_at: datetime
+
+
+class RunDetail(RunSummary):
+    verdicts: list[VerdictOut]
+
+
+class RunListResponse(BaseModel):
+    items: list[RunSummary]
+    next_cursor: str | None

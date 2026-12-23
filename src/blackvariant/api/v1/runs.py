@@ -1,0 +1,242 @@
+"""Run upload and retrieval under /v1/runs."""
+
+import re
+import uuid
+from datetime import datetime
+from typing import Literal, cast
+
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
+from blackvariant.api.deps import AuthContext, get_session, require_api_key
+from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
+from blackvariant.api.v1.schemas import (
+    CandidateOut,
+    RunDetail,
+    RunListResponse,
+    RunSummary,
+    VerdictOut,
+)
+from blackvariant.compare.verdict import Verdict as VerdictKind
+from blackvariant.db import repositories
+from blackvariant.db.models import Run
+from blackvariant.db.models import Verdict as VerdictRow
+from blackvariant.db.repositories import IdempotencyConflictError, RunScenarioReferenceError
+from blackvariant.schemas.run import MAX_RUN_BYTES, RunCreate, RunParseError, parse_run
+
+router = APIRouter(prefix="/v1/runs", tags=["runs"])
+
+_IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def _summary(row: Run) -> RunSummary:
+    return RunSummary(
+        id=row.id,
+        project_id=row.project_id,
+        name=row.name,
+        verdict=cast("VerdictKind", row.verdict),
+        blocks_release=row.verdict == "regression",
+        scenario_count=row.scenario_count,
+        repeats=row.repeats,
+        pass_count=row.pass_count,
+        regression_count=row.regression_count,
+        flaky_count=row.flaky_count,
+        improved_count=row.improved_count,
+        candidate=CandidateOut(
+            name=row.candidate.name,
+            description=row.candidate.description,
+            metadata=dict(row.candidate.meta),
+        ),
+        metadata=dict(row.meta),
+        created_at=row.created_at,
+        updated_at=row.updated_at,
+    )
+
+
+def _detail(row: Run, verdicts: list[VerdictRow]) -> RunDetail:
+    return RunDetail(
+        **_summary(row).model_dump(),
+        verdicts=[VerdictOut.model_validate(verdict) for verdict in verdicts],
+    )
+
+
+@router.post(
+    "",
+    status_code=201,
+    response_model=RunDetail,
+    summary="Upload a run result",
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": RunCreate.model_json_schema()}},
+        }
+    },
+)
+async def upload_run(
+    request: Request,
+    response: Response,
+    idempotency_key: str = Header(..., alias="Idempotency-Key"),
+    auth: AuthContext = Depends(require_api_key),
+    session: AsyncSession = Depends(get_session),
+) -> RunDetail | JSONResponse:
+    if not _IDEMPOTENCY_KEY_PATTERN.match(idempotency_key):
+        return problem_response(
+            request,
+            status=400,
+            title="Invalid Idempotency-Key",
+            detail="Idempotency-Key must be 1-128 characters of [A-Za-z0-9._:-].",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}invalid-idempotency-key",
+        )
+
+    content_length = request.headers.get("content-length")
+    if (
+        content_length is not None
+        and content_length.isdigit()
+        and int(content_length) > MAX_RUN_BYTES
+    ):
+        return problem_response(
+            request,
+            status=413,
+            title="Run Too Large",
+            detail=f"The run exceeds the maximum size of {MAX_RUN_BYTES} bytes.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-too-large",
+        )
+
+    raw: bytes = await request.body()
+    try:
+        run = parse_run(raw)
+    except RunParseError as exc:
+        if exc.kind == "too_large":
+            return problem_response(
+                request,
+                status=413,
+                title="Run Too Large",
+                detail=exc.message,
+                type_uri=f"{PROBLEM_TYPE_PREFIX}run-too-large",
+            )
+        if exc.kind == "invalid_json":
+            return problem_response(
+                request,
+                status=400,
+                title="Invalid Run Payload",
+                detail=exc.message,
+                type_uri=f"{PROBLEM_TYPE_PREFIX}run-invalid-json",
+            )
+        if exc.kind == "too_deep":
+            return problem_response(
+                request,
+                status=422,
+                title="Run Validation Failed",
+                detail=exc.message,
+                type_uri=f"{PROBLEM_TYPE_PREFIX}run-too-deep",
+            )
+        return problem_response(
+            request,
+            status=422,
+            title="Run Validation Failed",
+            detail=exc.message,
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-validation",
+            errors=exc.errors,
+        )
+
+    try:
+        stored = await repositories.store_run_idempotent(
+            session,
+            project_id=auth.project_id,
+            idempotency_key=idempotency_key,
+            raw_body=raw,
+            run=run,
+        )
+    except IdempotencyConflictError as exc:
+        return problem_response(
+            request,
+            status=409,
+            title="Idempotency Conflict",
+            detail=str(exc),
+            type_uri=f"{PROBLEM_TYPE_PREFIX}idempotency-conflict",
+        )
+    except RunScenarioReferenceError as exc:
+        return problem_response(
+            request,
+            status=422,
+            title="Run Scenario Not Found",
+            detail=str(exc),
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-scenario-not-found",
+        )
+
+    row = await repositories.get_run(session, project_id=auth.project_id, run_id=stored.run.id)
+    if row is None:
+        raise RuntimeError("Stored run could not be reloaded.")
+    verdicts = await repositories.list_run_verdicts(
+        session, project_id=auth.project_id, run_id=row.id
+    )
+
+    if stored.created:
+        response.status_code = 201
+    else:
+        response.status_code = 200
+        response.headers["Idempotent-Replayed"] = "true"
+    return _detail(row, verdicts)
+
+
+@router.get("", response_model=RunListResponse, summary="List runs in the project")
+async def list_runs(
+    request: Request,
+    limit: int = Query(default=50, ge=1, le=100),
+    cursor: str | None = Query(default=None, max_length=512),
+    verdict: Literal["pass", "regression", "flaky", "improved"] | None = Query(default=None),
+    order: Literal["newest", "oldest"] = Query(default="newest"),
+    auth: AuthContext = Depends(require_api_key),
+    session: AsyncSession = Depends(get_session),
+) -> RunListResponse | JSONResponse:
+    decoded: tuple[datetime, uuid.UUID] | None = None
+    if cursor is not None:
+        try:
+            decoded = decode_cursor(cursor)
+        except InvalidCursorError as exc:
+            return problem_response(
+                request,
+                status=400,
+                title="Invalid Cursor",
+                detail=str(exc),
+                type_uri=f"{PROBLEM_TYPE_PREFIX}invalid-cursor",
+            )
+
+    rows = await repositories.list_runs(
+        session,
+        project_id=auth.project_id,
+        limit=limit,
+        cursor=decoded,
+        verdict=verdict,
+        newest_first=order == "newest",
+    )
+    page = rows[:limit]
+    next_cursor = encode_cursor(page[-1].created_at, page[-1].id) if len(rows) > limit else None
+    return RunListResponse(
+        items=[_summary(row) for row in page],
+        next_cursor=next_cursor,
+    )
+
+
+@router.get("/{run_id}", response_model=RunDetail, summary="Get one run with verdicts")
+async def get_run(
+    request: Request,
+    run_id: uuid.UUID,
+    auth: AuthContext = Depends(require_api_key),
+    session: AsyncSession = Depends(get_session),
+) -> RunDetail | JSONResponse:
+    row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
+    if row is None:
+        return problem_response(
+            request,
+            status=404,
+            title="Run Not Found",
+            detail="No run with that id exists in this project.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-not-found",
+        )
+    verdicts = await repositories.list_run_verdicts(
+        session, project_id=auth.project_id, run_id=row.id
+    )
+    return _detail(row, verdicts)

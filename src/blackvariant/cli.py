@@ -14,13 +14,17 @@ from datetime import datetime
 from pathlib import Path
 from typing import NoReturn, cast
 
+import httpx
 import typer
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from blackvariant.compare import ScenarioComparisonResult, compare_scenario
 from blackvariant.db import repositories
 from blackvariant.db.models import ApiKey, Project
 from blackvariant.db.repositories import SlugTakenError
 from blackvariant.db.session import create_engine, create_session_factory
+from blackvariant.ids import uuid7
 from blackvariant.replay import (
     FakesFactory,
     ReplayAgent,
@@ -30,6 +34,8 @@ from blackvariant.replay import (
     run_scenario,
 )
 from blackvariant.scenarios import ScenarioParseError, parse_scenario_yaml
+from blackvariant.schemas.run import DEFAULT_REPEATS, MAX_RUN_REPEATS, RunCreate
+from blackvariant.sdk import UploadError, upload_run
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Blackvariant CLI.")
 projects_app = typer.Typer(no_args_is_help=True, help="Manage projects.")
@@ -235,6 +241,188 @@ def replay_command(
     else:
         _print_replay_result(result)
     if not result.passed:
+        raise typer.Exit(1)
+
+
+def _print_comparison(
+    comparison: ScenarioComparisonResult, uploaded: dict[str, object] | None
+) -> None:
+    verdict = comparison.verdict
+    typer.echo(f"{verdict.verdict.upper()}  {comparison.scenario_name}")
+    typer.echo(f"baseline: {verdict.baseline_passed}/{verdict.baseline_repeats} passes")
+    typer.echo(f"candidate: {verdict.candidate_passed}/{verdict.candidate_repeats} passes")
+    typer.echo(f"flakiness: {verdict.flakiness_score:.2f}")
+    typer.echo(f"noise margin: {verdict.noise_margin:.2f}")
+    if verdict.quarantined:
+        typer.echo("quarantined: true")
+    typer.echo(f"reason: {verdict.reason}")
+    if uploaded is not None:
+        typer.echo(f"run: {uploaded.get('id')} ({uploaded.get('verdict', 'unknown')})")
+
+
+@app.command("compare")
+def compare_command(
+    scenario_file: Path = typer.Argument(
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="Scenario YAML file to replay for both variants.",
+    ),
+    baseline_agent: str = typer.Option(
+        ...,
+        help="Baseline agent entry point 'package.module:function'.",
+    ),
+    candidate_agent: str = typer.Option(
+        ...,
+        help="Candidate agent entry point 'package.module:function'.",
+    ),
+    baseline_fakes: str | None = typer.Option(
+        None,
+        help="Baseline fakes factory entry point returning a StatefulFake.",
+    ),
+    candidate_fakes: str | None = typer.Option(
+        None,
+        help="Candidate fakes factory entry point returning a StatefulFake.",
+    ),
+    repeats: int = typer.Option(
+        DEFAULT_REPEATS,
+        min=1,
+        max=MAX_RUN_REPEATS,
+        help="Repeats per variant.",
+    ),
+    json_output: bool = typer.Option(
+        False,
+        "--json",
+        help="Print the complete comparison as JSON instead of a summary.",
+    ),
+    api_url: str | None = typer.Option(
+        None,
+        "--api-url",
+        envvar="BV_API_URL",
+        help="API base URL for uploading the run (requires --scenario-id).",
+    ),
+    api_key: str | None = typer.Option(
+        None,
+        "--api-key",
+        envvar="BV_API_KEY",
+        help="Project API key for uploading the run (requires --scenario-id).",
+    ),
+    scenario_id: str | None = typer.Option(
+        None,
+        "--scenario-id",
+        help="Upload the result as a run for this server scenario UUID.",
+    ),
+    scenario_version: int | None = typer.Option(
+        None,
+        "--scenario-version",
+        help="Scenario version recorded with the uploaded run.",
+    ),
+    candidate_name: str = typer.Option(
+        "local candidate",
+        "--candidate-name",
+        help="Candidate label recorded with the uploaded run.",
+    ),
+    candidate_description: str | None = typer.Option(
+        None,
+        "--candidate-description",
+        help="Candidate description recorded with the uploaded run.",
+    ),
+    run_name: str | None = typer.Option(
+        None,
+        "--run-name",
+        help="Run name (defaults to the scenario name).",
+    ),
+) -> None:
+    """Replay baseline and candidate N times, compute a verdict and optionally upload."""
+    if repeats < 1 or repeats > MAX_RUN_REPEATS:
+        _fail(f"repeats must be between 1 and {MAX_RUN_REPEATS}.", code=2)
+    if scenario_version is not None and scenario_id is None:
+        _fail("--scenario-version requires --scenario-id.", code=2)
+    if scenario_version is not None and scenario_version < 1:
+        _fail("scenario version must be at least 1.", code=2)
+    upload_target: tuple[uuid.UUID, str, str] | None = None
+    if scenario_id is not None:
+        parsed_scenario_id = _parse_uuid(scenario_id, "scenario id")
+        if not api_url or not api_key:
+            _fail(
+                "--scenario-id requires --api-url and --api-key (or BV_API_URL/BV_API_KEY).",
+                code=2,
+            )
+        upload_target = (parsed_scenario_id, api_url, api_key)
+    try:
+        raw = scenario_file.read_bytes()
+    except OSError as exc:
+        _fail(f"cannot read scenario file: {exc}", code=2)
+    try:
+        scenario = parse_scenario_yaml(raw)
+    except ScenarioParseError as exc:
+        _fail(f"invalid scenario ({exc.kind}): {exc.message}", code=2)
+    try:
+        baseline_fn = cast("ReplayAgent", load_callable(baseline_agent))
+        candidate_fn = cast("ReplayAgent", load_callable(candidate_agent))
+        baseline_factory = (
+            cast("FakesFactory", load_callable(baseline_fakes))
+            if baseline_fakes is not None
+            else None
+        )
+        candidate_factory = (
+            cast("FakesFactory", load_callable(candidate_fakes))
+            if candidate_fakes is not None
+            else None
+        )
+    except ReplayConfigError as exc:
+        _fail(str(exc), code=2)
+    try:
+        comparison = compare_scenario(
+            scenario,
+            baseline_agent=baseline_fn,
+            candidate_agent=candidate_fn,
+            baseline_fakes_factory=baseline_factory,
+            candidate_fakes_factory=candidate_factory,
+            repeats=repeats,
+        )
+    except ReplayConfigError as exc:
+        _fail(str(exc), code=2)
+    except ValueError as exc:
+        _fail(str(exc), code=2)
+
+    uploaded: dict[str, object] | None = None
+    if upload_target is not None:
+        target_scenario_id, target_url, target_key = upload_target
+        payload = comparison.to_run_payload(
+            scenario_id=target_scenario_id,
+            name=run_name or scenario.name,
+            candidate_name=candidate_name,
+            candidate_description=candidate_description,
+            scenario_version=scenario_version,
+        )
+        try:
+            validated = RunCreate.model_validate(payload)
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            _fail(f"run payload failed validation: {first.get('msg', 'invalid')}", code=2)
+        wire = validated.model_dump(mode="json", exclude_none=True)
+        try:
+            uploaded = upload_run(
+                target_url,
+                target_key,
+                wire,
+                idempotency_key=str(uuid7()),
+            )
+        except UploadError as exc:
+            _fail(f"upload failed (HTTP {exc.status_code}): {exc}", code=1)
+        except httpx.HTTPError as exc:
+            _fail(f"upload failed: {exc}", code=1)
+
+    if json_output:
+        data = comparison.to_dict()
+        if uploaded is not None:
+            data["uploaded_run"] = uploaded
+        typer.echo(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        _print_comparison(comparison, uploaded)
+    if comparison.verdict.blocks_release:
         raise typer.Exit(1)
 
 

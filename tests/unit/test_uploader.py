@@ -97,3 +97,53 @@ def test_default_client_survives_bracketed_ipv6_no_proxy(monkeypatch: pytest.Mon
     monkeypatch.setenv("NO_PROXY", "[::1],localhost")
     with _new_client(1.0) as client:
         assert client.timeout.connect == 1.0
+
+
+def test_upload_run_posts_payload_with_auth_and_idempotency_key() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(201, json={"id": "run-1", "verdict": "pass"})
+
+    payload = {"schema_version": 1, "name": "PR 42", "scenarios": []}
+    with _client(handler, captured) as client:
+        body = bv.upload_run(
+            "http://api.test/",
+            "bv_secret",
+            payload,
+            idempotency_key="run-key-1",
+            client=client,
+        )
+    assert body == {"id": "run-1", "verdict": "pass"}
+    request = captured[0]
+    assert request.method == "POST"
+    assert str(request.url) == "http://api.test/v1/runs"
+    assert request.headers["Authorization"] == "Bearer bv_secret"
+    assert request.headers["Idempotency-Key"] == "run-key-1"
+    assert json.loads(request.content) == payload
+
+
+def test_upload_run_generates_key_and_surfaces_problem_errors() -> None:
+    captured: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        captured.append(request)
+        if len(captured) == 1:
+            return httpx.Response(201, json={"id": "run-2"})
+        return httpx.Response(
+            422,
+            json={
+                "type": "urn:blackvariant:problem:run-validation",
+                "title": "Run Validation Failed",
+                "status": 422,
+                "detail": "The run failed schema validation.",
+            },
+        )
+
+    with _client(handler) as client:
+        bv.upload_run("http://api.test", "bv_secret", {"name": "x"}, client=client)
+        assert len(captured[0].headers["Idempotency-Key"]) > 10
+        with pytest.raises(bv.UploadError) as excinfo:
+            bv.upload_run("http://api.test", "bv_secret", {"name": "x"}, client=client)
+    assert excinfo.value.status_code == 422
+    assert "validation" in str(excinfo.value)

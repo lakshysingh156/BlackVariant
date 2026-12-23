@@ -73,7 +73,7 @@ def scratch_database(migrated_database: str) -> Iterator[str]:
 def test_single_head_revision() -> None:
     config = alembic_config("postgresql://unused/unused")
     directory = ScriptDirectory.from_config(config)
-    assert directory.get_heads() == ["0002_scenarios"]
+    assert directory.get_heads() == ["0003_runs"]
 
 
 def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
@@ -86,21 +86,37 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
         "idempotency_keys",
         "scenarios",
         "scenario_versions",
+        "candidates",
+        "runs",
+        "run_items",
+        "steps",
+        "verdicts",
         "alembic_version",
     } <= tables
 
     downgrade_base(scratch_database)
     dropped = set(_list_tables(scratch_database))
-    assert "projects" not in dropped
-    assert "api_keys" not in dropped
-    assert "traces" not in dropped
-    assert "idempotency_keys" not in dropped
-    assert "scenarios" not in dropped
-    assert "scenario_versions" not in dropped
+    for table in (
+        "projects",
+        "api_keys",
+        "traces",
+        "idempotency_keys",
+        "scenarios",
+        "scenario_versions",
+        "candidates",
+        "runs",
+        "run_items",
+        "steps",
+        "verdicts",
+    ):
+        assert table not in dropped
 
     upgrade_head(scratch_database)
-    assert "traces" in _list_tables(scratch_database)
-    assert "scenarios" in _list_tables(scratch_database)
+    tables = set(_list_tables(scratch_database))
+    assert "traces" in tables
+    assert "scenarios" in tables
+    assert "runs" in tables
+    assert "verdicts" in tables
 
 
 def test_database_enforces_constraints(scratch_database: str) -> None:
@@ -232,6 +248,221 @@ def test_database_enforces_constraints(scratch_database: str) -> None:
                     uuid.uuid4(),
                     scenario_id,
                 )
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO candidates (id, project_id, name) VALUES ($1, $2, '')",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            candidate_id = uuid.uuid4()
+            await connection.execute(
+                "INSERT INTO candidates (id, project_id, name) VALUES ($1, $2, 'prompt-v2')",
+                candidate_id,
+                project_id,
+            )
+
+            run_insert = (
+                "INSERT INTO runs (id, project_id, candidate_id, schema_version, name, verdict, "
+                "scenario_count, repeats, pass_count, regression_count, flaky_count, "
+                "improved_count) VALUES ($1, $2, $3, 1, 'Run', $4, $5, 5, $6, 0, 0, 0)"
+            )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    run_insert,
+                    uuid.uuid4(),
+                    project_id,
+                    candidate_id,
+                    "bogus",
+                    1,
+                    1,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    run_insert,
+                    uuid.uuid4(),
+                    project_id,
+                    candidate_id,
+                    "pass",
+                    2,
+                    1,
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    run_insert,
+                    uuid.uuid4(),
+                    project_id,
+                    uuid.uuid4(),
+                    "pass",
+                    1,
+                    1,
+                )
+            run_id = uuid.uuid4()
+            await connection.execute(
+                run_insert,
+                run_id,
+                project_id,
+                candidate_id,
+                "pass",
+                1,
+                1,
+            )
+
+            item_insert = (
+                "INSERT INTO run_items (id, run_id, scenario_id, variant, repeat_index, status, "
+                "passed, step_count, check_count, cost_usd) "
+                "VALUES ($1, $2, $3, $4, $5, 'ok', true, 0, 0, $6)"
+            )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    item_insert,
+                    uuid.uuid4(),
+                    run_id,
+                    scenario_id,
+                    "bogus",
+                    0,
+                    None,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    item_insert,
+                    uuid.uuid4(),
+                    run_id,
+                    scenario_id,
+                    "baseline",
+                    0,
+                    "-1",
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    item_insert,
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                    scenario_id,
+                    "baseline",
+                    0,
+                    None,
+                )
+            run_item_id = uuid.uuid4()
+            await connection.execute(
+                item_insert,
+                run_item_id,
+                run_id,
+                scenario_id,
+                "baseline",
+                0,
+                "0.001",
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    item_insert,
+                    uuid.uuid4(),
+                    run_id,
+                    scenario_id,
+                    "baseline",
+                    0,
+                    None,
+                )
+
+            step_insert = (
+                "INSERT INTO steps (id, run_item_id, step_index, type, payload) "
+                "VALUES ($1, $2, $3, $4, '{}')"
+            )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    step_insert,
+                    uuid.uuid4(),
+                    run_item_id,
+                    0,
+                    "bogus",
+                )
+            await connection.execute(
+                step_insert,
+                uuid.uuid4(),
+                run_item_id,
+                0,
+                "model_call",
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    step_insert,
+                    uuid.uuid4(),
+                    run_item_id,
+                    0,
+                    "tool_call",
+                )
+
+            verdict_insert = (
+                "INSERT INTO verdicts (id, run_id, scenario_id, scenario_name, "
+                "scenario_version, verdict, repeats, baseline_passed, candidate_passed, "
+                "baseline_pass_rate, candidate_pass_rate, flakiness_score, noise_margin, "
+                "reason) VALUES ($1, $2, $3, 'Refund', 1, $4, 5, $5, $6, $7, $8, 0, 0, 'ok')"
+            )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    verdict_insert,
+                    uuid.uuid4(),
+                    run_id,
+                    scenario_id,
+                    "bogus",
+                    5,
+                    5,
+                    1.0,
+                    1.0,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    verdict_insert,
+                    uuid.uuid4(),
+                    run_id,
+                    scenario_id,
+                    "pass",
+                    6,
+                    5,
+                    0.5,
+                    0.5,
+                )
+            await connection.execute(
+                verdict_insert,
+                uuid.uuid4(),
+                run_id,
+                scenario_id,
+                "pass",
+                5,
+                5,
+                1.0,
+                1.0,
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    verdict_insert,
+                    uuid.uuid4(),
+                    run_id,
+                    scenario_id,
+                    "pass",
+                    5,
+                    5,
+                    1.0,
+                    1.0,
+                )
+
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO idempotency_keys (id, project_id, key, request_hash, run_id) "
+                    "VALUES ($1, $2, 'run-key', $3, $4)",
+                    uuid.uuid4(),
+                    project_id,
+                    "d" * 64,
+                    uuid.uuid4(),
+                )
+            await connection.execute(
+                "INSERT INTO idempotency_keys (id, project_id, key, request_hash, run_id) "
+                "VALUES ($1, $2, 'run-key', $3, $4)",
+                uuid.uuid4(),
+                project_id,
+                "d" * 64,
+                run_id,
+            )
         finally:
             await connection.close()
 
