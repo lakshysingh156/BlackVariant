@@ -89,7 +89,7 @@ export default function TrendsPage() {
               </div>
             ))}
           </div>
-        ) : query.isError ? (
+        ) : query.isError && items.length === 0 ? (
           <div className={shared.statePanel} role="alert">
             <h2 className={shared.stateTitle}>{errorTitle(error)}</h2>
             <p className={shared.stateCopy}>{errorDetail(error)}</p>
@@ -246,7 +246,19 @@ export default function TrendsPage() {
                 })}
               </TBody>
             </Table>
-            {query.hasNextPage ? (
+            {query.isFetchNextPageError ? (
+              <div className={shared.nextPageError} role="alert">
+                <span>Couldn't load more scenarios. {errorDetail(error)}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : query.hasNextPage ? (
               <div className={shared.loadMoreRow}>
                 <Button
                   size="sm"

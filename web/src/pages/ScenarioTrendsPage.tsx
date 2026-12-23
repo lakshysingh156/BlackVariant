@@ -89,7 +89,7 @@ export default function ScenarioTrendsPage() {
     );
   }
 
-  if (query.isError || !firstPage) {
+  if (!firstPage) {
     return (
       <div className={shared.page}>
         <nav aria-label="Breadcrumb" className={styles.crumbs}>
@@ -385,7 +385,19 @@ export default function ScenarioTrendsPage() {
                 })}
               </TBody>
             </Table>
-            {query.hasNextPage ? (
+            {query.isFetchNextPageError ? (
+              <div className={shared.nextPageError} role="alert">
+                <span>Couldn't load older verdicts. {errorDetail(error)}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : query.hasNextPage ? (
               <div className={shared.loadMoreRow}>
                 <Button
                   size="sm"

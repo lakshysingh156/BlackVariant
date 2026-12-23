@@ -1,5 +1,5 @@
-import { Suspense } from "react";
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { Suspense, useEffect, useRef } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import { Button, ThemeToggle, Wordmark } from "../design";
 import { useAuth } from "../lib/auth";
@@ -10,6 +10,15 @@ import { ConnectScreen } from "./ConnectScreen";
 
 export function AppShell() {
   const { apiKey, disconnect } = useAuth();
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const previousPathnameRef = useRef(location.pathname);
+
+  useEffect(() => {
+    if (previousPathnameRef.current === location.pathname) return;
+    previousPathnameRef.current = location.pathname;
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
 
   if (apiKey === null) {
     return <ConnectScreen />;
@@ -17,6 +26,9 @@ export function AppShell() {
 
   return (
     <div className={styles.shell}>
+      <a href="#main-content" className={styles.skipLink}>
+        Skip to content
+      </a>
       <aside className={styles.sidebar} aria-label="Workspace">
         <div className={styles.brandRow}>
           <Link to="/runs" className={styles.brandLink} aria-label="Blackvariant home">
@@ -71,7 +83,7 @@ export function AppShell() {
           </Link>
         </div>
       </aside>
-      <main className={styles.main}>
+      <main id="main-content" ref={mainRef} tabIndex={-1} className={styles.main}>
         <div className={styles.content}>
           <Suspense fallback={<div className={shared.pageFallback}>Loading page…</div>}>
             <Outlet />

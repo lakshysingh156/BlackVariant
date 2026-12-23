@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { MemoryRouter, Routes } from "react-router-dom";
+import { createMemoryRouter, createRoutesFromElements, RouterProvider } from "react-router-dom";
 import { vi } from "vitest";
 
 import type {
@@ -302,14 +302,15 @@ export function createTestQueryClient(): QueryClient {
 
 export function renderConsole(initialEntry: string, routes: ReactNode) {
   const queryClient = createTestQueryClient();
+  const router = createMemoryRouter(createRoutesFromElements(routes), {
+    initialEntries: [initialEntry],
+  });
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={[initialEntry]}>
-        <AuthProvider>
-          <Routes>{routes}</Routes>
-        </AuthProvider>
-      </MemoryRouter>
+      <AuthProvider>
+        <RouterProvider router={router} />
+      </AuthProvider>
     </QueryClientProvider>,
   );
-  return { ...result, queryClient };
+  return { ...result, queryClient, router };
 }

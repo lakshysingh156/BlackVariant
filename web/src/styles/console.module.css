@@ -210,6 +210,21 @@
   padding-top: var(--bv-space-2);
 }
 
+.nextPageError {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+  flex-wrap: wrap;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border: var(--bv-border-width) solid var(--bv-danger-soft);
+  border-radius: var(--bv-radius-lg);
+  background: var(--bv-danger-soft);
+  color: var(--bv-fg);
+  font-size: var(--bv-text-xs);
+  line-height: var(--bv-leading-normal);
+}
+
 .runNameCell {
   display: flex;
   flex-direction: column;

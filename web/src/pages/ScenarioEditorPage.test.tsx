@@ -260,7 +260,115 @@ describe("ScenarioEditorPage", () => {
     expect(requestBody(postVersionCall?.[1])).toEqual({ yaml: newYaml });
     expect(fetchAuthHeader(postVersionCall?.[1])).toBe(`Bearer ${TEST_API_KEY}`);
     expect(screen.queryByText("Unsaved changes")).toBeNull();
-    expect(screen.getByText("v3")).toBeTruthy();
+    const updatedTitleRow = screen.getByRole("heading", { name: "billing refund" }).parentElement;
+    expect(within(updatedTitleRow as HTMLElement).getByText("v3")).toBeTruthy();
+    expect(
+      screen.getByText("Immutable versions. Saving appends v4 without changing earlier versions."),
+    ).toBeTruthy();
+    expect(within(versionCard).getByText("3 versions")).toBeTruthy();
+    const updatedItems = within(versionCard).getAllByRole("listitem");
+    expect(updatedItems).toHaveLength(3);
+    expect(updatedItems[0]?.textContent).toContain("v3");
+    expect(updatedItems[0]?.textContent).toContain("Latest");
+  });
+
+  it("enforces the YAML limit in UTF-8 bytes rather than characters", async () => {
+    setStoredApiKey();
+    const fetchMock = mockFetch(async (input, init) => {
+      if (fetchUrl(input) === "/v1/scenarios/validate" && init?.method === "POST") {
+        return jsonResponse(makeValidation());
+      }
+      throw new Error("Unexpected request");
+    });
+
+    renderConsole("/scenarios/new", newRoutes());
+    const textarea = screen.getByLabelText("Scenario YAML") as HTMLTextAreaElement;
+    const starterYaml = textarea.value;
+    const validationCard = screen.getByRole("region", { name: "Scenario validation" });
+    expect(await within(validationCard).findByText("Valid")).toBeTruthy();
+
+    const oversizedYaml = `name: ${"é".repeat(70_000)}`;
+    fireEvent.change(textarea, { target: { value: oversizedYaml } });
+
+    expect(oversizedYaml.length).toBeLessThan(131_072);
+    expect(new TextEncoder().encode(oversizedYaml).length).toBe(140_006);
+    expect(screen.getByText("140,006 / 131,072 bytes")).toBeTruthy();
+    expect(within(validationCard).getByText("Too large")).toBeTruthy();
+    expect(
+      within(validationCard).getByText("YAML is 140,006 bytes; the limit is 131,072 bytes."),
+    ).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Save scenario" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    await new Promise((resolve) => window.setTimeout(resolve, 450));
+    const validationCalls = fetchMock.mock.calls.filter(
+      ([input, init]) =>
+        fetchUrl(input as RequestInfo | URL) === "/v1/scenarios/validate" &&
+        init?.method === "POST",
+    );
+    expect(validationCalls.length).toBe(1);
+    expect(requestBody(validationCalls[0]?.[1])).toEqual({ yaml: starterYaml });
+  });
+
+  it("asks before leaving with unsaved edits and can stay or discard", async () => {
+    setStoredApiKey();
+    const user = userEvent.setup();
+    const scenario = makeScenarioDetail();
+    mockFetch(async (input, init) => {
+      const url = fetchUrl(input);
+      const method = init?.method ?? "GET";
+      if (url === `/v1/scenarios/${SCENARIO_ID}` && method === "GET") {
+        return jsonResponse(scenario);
+      }
+      if (url === `/v1/scenarios/${SCENARIO_ID}/versions` && method === "GET") {
+        return jsonResponse({
+          items: [
+            {
+              version: 2,
+              schema_version: 1,
+              source_trace_id: null,
+              created_at: "2026-12-22T10:00:00Z",
+            },
+            {
+              version: 1,
+              schema_version: 1,
+              source_trace_id: null,
+              created_at: "2026-12-20T08:15:00Z",
+            },
+          ],
+        });
+      }
+      if (url === "/v1/scenarios/validate" && method === "POST") {
+        return jsonResponse(makeValidation());
+      }
+      throw new Error(`Unexpected request ${method} ${url}`);
+    });
+
+    const { router } = renderConsole(`/scenarios/${SCENARIO_ID}`, editRoutes());
+    expect(await screen.findByRole("heading", { name: "billing refund" })).toBeTruthy();
+    const textarea = screen.getByLabelText("Scenario YAML") as HTMLTextAreaElement;
+    const dirtyYaml = `${SCENARIO_YAML}# unsaved edit\n`;
+    fireEvent.change(textarea, { target: { value: dirtyYaml } });
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+
+    await user.click(screen.getByRole("link", { name: "View trends" }));
+    expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/scenarios/${SCENARIO_ID}`);
+    expect(textarea.value).toBe(dirtyYaml);
+
+    await user.click(screen.getByRole("button", { name: "Stay on page" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(router.state.location.pathname).toBe(`/scenarios/${SCENARIO_ID}`);
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+
+    await user.click(screen.getByRole("link", { name: "View trends" }));
+    await user.click(await screen.findByRole("button", { name: "Discard changes" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Scenario trends placeholder" }),
+    ).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/scenarios/${SCENARIO_ID}/trends`);
   });
 
   it("shows a not-found state with a way back to scenarios", async () => {

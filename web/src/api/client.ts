@@ -83,11 +83,31 @@ export interface RequestOptions {
   method?: "GET" | "POST";
   body?: unknown;
   signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+const DEFAULT_TIMEOUT_MS = 30_000;
+
+function requestTimeoutError(): ApiError {
+  return new ApiError({
+    status: 0,
+    title: "Request timed out",
+    detail:
+      "The Blackvariant API did not respond in time. Check that the server is running and retry.",
+    type: "about:blank",
+    errors: [],
+    requestId: null,
+  });
+}
+
+function callerAbortError(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) return signal.reason;
+  return new DOMException("The operation was aborted.", "AbortError");
 }
 
 export async function requestJson<T>(
   path: string,
-  { apiKey, method = "GET", body, signal }: RequestOptions,
+  { apiKey, method = "GET", body, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions,
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -97,42 +117,72 @@ export async function requestJson<T>(
     headers["Content-Type"] = "application/json";
   }
 
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE}${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal,
-    });
-  } catch (error) {
-    if (error instanceof DOMException && error.name === "AbortError") {
-      throw error;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  const abortFromCaller = () => controller.abort(signal?.reason);
+  if (signal) {
+    if (signal.aborted) {
+      controller.abort(signal.reason);
+    } else {
+      signal.addEventListener("abort", abortFromCaller, { once: true });
     }
-    throw new ApiError({
-      status: 0,
-      title: "Network error",
-      detail: "Could not reach the Blackvariant API. Check that the server is running and retry.",
-      type: "about:blank",
-      errors: [],
-      requestId: null,
-    });
-  }
-
-  if (!response.ok) {
-    throw await problemFromResponse(response);
   }
 
   try {
-    return (await response.json()) as T;
-  } catch {
-    throw new ApiError({
-      status: response.status,
-      title: "Invalid response",
-      detail: "The Blackvariant API returned a response that could not be read.",
-      type: "about:blank",
-      errors: [],
-      requestId: response.headers.get("x-request-id"),
-    });
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (timedOut) throw requestTimeoutError();
+      if (signal?.aborted) throw callerAbortError(signal);
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new ApiError({
+        status: 0,
+        title: "Network error",
+        detail: "Could not reach the Blackvariant API. Check that the server is running and retry.",
+        type: "about:blank",
+        errors: [],
+        requestId: null,
+      });
+    }
+
+    if (!response.ok) {
+      const apiError = await problemFromResponse(response);
+      if (timedOut) throw requestTimeoutError();
+      if (signal?.aborted) throw callerAbortError(signal);
+      throw apiError;
+    }
+
+    try {
+      const parsed = (await response.json()) as T;
+      if (timedOut) throw requestTimeoutError();
+      if (signal?.aborted) throw callerAbortError(signal);
+      return parsed;
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+      if (timedOut) throw requestTimeoutError();
+      if (signal?.aborted) throw callerAbortError(signal);
+      if (error instanceof DOMException && error.name === "AbortError") throw error;
+      throw new ApiError({
+        status: response.status,
+        title: "Invalid response",
+        detail: "The Blackvariant API returned a response that could not be read.",
+        type: "about:blank",
+        errors: [],
+        requestId: response.headers.get("x-request-id"),
+      });
+    }
+  } finally {
+    window.clearTimeout(timer);
+    signal?.removeEventListener("abort", abortFromCaller);
   }
 }

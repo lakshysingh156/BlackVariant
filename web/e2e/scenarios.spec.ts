@@ -391,6 +391,13 @@ test("creates and versions a scenario, then inspects compare and trend screens",
   });
 
   await page.goto("/scenarios");
+  const skipLink = page.getByRole("link", { name: "Skip to content" });
+  await expect(skipLink).not.toBeInViewport();
+  await page.keyboard.press("Tab");
+  await expect(skipLink).toBeFocused();
+  await expect(skipLink).toBeInViewport();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("#main-content")).toBeFocused();
   const scenariosTable = page.getByRole("table", { name: "Scenarios" });
   await expect(scenariosTable.getByRole("row", { name: /Refund ORD-1001/ })).toBeVisible();
   await page.screenshot({ path: "test-results/scenarios-list-dark.png", fullPage: true });
@@ -438,7 +445,22 @@ test("creates and versions a scenario, then inspects compare and trend screens",
   await page.screenshot({ path: "test-results/scenario-editor-light.png", fullPage: true });
   await page.getByRole("button", { name: "Switch to dark theme" }).click();
 
+  const dirtyYaml = `${editedYaml}# discarded draft\n`;
+  await editor.fill(dirtyYaml);
   await page.getByRole("link", { name: "View trends" }).click();
+  const discardDialog = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+  await expect(discardDialog).toBeVisible();
+  await page.screenshot({
+    path: "test-results/scenario-editor-discard-dialog.png",
+    fullPage: true,
+  });
+  await discardDialog.getByRole("button", { name: "Stay on page" }).click();
+  await expect(discardDialog).toBeHidden();
+  await expect(editor).toHaveValue(dirtyYaml);
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  await page.getByRole("link", { name: "View trends" }).click();
+  await expect(discardDialog).toBeVisible();
+  await discardDialog.getByRole("button", { name: "Discard changes" }).click();
   await expect(page).toHaveURL(new RegExp(`/scenarios/${SCENARIO_ID}/trends$`));
   await expect(page.getByRole("heading", { name: "Refund ORD-1001", level: 1 })).toBeVisible();
   const historyTable = page.getByRole("table", { name: "Scenario verdict history" });

@@ -138,7 +138,7 @@ export default function RunsPage() {
               </div>
             ))}
           </div>
-        ) : query.isError ? (
+        ) : query.isError && runs.length === 0 ? (
           <div className={shared.statePanel} role="alert">
             <h2 className={shared.stateTitle}>{errorTitle(error)}</h2>
             <p className={shared.stateCopy}>{errorDetail(error)}</p>
@@ -263,7 +263,19 @@ export default function RunsPage() {
                 })}
               </TBody>
             </Table>
-            {query.hasNextPage ? (
+            {query.isFetchNextPageError ? (
+              <div className={shared.nextPageError} role="alert">
+                <span>Couldn't load more runs. {errorDetail(error)}</span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={query.isFetchingNextPage}
+                  onClick={() => void query.fetchNextPage()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : query.hasNextPage ? (
               <div className={shared.loadMoreRow}>
                 <Button
                   size="sm"

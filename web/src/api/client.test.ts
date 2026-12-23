@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { ApiError } from "./client";
+import { ApiError, requestJson } from "./client";
 import { getRun, getRunScenarioComparison, listRuns } from "./runs";
 import { addScenarioVersion, createScenario, listScenarios, validateScenario } from "./scenarios";
 import { getScenarioTrends, listTrends } from "./trends";
@@ -110,6 +110,65 @@ describe("API client", () => {
     expect(error).toBeInstanceOf(ApiError);
     expect(error.title).toBe("Invalid response");
     expect(error.requestId).toBe("req_9");
+  });
+
+  it("times out a stalled request with a status 0 ApiError", async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn(
+        (_input: RequestInfo | URL, init?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener("abort", () => {
+              reject(new DOMException("The operation was aborted.", "AbortError"));
+            });
+          }),
+      );
+      vi.stubGlobal("fetch", fetchMock);
+
+      const pending = requestJson<unknown>("/v1/runs", {
+        apiKey: TEST_API_KEY,
+        timeoutMs: 100,
+      });
+      const rejection = expect(pending).rejects.toMatchObject({
+        status: 0,
+        title: "Request timed out",
+        detail:
+          "The Blackvariant API did not respond in time. Check that the server is running and retry.",
+      });
+
+      await vi.advanceTimersByTimeAsync(100);
+      await rejection;
+      expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
+
+  it("propagates caller aborts instead of turning them into network errors", async () => {
+    const controller = new AbortController();
+    const fetchMock = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => {
+            reject(new DOMException("The operation was aborted.", "AbortError"));
+          });
+        }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const pending = requestJson<unknown>("/v1/runs", {
+        apiKey: TEST_API_KEY,
+        signal: controller.signal,
+      });
+      const rejection = expect(pending).rejects.toMatchObject({ name: "AbortError" });
+
+      controller.abort();
+      await rejection;
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("sends scenario list filters, validation posts, and version appends as JSON", async () => {

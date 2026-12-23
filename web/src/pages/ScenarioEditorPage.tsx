@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import {
@@ -13,10 +13,11 @@ import {
 import type {
   ScenarioDetail,
   ScenarioValidationKind,
-  ScenarioVersionMeta,
   ScenarioVersionDetail,
+  ScenarioVersionListResponse,
+  ScenarioVersionMeta,
 } from "../api/types";
-import { Badge, Button } from "../design";
+import { Badge, Button, Dialog } from "../design";
 import { useAuth, useRequiredApiKey } from "../lib/auth";
 import { cx } from "../lib/cx";
 import { formatTimestamp, pluralize, shortId } from "../lib/format";
@@ -24,7 +25,21 @@ import shared from "../styles/console.module.css";
 import styles from "./ScenarioEditorPage.module.css";
 
 const VALIDATE_DEBOUNCE_MS = 400;
-const MAX_YAML_CHARS = 131_072;
+const MAX_YAML_BYTES = 131_072;
+const utf8Encoder = new TextEncoder();
+
+function utf8ByteLength(text: string): number {
+  return utf8Encoder.encode(text).length;
+}
+
+function versionMeta(version: ScenarioVersionDetail): ScenarioVersionMeta {
+  return {
+    version: version.version,
+    schema_version: version.schema_version,
+    source_trace_id: version.source_trace_id,
+    created_at: version.created_at,
+  };
+}
 
 const STARTER_YAML = `scenario_version: 1
 name: Refund ORD-1001
@@ -143,12 +158,19 @@ function ScenarioEditor({
   const [yaml, setYaml] = useState(initialYaml);
   const [baselineYaml, setBaselineYaml] = useState(initialYaml);
   const [debouncedYaml, setDebouncedYaml] = useState(initialYaml);
-  const [savedVersion, setSavedVersion] = useState<number | null>(null);
+  const [savedVersion, setSavedVersion] = useState<ScenarioVersionMeta | null>(null);
+  const allowNavigationRef = useRef(false);
 
   const scenarioId = mode === "edit" && scenario ? scenario.id : null;
   const dirty = yaml !== baselineYaml;
-  const byteCount = useMemo(() => new TextEncoder().encode(yaml).length, [yaml]);
-  const overCharLimit = yaml.length > MAX_YAML_CHARS;
+  const byteCount = useMemo(() => utf8ByteLength(yaml), [yaml]);
+  const debouncedByteCount = useMemo(() => utf8ByteLength(debouncedYaml), [debouncedYaml]);
+  const overByteLimit = byteCount > MAX_YAML_BYTES;
+
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      dirty && !allowNavigationRef.current && nextLocation.pathname !== currentLocation.pathname,
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedYaml(yaml), VALIDATE_DEBOUNCE_MS);
@@ -158,7 +180,7 @@ function ScenarioEditor({
   const validationQuery = useQuery({
     queryKey: ["scenario-validation", debouncedYaml],
     queryFn: ({ signal }) => validateScenario(apiKey, debouncedYaml, signal),
-    enabled: debouncedYaml.length > 0 && debouncedYaml.length <= MAX_YAML_CHARS,
+    enabled: debouncedYaml.length > 0 && debouncedByteCount <= MAX_YAML_BYTES,
     staleTime: 60_000,
     retry: false,
   });
@@ -172,6 +194,10 @@ function ScenarioEditor({
     mutationFn: (text: string) => createScenario(apiKey, text),
     onSuccess: (created) => {
       queryClient.setQueryData(["scenario", created.id], created);
+      queryClient.setQueryData<ScenarioVersionListResponse>(["scenario-versions", created.id], {
+        items: [versionMeta(created.version)],
+      });
+      allowNavigationRef.current = true;
       void queryClient.invalidateQueries({ queryKey: ["scenarios"] });
       navigate(`/scenarios/${created.id}`, { replace: true });
     },
@@ -190,9 +216,28 @@ function ScenarioEditor({
       return addScenarioVersion(apiKey, scenarioId, text);
     },
     onSuccess: (version: ScenarioVersionDetail) => {
+      const meta = versionMeta(version);
       setYaml(version.yaml);
       setBaselineYaml(version.yaml);
-      setSavedVersion(version.version);
+      setSavedVersion(meta);
+      queryClient.setQueryData<ScenarioDetail>(["scenario", version.scenario_id], (current) => {
+        if (current === undefined) return current;
+        return {
+          ...current,
+          latest_version: Math.max(current.latest_version, version.version),
+          updated_at: version.created_at,
+        };
+      });
+      queryClient.setQueryData<ScenarioVersionListResponse>(
+        ["scenario-versions", version.scenario_id],
+        (current) => {
+          const existing = current?.items ?? [];
+          const items = [meta, ...existing.filter((item) => item.version !== meta.version)].sort(
+            (left, right) => right.version - left.version,
+          );
+          return { items };
+        },
+      );
       void queryClient.invalidateQueries({ queryKey: ["scenario", version.scenario_id] });
       void queryClient.invalidateQueries({
         queryKey: ["scenario-versions", version.scenario_id],
@@ -210,7 +255,6 @@ function ScenarioEditor({
 
   const handleYamlChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     setYaml(event.target.value);
-    setSavedVersion(null);
     resetCreate();
     resetVersion();
   };
@@ -218,10 +262,10 @@ function ScenarioEditor({
   const showingCurrent = debouncedYaml === yaml;
   const validationChecking =
     yaml.length > 0 &&
-    !overCharLimit &&
+    !overByteLimit &&
     (!showingCurrent || validationQuery.isPending || validationQuery.isFetching);
   const validationSettled =
-    !overCharLimit && showingCurrent && validationQuery.isSuccess && !validationQuery.isFetching;
+    !overByteLimit && showingCurrent && validationQuery.isSuccess && !validationQuery.isFetching;
   const validation = validationSettled ? validationQuery.data : undefined;
   const validationValid = validation?.valid === true;
 
@@ -258,11 +302,25 @@ function ScenarioEditor({
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [dirty]);
 
-  const orderedVersions = useMemo(
-    () => [...versions].sort((left, right) => right.version - left.version),
-    [versions],
-  );
+  const orderedVersions = useMemo(() => {
+    const byVersion = new Map<number, ScenarioVersionMeta>();
+    for (const version of versions) {
+      byVersion.set(version.version, version);
+    }
+    if (savedVersion !== null) {
+      byVersion.set(savedVersion.version, savedVersion);
+    }
+    return [...byVersion.values()].sort((left, right) => right.version - left.version);
+  }, [savedVersion, versions]);
   const newestKnownVersion = Math.max(latestVersion, orderedVersions[0]?.version ?? 0);
+  const nextVersion = newestKnownVersion + 1;
+
+  const stayOnPage = () => {
+    if (blocker.state === "blocked") blocker.reset();
+  };
+  const discardChanges = () => {
+    if (blocker.state === "blocked") blocker.proceed();
+  };
 
   const displayName =
     validationValid && validation.summary
@@ -276,344 +334,368 @@ function ScenarioEditor({
     (validationQuery.error instanceof ApiError && validationQuery.error.status === 401);
 
   return (
-    <div className={shared.page}>
-      <div className={styles.crumbs}>
-        <Link to="/scenarios" className={shared.backLink}>
-          Scenarios
-        </Link>
-        <span aria-hidden="true">/</span>
-        <span className={styles.crumbCurrent}>{displayName}</span>
-      </div>
+    <>
+      <div className={shared.page}>
+        <div className={styles.crumbs}>
+          <Link to="/scenarios" className={shared.backLink}>
+            Scenarios
+          </Link>
+          <span aria-hidden="true">/</span>
+          <span className={styles.crumbCurrent}>{displayName}</span>
+        </div>
 
-      <header className={shared.pageHeader}>
-        <div className={shared.titleGroup}>
-          <div className={shared.titleRow}>
-            <h1 className={shared.title}>{displayName}</h1>
+        <header className={shared.pageHeader}>
+          <div className={shared.titleGroup}>
+            <div className={shared.titleRow}>
+              <h1 className={shared.title}>{displayName}</h1>
+              {mode === "edit" && scenario ? (
+                <Badge tone="neutral" mono>
+                  v{newestKnownVersion}
+                </Badge>
+              ) : null}
+              {dirty ? (
+                <Badge tone="warning" dot>
+                  Unsaved changes
+                </Badge>
+              ) : null}
+            </div>
+            <p className={shared.subtitle}>
+              {mode === "new"
+                ? "Start from the template, adjust the YAML, and save version 1. Validation runs as you type."
+                : `Immutable versions. Saving appends v${nextVersion} without changing earlier versions.`}
+            </p>
+          </div>
+          <div className={shared.headerActions}>
             {mode === "edit" && scenario ? (
-              <Badge tone="neutral" mono>
-                v{Math.max(latestVersion, savedVersion ?? 0)}
-              </Badge>
+              <Link to={`/scenarios/${scenario.id}/trends`} className={styles.secondaryLink}>
+                View trends
+              </Link>
             ) : null}
-            {dirty ? (
-              <Badge tone="warning" dot>
-                Unsaved changes
-              </Badge>
-            ) : null}
-          </div>
-          <p className={shared.subtitle}>
-            {mode === "new"
-              ? "Start from the template, adjust the YAML, and save version 1. Validation runs as you type."
-              : `Immutable versions. Saving appends v${latestVersion + 1} without changing earlier versions.`}
-          </p>
-        </div>
-        <div className={shared.headerActions}>
-          {mode === "edit" && scenario ? (
-            <Link to={`/scenarios/${scenario.id}/trends`} className={styles.secondaryLink}>
-              View trends
-            </Link>
-          ) : null}
-          <Button
-            variant="primary"
-            size="sm"
-            loading={isSaving}
-            disabled={!canSave}
-            onClick={save}
-            title="Save (Ctrl+S)"
-          >
-            {mode === "new" ? "Save scenario" : "Save new version"}
-          </Button>
-        </div>
-      </header>
-
-      {saveError ? (
-        <div className={styles.saveError} role="alert">
-          <h2 className={styles.saveErrorTitle}>
-            {saveError instanceof ApiError ? saveError.title : "Couldn't save scenario"}
-          </h2>
-          <p className={styles.saveErrorDetail}>
-            {errorDetail(saveError, "Something went wrong while saving. Retry in a moment.")}
-          </p>
-          {saveError instanceof ApiError && saveError.errors.length > 0 ? (
-            <ul className={styles.saveErrorList}>
-              {saveError.errors.map((fieldError, index) => (
-                <li key={`${fieldError.location}-${String(index)}`}>
-                  <span className="bv-mono">{fieldError.location || "scenario"}</span>:{" "}
-                  {fieldError.message}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {saveError instanceof ApiError && saveError.requestId ? (
-            <p className={shared.errorDetail}>Request {saveError.requestId}</p>
-          ) : null}
-          {authFailed ? (
-            <div className={styles.saveErrorActions}>
-              <Button size="sm" variant="secondary" onClick={disconnect}>
-                Change API key
-              </Button>
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-
-      {savedVersion !== null && !dirty ? (
-        <p className={styles.savedNotice} role="status">
-          Saved as version {savedVersion}. Earlier versions stay immutable.
-        </p>
-      ) : null}
-
-      <div className={styles.workspace}>
-        <section className={styles.editorPanel} aria-label="Scenario YAML editor">
-          <div className={styles.panelHeader}>
-            <label htmlFor="scenario-yaml" className={styles.panelTitle}>
-              Scenario YAML
-            </label>
-            <span
-              className={cx(styles.byteCount, byteCount > MAX_YAML_CHARS && styles.byteCountOver)}
+            <Button
+              variant="primary"
+              size="sm"
+              loading={isSaving}
+              disabled={!canSave}
+              onClick={save}
+              title="Save (Ctrl+S)"
             >
-              {integerFormatter.format(byteCount)} / {integerFormatter.format(MAX_YAML_CHARS)} bytes
-            </span>
+              {mode === "new" ? "Save scenario" : "Save new version"}
+            </Button>
           </div>
-          <textarea
-            id="scenario-yaml"
-            className={styles.textarea}
-            value={yaml}
-            onChange={handleYamlChange}
-            spellCheck={false}
-            autoCapitalize="off"
-            autoCorrect="off"
-            wrap="off"
-            aria-label="Scenario YAML"
-            aria-invalid={(!overCharLimit && validation && !validation.valid) || undefined}
-          />
-          <div className={styles.panelFooter}>
-            <span className={styles.footerHint}>
-              Nothing is executed here. Python predicate checks run only in your local replay.
-            </span>
-            <span>Ctrl+S to save</span>
-          </div>
-        </section>
+        </header>
 
-        <aside className={styles.sidebar} aria-label="Scenario details">
-          <section className={styles.card} aria-label="Scenario validation">
-            <div className={styles.cardHead}>
-              <h2 className={styles.cardTitle}>Validation</h2>
-              {yaml.length === 0 ? (
-                <Badge tone="neutral">Empty</Badge>
-              ) : overCharLimit ? (
-                <Badge tone="danger" dot>
-                  Too large
-                </Badge>
-              ) : validationChecking ? (
-                <div className={styles.checkingRow} role="status">
-                  <span className={styles.checkingDot} aria-hidden="true" />
-                  Checking
-                </div>
-              ) : validationQuery.isError ? (
-                <Badge tone="danger" dot>
-                  Request failed
-                </Badge>
-              ) : validation?.valid ? (
-                <Badge tone="success" dot>
-                  Valid
-                </Badge>
-              ) : validation ? (
-                <Badge tone="danger" dot>
-                  Invalid
-                </Badge>
-              ) : (
-                <Badge tone="neutral">Waiting</Badge>
-              )}
-            </div>
-
-            {yaml.length === 0 ? (
-              <p className={styles.statusMessage}>
-                Paste or write scenario YAML to validate it. Save is enabled once it is valid.
-              </p>
-            ) : overCharLimit ? (
-              <>
-                <p className={styles.statusMessage}>
-                  This YAML is larger than the editor limit. Shorten it before saving.
-                </p>
-                <ul className={styles.errorList}>
-                  <li className={styles.errorItem}>
-                    <span className={styles.errorLocation}>document</span>
-                    <span className={styles.errorMessage}>
-                      YAML is {integerFormatter.format(yaml.length)} characters; the limit is{" "}
-                      {integerFormatter.format(MAX_YAML_CHARS)}.
-                    </span>
-                  </li>
-                </ul>
-              </>
-            ) : validationChecking ? (
-              <p className={styles.statusMessage}>Validating YAML and computing the summary…</p>
-            ) : validationQuery.isError ? (
-              <>
-                <p className={styles.statusMessage}>
-                  {errorDetail(
-                    validationQuery.error,
-                    "Something went wrong while validating. Retry in a moment.",
-                  )}
-                </p>
-                {validationQuery.error instanceof ApiError && validationQuery.error.requestId ? (
-                  <p className={shared.errorDetail}>Request {validationQuery.error.requestId}</p>
-                ) : null}
-                <div className={styles.cardActions}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    loading={validationQuery.isFetching}
-                    onClick={() => void validationQuery.refetch()}
-                  >
-                    Retry validation
-                  </Button>
-                  {validationQuery.error instanceof ApiError &&
-                  validationQuery.error.status === 401 ? (
-                    <Button size="sm" variant="secondary" onClick={disconnect}>
-                      Change API key
-                    </Button>
-                  ) : null}
-                </div>
-              </>
-            ) : validation?.valid && validation.summary ? (
-              <>
-                <p className={styles.summaryName}>{validation.summary.name}</p>
-                {validation.summary.description ? (
-                  <p className={styles.statusMessage}>{validation.summary.description}</p>
-                ) : null}
-                <div className={styles.summaryGrid}>
-                  <div className={styles.summaryStat}>
-                    <span className={styles.summaryLabel}>User turns</span>
-                    <span className={styles.summaryValue}>{validation.summary.user_turns}</span>
-                  </div>
-                  <div className={styles.summaryStat}>
-                    <span className={styles.summaryLabel}>Checks</span>
-                    <span className={styles.summaryValue}>{validation.summary.checks}</span>
-                  </div>
-                  <div className={styles.summaryStat}>
-                    <span className={styles.summaryLabel}>Recorded</span>
-                    <span className={styles.summaryValue}>{validation.summary.recorded_calls}</span>
-                  </div>
-                </div>
-                <div className={styles.metaBlock}>
-                  <span className={styles.metaLabel}>Tags</span>
-                  {validation.summary.tags.length > 0 ? (
-                    <div className={styles.badgeRow}>
-                      {validation.summary.tags.map((name) => (
-                        <Badge key={name} tone="neutral">
-                          {name}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.mutedText}>No tags</span>
-                  )}
-                </div>
-                <div className={styles.metaBlock}>
-                  <span className={styles.metaLabel}>Read tools</span>
-                  {validation.summary.read_tools.length > 0 ? (
-                    <div className={styles.badgeRow}>
-                      {validation.summary.read_tools.map((name) => (
-                        <Badge key={name} tone="neutral" mono>
-                          {name}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.mutedText}>None declared</span>
-                  )}
-                </div>
-                <div className={styles.metaBlock}>
-                  <span className={styles.metaLabel}>Write tools</span>
-                  {validation.summary.write_tools.length > 0 ? (
-                    <div className={styles.badgeRow}>
-                      {validation.summary.write_tools.map((name) => (
-                        <Badge key={name} tone="neutral" mono>
-                          {name}
-                        </Badge>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className={styles.mutedText}>None declared</span>
-                  )}
-                </div>
-              </>
-            ) : validation ? (
-              <>
-                <p className={styles.statusMessage}>
-                  {validation.message ?? "The scenario failed validation. See errors for details."}
-                </p>
-                {validation.errors.length > 0 ? (
-                  <ul className={styles.errorList}>
-                    {validation.errors.map((issue, index) => (
-                      <li key={`${issue.location}-${String(index)}`} className={styles.errorItem}>
-                        <span className={styles.errorLocation}>{issue.location || "scenario"}</span>
-                        <span className={styles.errorMessage}>{issue.message}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-                <p className={styles.mutedText}>{KIND_LABELS[validation.kind]}</p>
-              </>
-            ) : (
-              <p className={styles.statusMessage}>Validating YAML and computing the summary…</p>
-            )}
-          </section>
-
-          <section className={styles.card} aria-label="Version history">
-            <div className={styles.cardHead}>
-              <h2 className={styles.cardTitle}>Version history</h2>
-              <span className={styles.cardMeta}>
-                {mode === "new"
-                  ? "v1 on save"
-                  : versionsLoading
-                    ? "Loading"
-                    : pluralize(versions.length, "version")}
-              </span>
-            </div>
-            {mode === "new" ? (
-              <p className={styles.statusMessage}>
-                A scenario and its first immutable version are created when you save.
-              </p>
-            ) : versionsLoading ? (
-              <p className={styles.statusMessage}>Loading saved versions…</p>
-            ) : versionsError ? (
-              <>
-                <p className={styles.statusMessage}>Couldn't load version history.</p>
-                <div className={styles.cardActions}>
-                  <Button size="sm" variant="secondary" onClick={onRetryVersions}>
-                    Retry versions
-                  </Button>
-                </div>
-              </>
-            ) : orderedVersions.length === 0 ? (
-              <p className={styles.statusMessage}>No versions saved yet.</p>
-            ) : (
-              <ol className={styles.versionList}>
-                {orderedVersions.map((version) => (
-                  <li key={version.version} className={styles.versionItem}>
-                    <div className={styles.versionRow}>
-                      <span className={styles.versionNumber}>v{version.version}</span>
-                      {version.version === newestKnownVersion ? (
-                        <Badge tone="neutral">Latest</Badge>
-                      ) : null}
-                    </div>
-                    <span className={styles.versionMeta}>
-                      {formatTimestamp(version.created_at)}
-                    </span>
-                    {version.source_trace_id ? (
-                      <span className={styles.versionSource}>
-                        from trace {shortId(version.source_trace_id)}
-                      </span>
-                    ) : null}
+        {saveError ? (
+          <div className={styles.saveError} role="alert">
+            <h2 className={styles.saveErrorTitle}>
+              {saveError instanceof ApiError ? saveError.title : "Couldn't save scenario"}
+            </h2>
+            <p className={styles.saveErrorDetail}>
+              {errorDetail(saveError, "Something went wrong while saving. Retry in a moment.")}
+            </p>
+            {saveError instanceof ApiError && saveError.errors.length > 0 ? (
+              <ul className={styles.saveErrorList}>
+                {saveError.errors.map((fieldError, index) => (
+                  <li key={`${fieldError.location}-${String(index)}`}>
+                    <span className="bv-mono">{fieldError.location || "scenario"}</span>:{" "}
+                    {fieldError.message}
                   </li>
                 ))}
-              </ol>
-            )}
+              </ul>
+            ) : null}
+            {saveError instanceof ApiError && saveError.requestId ? (
+              <p className={shared.errorDetail}>Request {saveError.requestId}</p>
+            ) : null}
+            {authFailed ? (
+              <div className={styles.saveErrorActions}>
+                <Button size="sm" variant="secondary" onClick={disconnect}>
+                  Change API key
+                </Button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {savedVersion !== null && !dirty ? (
+          <p className={styles.savedNotice} role="status">
+            Saved as version {savedVersion.version}. Earlier versions stay immutable.
+          </p>
+        ) : null}
+
+        <div className={styles.workspace}>
+          <section className={styles.editorPanel} aria-label="Scenario YAML editor">
+            <div className={styles.panelHeader}>
+              <label htmlFor="scenario-yaml" className={styles.panelTitle}>
+                Scenario YAML
+              </label>
+              <span className={cx(styles.byteCount, overByteLimit && styles.byteCountOver)}>
+                {integerFormatter.format(byteCount)} / {integerFormatter.format(MAX_YAML_BYTES)}{" "}
+                bytes
+              </span>
+            </div>
+            <textarea
+              id="scenario-yaml"
+              className={styles.textarea}
+              value={yaml}
+              onChange={handleYamlChange}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              wrap="off"
+              aria-label="Scenario YAML"
+              aria-invalid={(!overByteLimit && validation && !validation.valid) || undefined}
+            />
+            <div className={styles.panelFooter}>
+              <span className={styles.footerHint}>
+                Nothing is executed here. Python predicate checks run only in your local replay.
+              </span>
+              <span>Ctrl+S to save</span>
+            </div>
           </section>
-        </aside>
+
+          <aside className={styles.sidebar} aria-label="Scenario details">
+            <section className={styles.card} aria-label="Scenario validation">
+              <div className={styles.cardHead}>
+                <h2 className={styles.cardTitle}>Validation</h2>
+                {yaml.length === 0 ? (
+                  <Badge tone="neutral">Empty</Badge>
+                ) : overByteLimit ? (
+                  <Badge tone="danger" dot>
+                    Too large
+                  </Badge>
+                ) : validationChecking ? (
+                  <div className={styles.checkingRow} role="status">
+                    <span className={styles.checkingDot} aria-hidden="true" />
+                    Checking
+                  </div>
+                ) : validationQuery.isError ? (
+                  <Badge tone="danger" dot>
+                    Request failed
+                  </Badge>
+                ) : validation?.valid ? (
+                  <Badge tone="success" dot>
+                    Valid
+                  </Badge>
+                ) : validation ? (
+                  <Badge tone="danger" dot>
+                    Invalid
+                  </Badge>
+                ) : (
+                  <Badge tone="neutral">Waiting</Badge>
+                )}
+              </div>
+
+              {yaml.length === 0 ? (
+                <p className={styles.statusMessage}>
+                  Paste or write scenario YAML to validate it. Save is enabled once it is valid.
+                </p>
+              ) : overByteLimit ? (
+                <>
+                  <p className={styles.statusMessage}>
+                    This YAML is larger than the editor limit. Shorten it before saving.
+                  </p>
+                  <ul className={styles.errorList}>
+                    <li className={styles.errorItem}>
+                      <span className={styles.errorLocation}>document</span>
+                      <span className={styles.errorMessage}>
+                        YAML is {integerFormatter.format(byteCount)} bytes; the limit is{" "}
+                        {integerFormatter.format(MAX_YAML_BYTES)} bytes.
+                      </span>
+                    </li>
+                  </ul>
+                </>
+              ) : validationChecking ? (
+                <p className={styles.statusMessage}>Validating YAML and computing the summary…</p>
+              ) : validationQuery.isError ? (
+                <>
+                  <p className={styles.statusMessage}>
+                    {errorDetail(
+                      validationQuery.error,
+                      "Something went wrong while validating. Retry in a moment.",
+                    )}
+                  </p>
+                  {validationQuery.error instanceof ApiError && validationQuery.error.requestId ? (
+                    <p className={shared.errorDetail}>Request {validationQuery.error.requestId}</p>
+                  ) : null}
+                  <div className={styles.cardActions}>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={validationQuery.isFetching}
+                      onClick={() => void validationQuery.refetch()}
+                    >
+                      Retry validation
+                    </Button>
+                    {validationQuery.error instanceof ApiError &&
+                    validationQuery.error.status === 401 ? (
+                      <Button size="sm" variant="secondary" onClick={disconnect}>
+                        Change API key
+                      </Button>
+                    ) : null}
+                  </div>
+                </>
+              ) : validation?.valid && validation.summary ? (
+                <>
+                  <p className={styles.summaryName}>{validation.summary.name}</p>
+                  {validation.summary.description ? (
+                    <p className={styles.statusMessage}>{validation.summary.description}</p>
+                  ) : null}
+                  <div className={styles.summaryGrid}>
+                    <div className={styles.summaryStat}>
+                      <span className={styles.summaryLabel}>User turns</span>
+                      <span className={styles.summaryValue}>{validation.summary.user_turns}</span>
+                    </div>
+                    <div className={styles.summaryStat}>
+                      <span className={styles.summaryLabel}>Checks</span>
+                      <span className={styles.summaryValue}>{validation.summary.checks}</span>
+                    </div>
+                    <div className={styles.summaryStat}>
+                      <span className={styles.summaryLabel}>Recorded</span>
+                      <span className={styles.summaryValue}>
+                        {validation.summary.recorded_calls}
+                      </span>
+                    </div>
+                  </div>
+                  <div className={styles.metaBlock}>
+                    <span className={styles.metaLabel}>Tags</span>
+                    {validation.summary.tags.length > 0 ? (
+                      <div className={styles.badgeRow}>
+                        {validation.summary.tags.map((name) => (
+                          <Badge key={name} tone="neutral">
+                            {name}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={styles.mutedText}>No tags</span>
+                    )}
+                  </div>
+                  <div className={styles.metaBlock}>
+                    <span className={styles.metaLabel}>Read tools</span>
+                    {validation.summary.read_tools.length > 0 ? (
+                      <div className={styles.badgeRow}>
+                        {validation.summary.read_tools.map((name) => (
+                          <Badge key={name} tone="neutral" mono>
+                            {name}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={styles.mutedText}>None declared</span>
+                    )}
+                  </div>
+                  <div className={styles.metaBlock}>
+                    <span className={styles.metaLabel}>Write tools</span>
+                    {validation.summary.write_tools.length > 0 ? (
+                      <div className={styles.badgeRow}>
+                        {validation.summary.write_tools.map((name) => (
+                          <Badge key={name} tone="neutral" mono>
+                            {name}
+                          </Badge>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className={styles.mutedText}>None declared</span>
+                    )}
+                  </div>
+                </>
+              ) : validation ? (
+                <>
+                  <p className={styles.statusMessage}>
+                    {validation.message ??
+                      "The scenario failed validation. See errors for details."}
+                  </p>
+                  {validation.errors.length > 0 ? (
+                    <ul className={styles.errorList}>
+                      {validation.errors.map((issue, index) => (
+                        <li key={`${issue.location}-${String(index)}`} className={styles.errorItem}>
+                          <span className={styles.errorLocation}>
+                            {issue.location || "scenario"}
+                          </span>
+                          <span className={styles.errorMessage}>{issue.message}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <p className={styles.mutedText}>{KIND_LABELS[validation.kind]}</p>
+                </>
+              ) : (
+                <p className={styles.statusMessage}>Validating YAML and computing the summary…</p>
+              )}
+            </section>
+
+            <section className={styles.card} aria-label="Version history">
+              <div className={styles.cardHead}>
+                <h2 className={styles.cardTitle}>Version history</h2>
+                <span className={styles.cardMeta}>
+                  {mode === "new"
+                    ? "v1 on save"
+                    : versionsLoading && orderedVersions.length === 0
+                      ? "Loading"
+                      : pluralize(orderedVersions.length, "version")}
+                </span>
+              </div>
+              {mode === "new" ? (
+                <p className={styles.statusMessage}>
+                  A scenario and its first immutable version are created when you save.
+                </p>
+              ) : versionsLoading && orderedVersions.length === 0 ? (
+                <p className={styles.statusMessage}>Loading saved versions…</p>
+              ) : versionsError && orderedVersions.length === 0 ? (
+                <>
+                  <p className={styles.statusMessage}>Couldn't load version history.</p>
+                  <div className={styles.cardActions}>
+                    <Button size="sm" variant="secondary" onClick={onRetryVersions}>
+                      Retry versions
+                    </Button>
+                  </div>
+                </>
+              ) : orderedVersions.length === 0 ? (
+                <p className={styles.statusMessage}>No versions saved yet.</p>
+              ) : (
+                <ol className={styles.versionList}>
+                  {orderedVersions.map((version) => (
+                    <li key={version.version} className={styles.versionItem}>
+                      <div className={styles.versionRow}>
+                        <span className={styles.versionNumber}>v{version.version}</span>
+                        {version.version === newestKnownVersion ? (
+                          <Badge tone="neutral">Latest</Badge>
+                        ) : null}
+                      </div>
+                      <span className={styles.versionMeta}>
+                        {formatTimestamp(version.created_at)}
+                      </span>
+                      {version.source_trace_id ? (
+                        <span className={styles.versionSource}>
+                          from trace {shortId(version.source_trace_id)}
+                        </span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ol>
+              )}
+            </section>
+          </aside>
+        </div>
       </div>
-    </div>
+      <Dialog
+        open={blocker.state === "blocked"}
+        onOpenChange={(open) => {
+          if (!open) stayOnPage();
+        }}
+        title="Discard unsaved changes?"
+        description="Your edits are not saved as a new version. Leaving this page will discard them."
+        footer={
+          <>
+            <Button size="sm" variant="secondary" onClick={stayOnPage}>
+              Stay on page
+            </Button>
+            <Button size="sm" variant="danger" onClick={discardChanges}>
+              Discard changes
+            </Button>
+          </>
+        }
+      />
+    </>
   );
 }
 

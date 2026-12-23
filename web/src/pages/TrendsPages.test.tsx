@@ -422,6 +422,57 @@ describe("ScenarioTrendsPage", () => {
     expect(screen.queryByRole("button", { name: "Load older verdicts" })).toBeNull();
   });
 
+  it("keeps loaded verdicts when loading an older page fails and retries in place", async () => {
+    setStoredApiKey();
+    const user = userEvent.setup();
+    let olderAttempts = 0;
+    const fetchMock = mockFetch(async (input) => {
+      const params = new URL(fetchUrl(input), "http://localhost").searchParams;
+      if (params.get("cursor") === "cursor_2") {
+        olderAttempts += 1;
+        if (olderAttempts === 1) {
+          return problemResponse(503, "Service Unavailable", {
+            detail: "Database is warming up.",
+          });
+        }
+        return jsonResponse({
+          scenario: scenarioSummary(),
+          totals: makeTrendTotals({ pass_count: 2 }),
+          total: 2,
+          items: [passPoint],
+          next_cursor: null,
+        });
+      }
+      return jsonResponse({
+        scenario: scenarioSummary(),
+        totals: makeTrendTotals({ pass_count: 2 }),
+        total: 2,
+        items: [regressionPoint],
+        next_cursor: "cursor_2",
+      });
+    });
+
+    renderConsole(`/scenarios/${SCENARIO_ID}/trends`, scenarioTrendsRoutes());
+    await screen.findByRole("table", { name: "Scenario verdict history" });
+
+    await user.click(screen.getByRole("button", { name: "Load older verdicts" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(
+      within(alert).getByText("Couldn't load older verdicts. Database is warming up."),
+    ).toBeTruthy();
+    expect(screen.getByText("suite-4")).toBeTruthy();
+    expect(screen.getByRole("table", { name: "Scenario verdict history" })).toBeTruthy();
+
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+
+    expect(await screen.findByText("suite-3")).toBeTruthy();
+    expect(screen.queryByText(/Couldn't load older verdicts/)).toBeNull();
+    expect(screen.getByText("2 verdicts shown")).toBeTruthy();
+    expect(lastParams(fetchMock).get("cursor")).toBe("cursor_2");
+    expect(olderAttempts).toBe(2);
+  });
+
   it("shows an empty history state with CLI guidance and opens the scenario", async () => {
     setStoredApiKey();
     const user = userEvent.setup();
