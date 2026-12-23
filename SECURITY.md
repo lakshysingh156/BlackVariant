@@ -53,8 +53,9 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 - Trace payloads are validated by strict Pydantic models (`extra="forbid"`);
   a body that tries to set `project_id` or other server-owned fields is
   rejected with 422.
-- Size and depth limits before validation: 256 KiB body cap (also checked
-  against `Content-Length`, returning 413), JSON depth 32, at most 200 steps
+- Size and depth limits before validation: 256 KiB body cap (checked against
+  `Content-Length`, read chunk by chunk so a missing or wrong length still
+  stops at the cap, returning 413), JSON depth 32, at most 200 steps
   and 200 messages, 65,536-char strings, 50 metadata keys, 20 tags. No
   recursion on untrusted depth; no `eval`/`exec`/`pickle`.
 - SDK redaction runs before validation at `finish()`: sensitive key names
@@ -105,6 +106,13 @@ there is no retention/deletion API yet.
   Unmatched calls under `fail` raise `UnmatchedToolCallError` and fail the run
   even when the agent catches the exception. Unit tests cover each policy and
   the write guard.
+- Outbound network isolation in local replay: unit tests replace
+  `socket.socket.connect`/`connect_ex` and `socket.getaddrinfo` with guards
+  that raise and record the address, then run both `run_scenario` and
+  `compare_scenario` on the example refund scenario and require zero attempts.
+  A companion test proves the guard fails a real outbound attempt. No provider
+  adapters exist yet; when they are added they must be the only allowlisted
+  transport.
 - Simulated fakes receive a deep copy of `initial_state` and each run gets a
   fresh fake; the agent never sees the original scenario state, and recorded
   results are deep-copied to callers.
@@ -113,7 +121,7 @@ there is no retention/deletion API yet.
 ## Implemented in Milestone 3 (repeats, verdicts, run uploads and console)
 
 - **Run payloads are untrusted.** `POST /v1/runs` checks `Content-Length` and
-  the read body against a 2 MiB cap (413 `run-too-large`), parses JSON, rejects
+  streams the body against a 2 MiB cap (413 `run-too-large`), parses JSON, rejects
   nesting over depth 32 (422 `run-too-deep`), then validates strict Pydantic
   models (`extra="forbid"`) with bounded scenarios (50), repeats (1-20), checks
   (100), flags (200), steps per repeat (200), total step rows (5,000), metadata
@@ -170,9 +178,18 @@ budget/timeout or SSE progress yet.
 
 ## Implemented in Milestone 4 (scenario validation, comparison evidence, trends and editor)
 
+- **A global request body cap backs every endpoint.** Middleware rejects any
+  body over 4 MiB with 413 `request-too-large` before routing when
+  `Content-Length` declares it, and counts streamed chunks when the length is
+  missing or understated. It sits inside the request-context middleware so the
+  problem document still carries `X-Request-ID` and baseline security headers.
+  Endpoint caps (256 KiB traces, 2 MiB runs, 131,072-character / 131,072-UTF-8-byte
+  scenario YAML) stay tighter and return their specific error codes. FastAPI JSON endpoints
+  with no streaming reader of their own are bounded by the 4 MiB cap before
+  Pydantic parses them.
 - **Validation is stateless and inert.** `POST /v1/scenarios/validate` accepts
-  a strict `{"yaml": "..."}` body capped at 131,072 characters and feeds it
-  through the same hardened `parse_scenario_yaml` path as scenario creation
+  a strict `{"yaml": "..."}` body capped at 131,072 characters at the schema
+  and 131,072 UTF-8 bytes in the parser, then feeds it through the same hardened `parse_scenario_yaml` path as scenario creation
   (safe loader, no anchors/aliases, core booleans, 128 KiB / 20k-node /
   depth-32 caps, strict schema). It returns a validation result or per-field
   errors; it creates no rows, calls no agent code, and does not resolve or
@@ -212,8 +229,9 @@ budget/timeout or SSE progress yet.
 - Spend budgets, concurrency caps and kill switch.
 - Strict CORS allowlist.
 - CSP for the web app, audit log, retention policy, backups.
-- A test that fails if any outbound network call other than the provider
-  interface occurs.
+- Extend the outbound-network guard to allow only the provider interface once
+  LLM provider adapters exist (local replay and compare are already covered by
+  a socket/DNS-blocking test that must stay at zero attempts).
 
 Items marked planned are TODO, not implemented. Each will be linked to its
 test when it lands.

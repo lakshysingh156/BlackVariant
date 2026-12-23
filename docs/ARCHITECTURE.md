@@ -386,8 +386,8 @@ Decisions are in ADR 0010. No new tables or migrations were required.
 
 ### Validation API
 
-`POST /v1/scenarios/validate` accepts `{"yaml": "..."}` (1..131,072 chars,
-strict model) and runs the same `parse_scenario_yaml` path as creation: safe
+`POST /v1/scenarios/validate` accepts `{"yaml": "..."}` (1..131,072 chars at
+the schema bound, strict model) and runs the same `parse_scenario_yaml` path as creation: safe
 YAML loader with no anchors/aliases, core booleans, 128 KiB / 20k-node /
 depth-32 caps and the strict scenario schema. It always returns HTTP 200 for
 parse/validation outcomes with `valid`, `kind`
@@ -431,13 +431,19 @@ projections computed from existing verdict/run rows.
   cleared on Disconnect; M7 replaces it with session cookies).
 - `/scenarios` lists scenarios with server-side tag filter and sort, cursor
   pagination, truncated tag lists, links to editor and trends, and designed
-  loading/empty/error/401 states.
+  loading/empty/error/401 states. Next-page failures keep the loaded rows and
+  show an inline retry row instead of replacing the table.
+- The shell provides a hidden-until-focused "Skip to content" link, moves focus
+  to `<main>` on route changes, and respects the shared focus-ring and reduced
+  motion rules.
 - The editor is one page for `/scenarios/new` and `/scenarios/:scenarioId`:
-  monospace YAML textarea with byte counter, 400 ms debounced validation against
+  monospace YAML textarea with UTF-8 byte counter (131,072-byte cap matching
+  the parser), 400 ms debounced validation against
   `POST /v1/scenarios/validate`, live validation card (per-field errors or
-  summary), create / save-new-version actions (Ctrl/Cmd+S, invalid YAML
-  disables saving, unsaved-changes guard on unload), and immutable version
-  history. The UI never executes YAML content.
+  summary), create / save-new-version actions (Ctrl/Cmd+S, invalid or oversized
+  YAML disables saving, dirty edits prompt before unload and before in-app
+  navigation with stay/discard), and immutable version history updated in place.
+  The UI never executes YAML content.
 - `/runs/:runId/scenarios/:scenarioId` shows the verdict summary and
   release-block line, independent baseline/candidate repeat selectors
   (defaulting to a passing baseline and failing candidate when available),
