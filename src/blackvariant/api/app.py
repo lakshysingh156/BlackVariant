@@ -13,7 +13,9 @@ from blackvariant import __version__
 from blackvariant.api.errors import register_error_handlers
 from blackvariant.api.health import router as health_router
 from blackvariant.api.middleware import RequestContextMiddleware
+from blackvariant.api.v1 import v1_router
 from blackvariant.config import Settings, get_settings
+from blackvariant.db.session import create_engine, create_session_factory
 from blackvariant.logging import configure_logging, get_logger
 
 logger = get_logger(__name__)
@@ -24,10 +26,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     configure_logging(level=resolved.log_level)
 
     @asynccontextmanager
-    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        engine = create_engine(resolved.database_url)
+        app.state.engine = engine
+        app.state.session_factory = create_session_factory(engine)
         logger.info("app.started", environment=resolved.environment, version=__version__)
-        yield
-        logger.info("app.stopped")
+        try:
+            yield
+        finally:
+            await engine.dispose()
+            logger.info("app.stopped")
 
     app = FastAPI(
         title="Blackvariant API",
@@ -41,4 +49,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
     app.include_router(health_router)
+    app.include_router(v1_router)
     return app

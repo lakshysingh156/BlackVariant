@@ -1,0 +1,8 @@
+from fastapi import APIRouter
+
+from blackvariant.api.v1.keys import router as keys_router
+from blackvariant.api.v1.traces import router as traces_router
+
+v1_router = APIRouter()
+v1_router.include_router(traces_router)
+v1_router.include_router(keys_router)
