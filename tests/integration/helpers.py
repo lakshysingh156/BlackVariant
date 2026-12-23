@@ -78,7 +78,10 @@ def truncate_all(database_url: str) -> None:
         try:
             async with engine.begin() as connection:
                 await connection.execute(
-                    text("TRUNCATE TABLE idempotency_keys, traces, api_keys, projects CASCADE")
+                    text(
+                        "TRUNCATE TABLE idempotency_keys, scenario_versions, scenarios, "
+                        "traces, api_keys, projects CASCADE"
+                    )
                 )
         finally:
             await engine.dispose()

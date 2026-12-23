@@ -12,8 +12,16 @@ from sqlalchemy import select, tuple_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from blackvariant.db.models import ApiKey, IdempotencyKey, Project, Trace
+from blackvariant.db.models import (
+    ApiKey,
+    IdempotencyKey,
+    Project,
+    Scenario,
+    ScenarioVersion,
+    Trace,
+)
 from blackvariant.ids import uuid7
+from blackvariant.schemas.scenario import ScenarioDocument
 from blackvariant.schemas.trace import TraceCreate
 from blackvariant.security.keys import generate_api_key, hash_api_key
 
@@ -245,6 +253,183 @@ async def list_traces(
         query = query.order_by(Trace.created_at.desc(), Trace.id.desc())
     else:
         query = query.order_by(Trace.created_at.asc(), Trace.id.asc())
+    query = query.limit(limit + 1)
+    rows = await session.scalars(query)
+    return list(rows)
+
+
+@dataclass(frozen=True)
+class StoredScenario:
+    scenario: Scenario
+    version: ScenarioVersion
+
+
+def _scenario_fields(scenario: ScenarioDocument) -> dict[str, Any]:
+    return {
+        "name": scenario.name,
+        "description": scenario.description,
+        "tags": list(scenario.tags),
+    }
+
+
+def _version_row(
+    *,
+    scenario_id: uuid.UUID,
+    version: int,
+    scenario: ScenarioDocument,
+    yaml_text: str,
+    source_trace_id: uuid.UUID | None,
+) -> ScenarioVersion:
+    return ScenarioVersion(
+        id=uuid7(),
+        scenario_id=scenario_id,
+        version=version,
+        schema_version=scenario.scenario_version,
+        source_trace_id=source_trace_id,
+        yaml=yaml_text,
+        payload=scenario.model_dump(mode="json"),
+    )
+
+
+async def create_scenario(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    scenario: ScenarioDocument,
+    yaml_text: str,
+    source_trace_id: uuid.UUID | None = None,
+) -> StoredScenario:
+    """Insert a scenario and its immutable version 1 in one transaction."""
+    scenario_id = uuid7()
+    row = Scenario(
+        id=scenario_id,
+        project_id=project_id,
+        latest_version=1,
+        **_scenario_fields(scenario),
+    )
+    version_row = _version_row(
+        scenario_id=scenario_id,
+        version=1,
+        scenario=scenario,
+        yaml_text=yaml_text,
+        source_trace_id=source_trace_id,
+    )
+    session.add(row)
+    await session.flush()
+    session.add(version_row)
+    await session.commit()
+    await session.refresh(row)
+    await session.refresh(version_row)
+    return StoredScenario(scenario=row, version=version_row)
+
+
+async def add_scenario_version(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    scenario_id: uuid.UUID,
+    scenario: ScenarioDocument,
+    yaml_text: str,
+    source_trace_id: uuid.UUID | None = None,
+) -> StoredScenario | None:
+    """Append a new immutable version; returns None if the scenario is not in the project.
+
+    Existing version rows are never modified. Concurrent writers race on the
+    unique ``(scenario_id, version)`` constraint and retry against the new head.
+    """
+    last_error: IntegrityError | None = None
+    for _ in range(3):
+        row = await session.scalar(
+            select(Scenario).where(Scenario.project_id == project_id, Scenario.id == scenario_id)
+        )
+        if row is None:
+            return None
+        next_version = row.latest_version + 1
+        version_row = _version_row(
+            scenario_id=row.id,
+            version=next_version,
+            scenario=scenario,
+            yaml_text=yaml_text,
+            source_trace_id=source_trace_id,
+        )
+        row.name = scenario.name
+        row.description = scenario.description
+        row.tags = list(scenario.tags)
+        row.latest_version = next_version
+        row.updated_at = datetime.now(UTC)
+        session.add(version_row)
+        try:
+            await session.commit()
+        except IntegrityError as exc:
+            await session.rollback()
+            last_error = exc
+            continue
+        await session.refresh(row)
+        await session.refresh(version_row)
+        return StoredScenario(scenario=row, version=version_row)
+    raise RuntimeError("Could not allocate a new scenario version.") from last_error
+
+
+async def get_scenario(
+    session: AsyncSession, *, project_id: uuid.UUID, scenario_id: uuid.UUID
+) -> Scenario | None:
+    return await session.scalar(
+        select(Scenario).where(Scenario.project_id == project_id, Scenario.id == scenario_id)
+    )
+
+
+async def get_scenario_version(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    scenario_id: uuid.UUID,
+    version: int,
+) -> ScenarioVersion | None:
+    return await session.scalar(
+        select(ScenarioVersion)
+        .join(Scenario, Scenario.id == ScenarioVersion.scenario_id)
+        .where(
+            Scenario.project_id == project_id,
+            Scenario.id == scenario_id,
+            ScenarioVersion.version == version,
+        )
+    )
+
+
+async def list_scenario_versions(
+    session: AsyncSession, *, project_id: uuid.UUID, scenario_id: uuid.UUID
+) -> list[ScenarioVersion]:
+    rows = await session.scalars(
+        select(ScenarioVersion)
+        .join(Scenario, Scenario.id == ScenarioVersion.scenario_id)
+        .where(Scenario.project_id == project_id, Scenario.id == scenario_id)
+        .order_by(ScenarioVersion.version.asc())
+    )
+    return list(rows)
+
+
+async def list_scenarios(
+    session: AsyncSession,
+    *,
+    project_id: uuid.UUID,
+    limit: int = 50,
+    cursor: tuple[datetime, uuid.UUID] | None = None,
+    tag: str | None = None,
+    newest_first: bool = True,
+) -> list[Scenario]:
+    """Keyset paginated on ``(created_at, id)``. Returns up to ``limit + 1`` rows."""
+    query = select(Scenario).where(Scenario.project_id == project_id)
+    if tag is not None:
+        query = query.where(Scenario.tags.contains([tag]))
+    if cursor is not None:
+        if newest_first:
+            query = query.where(tuple_(Scenario.created_at, Scenario.id) < tuple_(*cursor))
+        else:
+            query = query.where(tuple_(Scenario.created_at, Scenario.id) > tuple_(*cursor))
+    if newest_first:
+        query = query.order_by(Scenario.created_at.desc(), Scenario.id.desc())
+    else:
+        query = query.order_by(Scenario.created_at.asc(), Scenario.id.asc())
     query = query.limit(limit + 1)
     rows = await session.scalars(query)
     return list(rows)

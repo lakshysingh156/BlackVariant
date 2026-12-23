@@ -73,7 +73,7 @@ def scratch_database(migrated_database: str) -> Iterator[str]:
 def test_single_head_revision() -> None:
     config = alembic_config("postgresql://unused/unused")
     directory = ScriptDirectory.from_config(config)
-    assert directory.get_heads() == ["0001_initial"]
+    assert directory.get_heads() == ["0002_scenarios"]
 
 
 def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
@@ -84,6 +84,8 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
         "api_keys",
         "traces",
         "idempotency_keys",
+        "scenarios",
+        "scenario_versions",
         "alembic_version",
     } <= tables
 
@@ -93,9 +95,12 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
     assert "api_keys" not in dropped
     assert "traces" not in dropped
     assert "idempotency_keys" not in dropped
+    assert "scenarios" not in dropped
+    assert "scenario_versions" not in dropped
 
     upgrade_head(scratch_database)
     assert "traces" in _list_tables(scratch_database)
+    assert "scenarios" in _list_tables(scratch_database)
 
 
 def test_database_enforces_constraints(scratch_database: str) -> None:
@@ -174,6 +179,58 @@ def test_database_enforces_constraints(scratch_database: str) -> None:
                     uuid.uuid4(),
                     project_id,
                     "c" * 64,
+                )
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO scenarios (id, project_id, name, latest_version) "
+                    "VALUES ($1, $2, 'Bad version', 0)",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO scenarios (id, project_id, name, latest_version) "
+                    "VALUES ($1, $2, 'Orphan', 1)",
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                )
+
+            scenario_id = uuid.uuid4()
+            await connection.execute(
+                "INSERT INTO scenarios (id, project_id, name, latest_version) "
+                "VALUES ($1, $2, 'Refund', 1)",
+                scenario_id,
+                project_id,
+            )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO scenario_versions (id, scenario_id, version, schema_version, "
+                    "yaml, payload) VALUES ($1, $2, 1, 1, 'name: x', '{}')",
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO scenario_versions (id, scenario_id, version, schema_version, "
+                    "yaml, payload, source_trace_id) "
+                    "VALUES ($1, $2, 1, 1, 'name: x', '{}', $3)",
+                    uuid.uuid4(),
+                    scenario_id,
+                    uuid.uuid4(),
+                )
+            await connection.execute(
+                "INSERT INTO scenario_versions (id, scenario_id, version, schema_version, "
+                "yaml, payload) VALUES ($1, $2, 1, 1, 'name: x', '{}')",
+                uuid.uuid4(),
+                scenario_id,
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    "INSERT INTO scenario_versions (id, scenario_id, version, schema_version, "
+                    "yaml, payload) VALUES ($1, $2, 1, 1, 'name: y', '{}')",
+                    uuid.uuid4(),
+                    scenario_id,
                 )
         finally:
             await connection.close()

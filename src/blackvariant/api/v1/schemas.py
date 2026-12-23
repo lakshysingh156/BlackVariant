@@ -1,10 +1,19 @@
-"""Response models for the /v1 API."""
+"""Request and response models for the /v1 API."""
 
 import uuid
 from datetime import datetime
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
+
+from blackvariant.schemas.scenario import (
+    MAX_SCENARIO_CHECKS,
+    MAX_SCENARIO_TAGS,
+    MAX_SCENARIO_YAML_BYTES,
+    CheckSpec,
+    ToolClassification,
+)
+from blackvariant.schemas.trace import JsonValue
 
 
 class TraceSummary(BaseModel):
@@ -51,3 +60,62 @@ class ApiKeyOut(BaseModel):
 
 class ApiKeyListResponse(BaseModel):
     items: list[ApiKeyOut]
+
+
+class ScenarioYamlRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    yaml: str = Field(min_length=1, max_length=MAX_SCENARIO_YAML_BYTES)
+
+
+class ScenarioFromTraceRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    trace_id: uuid.UUID
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = Field(default=None, max_length=2000)
+    tags: list[str] | None = Field(default=None, max_length=MAX_SCENARIO_TAGS)
+    initial_state: dict[str, JsonValue] | None = None
+    tools: dict[str, ToolClassification] | None = None
+    checks: list[CheckSpec] | None = Field(default=None, max_length=MAX_SCENARIO_CHECKS)
+
+
+class ScenarioSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    description: str | None
+    tags: list[str]
+    latest_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ScenarioVersionMeta(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    version: int
+    schema_version: int
+    source_trace_id: uuid.UUID | None
+    created_at: datetime
+
+
+class ScenarioVersionDetail(ScenarioVersionMeta):
+    scenario_id: uuid.UUID
+    yaml: str
+    scenario: dict[str, Any]
+
+
+class ScenarioDetail(ScenarioSummary):
+    version: ScenarioVersionDetail
+
+
+class ScenarioListResponse(BaseModel):
+    items: list[ScenarioSummary]
+    next_cursor: str | None
+
+
+class ScenarioVersionListResponse(BaseModel):
+    items: list[ScenarioVersionMeta]
