@@ -11,8 +11,8 @@ and its panel in the sheet.
 
 ## The sheet
 
-- Route: `/__design` (aliased at `/` during Milestone 0 until the landing page
-  exists).
+- Route: `/__design`. The product console lives at `/` and `/runs`; the sheet
+  is linked from the console sidebar and is not part of the product flow.
 - No backend, no auth. Run `npm run dev` in `web/` and open
   `http://localhost:5173/__design`.
 

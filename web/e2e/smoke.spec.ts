@@ -11,7 +11,7 @@ test("design language sheet renders in both themes without console errors", asyn
     errors.push(error.message);
   });
 
-  await page.goto("/");
+  await page.goto("/__design");
   await expect(page.getByTestId("design-sheet")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Design language", level: 1 })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
@@ -34,7 +34,7 @@ test("design language sheet renders in both themes without console errors", asyn
 });
 
 test("keyboard focus shows a visible outline", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/__design");
   await expect(page.getByTestId("design-sheet")).toBeVisible();
 
   await page.keyboard.press("Tab");
@@ -57,7 +57,7 @@ test("keyboard focus shows a visible outline", async ({ page }) => {
 });
 
 test("overlays open and close from the keyboard", async ({ page }) => {
-  await page.goto("/");
+  await page.goto("/__design");
   await page.getByRole("button", { name: "Open dialog" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   await expect(page.getByRole("heading", { name: "Delete scenario" })).toBeVisible();

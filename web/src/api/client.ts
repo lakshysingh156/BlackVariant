@@ -1,0 +1,127 @@
+import type { ProblemFieldError } from "./types";
+
+const API_BASE = (import.meta.env.VITE_BV_API_URL ?? "").replace(/\/+$/, "");
+
+export interface ApiErrorInit {
+  status: number;
+  title: string;
+  detail: string;
+  type: string;
+  errors: readonly ProblemFieldError[];
+  requestId: string | null;
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly title: string;
+  readonly detail: string;
+  readonly type: string;
+  readonly errors: readonly ProblemFieldError[];
+  readonly requestId: string | null;
+
+  constructor(init: ApiErrorInit) {
+    super(init.detail || init.title);
+    this.name = "ApiError";
+    this.status = init.status;
+    this.title = init.title;
+    this.detail = init.detail;
+    this.type = init.type;
+    this.errors = init.errors;
+    this.requestId = init.requestId;
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readString(source: Record<string, unknown>, key: string): string | undefined {
+  const value = source[key];
+  return typeof value === "string" ? value : undefined;
+}
+
+function readFieldErrors(source: Record<string, unknown>): ProblemFieldError[] {
+  const raw = source.errors;
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  const fields: ProblemFieldError[] = [];
+  for (const entry of raw) {
+    if (!isRecord(entry)) continue;
+    const location = readString(entry, "location");
+    const message = readString(entry, "message");
+    const type = readString(entry, "type");
+    if (location !== undefined && message !== undefined && type !== undefined) {
+      fields.push({ location, message, type });
+    }
+  }
+  return fields;
+}
+
+async function problemFromResponse(response: Response): Promise<ApiError> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+  const record = isRecord(body) ? body : {};
+  const title = readString(record, "title") ?? (response.statusText || "Request failed");
+  const detail = readString(record, "detail") ?? title;
+  return new ApiError({
+    status: response.status,
+    title,
+    detail,
+    type: readString(record, "type") ?? "about:blank",
+    errors: readFieldErrors(record),
+    requestId: readString(record, "request_id") ?? response.headers.get("x-request-id"),
+  });
+}
+
+export interface RequestOptions {
+  apiKey: string;
+  signal?: AbortSignal;
+}
+
+export async function requestJson<T>(path: string, { apiKey, signal }: RequestOptions): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw error;
+    }
+    throw new ApiError({
+      status: 0,
+      title: "Network error",
+      detail: "Could not reach the Blackvariant API. Check that the server is running and retry.",
+      type: "about:blank",
+      errors: [],
+      requestId: null,
+    });
+  }
+
+  if (!response.ok) {
+    throw await problemFromResponse(response);
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new ApiError({
+      status: response.status,
+      title: "Invalid response",
+      detail: "The Blackvariant API returned a response that could not be read.",
+      type: "about:blank",
+      errors: [],
+      requestId: response.headers.get("x-request-id"),
+    });
+  }
+}
