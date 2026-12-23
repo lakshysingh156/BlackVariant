@@ -1,10 +1,129 @@
-# BlackVariant
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Blackvariant — know what your agent will break before you ship the change." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/lakshysingh156/BlackVariant/actions/workflows/ci.yml"><img src="https://github.com/lakshysingh156/BlackVariant/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12">
+  <img src="https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI">
+  <img src="https://img.shields.io/badge/React-19-087EA4?style=flat-square&logo=react&logoColor=white" alt="React 19">
+  <img src="https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white" alt="PostgreSQL 16">
+</p>
+
+<p align="center">
+  <a href="docs/ARCHITECTURE.md">Architecture</a> ·
+  <a href="docs/scenario-yaml.md">Scenario YAML</a> ·
+  <a href="docs/runs-and-verdicts.md">Runs &amp; verdicts</a> ·
+  <a href="SECURITY.md">Security</a> ·
+  <a href="docs/adr">ADRs</a>
+</p>
+
+## What Blackvariant does
 
 **Regression testing for AI agents.** Replay real runs against a prompt, model
 or tool change, with fake tools and statistical checks, and block the pull
 request if behaviour breaks.
 
-Know what your agent will break before you ship the change.
+A one-line prompt edit can fix nineteen refund flows and quietly break the
+twentieth. Blackvariant captures how your Python agent actually behaves,
+replays those runs against the change with every tool replaced by a controlled
+fake, and repeats each scenario enough times to separate a real regression from
+noise.
+
+You get a verdict per scenario — **pass**, **regression**, **flaky** or
+**improved** — with the evidence behind it. Only a regression blocks the
+release.
+
+## How it works
+
+1. **Record** — instrument your Python agent with the SDK (`@bv.tool`,
+   `bv.model_call`). Traces are redacted, capped and validated on your machine.
+2. **Codify** — turn a trace into a scenario YAML file: scripted user turns,
+   initial fake-world state, tool read/write classes, recorded tool results and
+   success checks.
+3. **Replay** — `bv compare` runs the baseline and candidate against fresh fake
+   worlds, N times each. Write tools can only resolve to fakes.
+4. **Decide** — upload the run. The server recomputes every verdict from pass
+   counts, stores the evidence, and the console turns it into a compare diff and
+   scenario trends.
+
+<p align="center">
+  <img src="docs/assets/architecture.svg" alt="Architecture: agent replay runs locally or in CI and uploads traces, scenarios and run results over HTTPS to the FastAPI server, which stores them in PostgreSQL and serves the web console. The server never executes agent code." width="100%">
+</p>
+
+The server never executes agent code. Replay, entry points and tool calls stay
+in your process or CI job; the server only accepts validated data and evidence.
+
+## Quick start
+
+Requirements: Docker. For local CLI or web development: Python 3.12 (managed
+by uv) and Node 24.
+
+```bash
+git clone https://github.com/lakshysingh156/BlackVariant.git && cd BlackVariant
+cp .env.example .env
+docker compose up -d --build
+```
+
+The console is at **http://localhost:8080**, the API health probe at
+**http://localhost:8000/healthz**. Compose runs PostgreSQL 16, Redis 8, MinIO,
+the API (migrating on start) and the web build behind Caddy.
+
+Run the example comparison locally — no database, API key or network needed:
+
+```bash
+uv sync
+uv run bv compare src/blackvariant/examples/refund_scenario.yaml \
+  --baseline-agent blackvariant.examples.refund_agent:replay_entrypoint \
+  --candidate-agent blackvariant.examples.refund_agent:replay_entrypoint \
+  --baseline-fakes blackvariant.examples.refund_fakes:make_fake_world \
+  --candidate-fakes blackvariant.examples.refund_fakes:make_fake_world \
+  --repeats 5
+```
+
+`bv compare` prints a per-scenario verdict and exits `1` only on a regression
+(`--json` for the full result). To connect the console, create a project and an
+API key, then paste the key into the console at http://localhost:8080:
+
+```bash
+export BV_DATABASE_URL=postgresql://blackvariant:blackvariant@localhost:5432/blackvariant
+uv run bv projects create "Demo"
+uv run bv keys create <project-id> --name "laptop"
+```
+
+Scenario creation is through the API in Milestone 3 (see
+[docs/runs-and-verdicts.md](docs/runs-and-verdicts.md) for an upload example);
+the scenario editor, compare screen and trends arrive in Milestone 4.
+
+## What's working today
+
+- **Trace capture and SDK** — a strict trace schema v1 with size, depth, step
+  and string limits; `Recorder`, `@bv.tool` and `bv.model_call`; secret
+  redaction, truncation and sampling; idempotent trace and run uploaders. A
+  deterministic refund agent exercises record → upload → read back end to end.
+- **Scenarios as YAML** — a data-only schema with user turns, fake-world state,
+  read/write tool classification, recorded calls and checks (`tool_called`,
+  `tool_not_called`, `state_equals`, `max_steps`, `answer_matches`, local-only
+  Python predicates). Safe YAML parsing (no anchors or aliases, core booleans,
+  128 KiB / 20k-node / depth-32 limits) and immutable, versioned storage.
+- **Simulated tools and safety guard** — stateful fake worlds, recorded-result
+  replay with strict/exact/fuzzy matching, and `fail` / `flag` / `fallback`
+  unmatched policies. Write or unclassified tools never reach a real
+  implementation; the guard raises `RealSideEffectError` instead.
+- **Repeated replay and statistical verdicts** — baseline and candidate each
+  replay N times (default 5) against fresh fakes. Verdicts use baseline
+  flakiness (`4·p·(1−p)`), a 95% noise margin for mixed baselines, and flaky
+  quarantine. Only a regression blocks the release.
+- **Runs API, CLI and console** — `bv replay` and `bv compare`; validated run
+  uploads (`POST /v1/runs`) where the server recomputes verdicts, enforces
+  limits and idempotency; project-scoped `/v1` API with cursor pagination and
+  RFC 7807 errors. The React console lists runs and shows verdict detail with
+  loading, empty and error states, light and dark themes and keyboard access.
+- **Platform and quality gates** — FastAPI, SQLAlchemy 2 async, Alembic
+  (`0001`–`0003`), PostgreSQL 16, React 19 + Vite + strict TypeScript, TanStack
+  Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a combined 85%
+  coverage gate, Vitest, Playwright, ESLint, Prettier, pip-audit, npm audit,
+  gitleaks, CodeQL and Dependabot.
 
 ## Status
 
@@ -25,222 +144,49 @@ when it lands.
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Not started |
 | 8 | Final UI polish, accessibility audit, docs, demo video script, LICENSE | Not started |
 
-What exists today:
+## Honest limitations
 
-- **Trace schema v1** (Pydantic v2 strict, discriminated `model_call` /
-  `tool_call` steps) with size, JSON depth, step and string limits; one
-  definition shared by SDK, API and storage (`src/blackvariant/schemas/trace.py`).
-- **Python SDK** (`blackvariant.sdk`): `Recorder`, `@bv.tool`, `bv.model_call`,
-  secret redaction at finalize, string truncation, sampling, and uploaders with
-  idempotency keys (`upload_trace`, `upload_run`).
-- **Example refund agent** (`blackvariant.examples.refund_agent`) with fake
-  `get_order` / `refund_order` tools and a deterministic scripted model, runnable
-  as a module and covered end to end (record → upload → read back).
-- **Scenarios and YAML checks** (`blackvariant.schemas.scenario`,
-  `blackvariant.scenarios`): strict data-only scenario schema v1 with scripted
-  user turns, initial fake-world state, tool classification, simulation
-  settings, recorded calls and checks (`tool_called`, `tool_not_called`,
-  `state_equals`, `max_steps`, `answer_matches`, local-only `python`
-  predicates). Safe YAML parsing (no anchors/aliases, core booleans, 128 KiB /
-  20k-node / depth-32 limits) and scenario drafts built from traces.
-- **Simulated tools** (`blackvariant.sim`): stateful fake worlds
-  (`StatefulFake`), recorded-result replay with `strict` / `exact` / `fuzzy`
-  argument matching (first matching call wins, consumed once), unmatched-call
-  policies `fail` / `flag` / `fallback`, and the side-effect guard: write or
-  unclassified tools never fall back to a real implementation
-  (`RealSideEffectError`). See [docs/scenario-yaml.md](docs/scenario-yaml.md).
-- **Local replay runner** (`blackvariant.replay`, `bv replay`): executes an
-  agent entry point against simulated tools in the local process, records
-  steps, evaluates YAML checks and supports a stateful fake-world factory.
-  Ships with two example scenarios and `refund_fakes.py`. The server never
-  executes agent code or scenario content.
-- **Repeats and statistical verdicts** (`blackvariant.compare`): baseline and
-  candidate agents each replay N times (default 5, 1-20) with fresh fakes per
-  repeat. Verdicts are `pass` / `regression` / `flaky` / `improved` with a
-  baseline flakiness score, a 95% noise margin for flaky baselines, quarantine
-  for flaky scenarios, and only `regression` blocking a release. Run severity
-  order is `regression > flaky > improved > pass`.
-- **Run uploads** (`bv compare --scenario-id ...`): `bv compare` prints a human
-  summary or `--json`, exits 1 on regression, and can upload a validated run to
-  the API. The server recomputes verdicts, never trusts client verdicts, and
-  enforces idempotency. See
-  [docs/runs-and-verdicts.md](docs/runs-and-verdicts.md).
-- **API** under `/v1`: `POST /v1/traces` (Bearer API key, required
-  `Idempotency-Key`, RFC 7807 errors, 256 KiB cap), `GET /v1/traces` (cursor
-  pagination, filters, ordering), `GET /v1/traces/{id}`, `GET /v1/api-keys`,
-  `DELETE /v1/api-keys/{id}`, scenario routes `POST /v1/scenarios`,
-  `POST /v1/scenarios/from-trace`, `GET /v1/scenarios` (cursor, tag filter,
-  ordering), `GET /v1/scenarios/{id}`, `POST /v1/scenarios/{id}/versions`,
-  `GET /v1/scenarios/{id}/versions`,
-  `GET /v1/scenarios/{id}/versions/{version}`, and run routes `POST /v1/runs`
-  (required `Idempotency-Key`, 2 MiB cap, strict schema), `GET /v1/runs`
-  (cursor, verdict filter, ordering) and `GET /v1/runs/{id}`. Every query is
-  project-scoped.
-- **Storage**: PostgreSQL 16 via SQLAlchemy 2 async + Alembic
-  (`0001_initial`, `0002_scenarios`, `0003_runs`), UUIDv7 ids, project-scoped
-  repositories. Scenarios have immutable insert-only versions with canonical
-  YAML and JSONB payload. Runs store candidate, per-scenario verdicts, run
-  items and steps (JSONB) with DB constraints. The API container runs
-  `alembic upgrade head` before starting.
-- **CLI** (`bv`): `bv projects create|list`, `bv keys create|list|revoke`
-  (API key plaintext is shown once), `bv replay` (human summary or `--json`;
-  exits 0 pass, 1 check/runtime failure, 2 invalid input or config) and
-  `bv compare` (repeats, verdict, optional upload; exits 0 pass/improved/flaky,
-  1 regression or upload failure, 2 invalid input/config). Key creation is
-  CLI-only in this milestone.
-- **Web console** (React 19, Vite, TypeScript strict, React Router, TanStack
-  Query, Radix, CSS Modules): connect a project API key, browse runs at `/runs`
-  with server-side verdict filter, sort and cursor pagination, and inspect a
-  run at `/runs/{runId}` with summary counts, release-block explanation and a
-  filterable verdict table. Every screen has designed loading, empty and error
-  states; light and dark themes; keyboard-accessible controls. The API key is
-  kept in `sessionStorage` for the tab only (documented M3 limitation until M7
-  session cookies). The living design sheet is at `/__design`.
-- FastAPI backend with environment-only settings, structured JSON logs with
-  redaction, request ids, security headers, RFC 7807 errors, and `/healthz` +
-  `/readyz` probes against real Postgres and Redis.
-- Unit, property-based (Hypothesis) and integration tests (testcontainers
-  Postgres 16 + Redis 8) with a combined coverage gate of 85%, plus Vitest
-  component tests and Playwright e2e.
-- Docker Compose stack: Postgres, Redis, MinIO, API and web (Caddy proxies
-  `/v1/*` to the API and serves the SPA).
-- CI: lint, format, types, unit + integration tests with combined coverage,
-  build, e2e, pip-audit, npm audit, gitleaks, CodeQL, Dependabot.
+- There are no LLM provider adapters yet (Anthropic, OpenAI or mock), and no
+  worker, response cache, SSE progress, pinned sampling parameters, budgets or
+  concurrency limits. Verdicts are computed synchronously in `POST /v1/runs`
+  and replay is deterministic against fakes and recorded calls.
+- The web console keeps the project API key in `sessionStorage` for the tab;
+  HttpOnly session cookies, roles, CSRF protection and login rate limiting are
+  Milestone 7. Provider secrets are not stored yet.
+- Traces and run payloads are stored inline in PostgreSQL. S3/MinIO offloading
+  for objects over 256 KiB is not wired yet; oversize payloads are rejected.
+- Scenario creation is HTTP-only until the Milestone 4 editor. The planted
+  regression benchmark (Milestone 6) has not been run, so no detection or
+  false-alarm numbers are claimed. The license file is added in Milestone 8.
+- Redis and MinIO are running in Compose but are not yet on the active request
+  path.
 
-Known gaps and deviations are tracked in [SECURITY.md](SECURITY.md) and
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), and in the ADRs under
-[docs/adr](docs/adr).
+## Documentation
 
-## Quick start
+- [Architecture](docs/ARCHITECTURE.md) — system design, request path, storage and
+  exact current scope.
+- [Scenario YAML](docs/scenario-yaml.md) — DSL, checks, matching rules and
+  replay contracts.
+- [Runs and verdicts](docs/runs-and-verdicts.md) — repeat semantics, verdict
+  formulas, run payload and API limits.
+- [Security](SECURITY.md) — threat model and the real status of each control.
+- [ADRs](docs/adr) — decisions behind the single package, local replay, design
+  system, schemas, idempotency, simulation and verdicts.
+- [Web design contract](web/DESIGN.md) — tokens, primitives and rules; the
+  living sheet is at `/__design`.
 
-Requirements: Python 3.12 (uv manages it), Node 24, Docker.
+## Verification
 
 ```bash
-# Backend
-uv sync
-cp .env.example .env
-uv run alembic upgrade head
-uv run uvicorn blackvariant.api.app:create_app --factory --port 8000
-```
-
-Or run everything in containers (the API container migrates on startup):
-
-```bash
-docker compose up -d --build
-# API: http://localhost:8000/healthz
-# Web console: http://localhost:8080
-```
-
-### Record and upload a trace (Milestone 1)
-
-With Postgres reachable and the schema migrated (set `BV_DATABASE_URL`):
-
-```bash
-# 1. Create a project and an API key (the key is printed once).
-uv run bv projects create "Demo"
-uv run bv keys create <project-id> --name "laptop"
-
-# 2. Run the example refund agent locally, record a trace and upload it.
-export BV_API_URL=http://localhost:8000
-export BV_API_KEY=bv_...
-uv run python -m blackvariant.examples.refund_agent
-```
-
-The example prints the agent answer and trace size. It uploads only when both
-`BV_API_URL` and `BV_API_KEY` are set; without them it just records locally.
-`GET /v1/traces` with the same key lists what was stored.
-
-### Replay a scenario locally (Milestone 2)
-
-`bv replay` runs in the local process and does not need a database or API key.
-The full DSL and contracts are in [docs/scenario-yaml.md](docs/scenario-yaml.md).
-
-```bash
-# Recorded-result replay only (no fake world needed).
-uv run bv replay src/blackvariant/examples/refund_scenario_already_refunded.yaml \
-  --agent blackvariant.examples.refund_agent:replay_entrypoint
-
-# Stateful fake world: refund mutates the fake order store so state_equals passes.
-uv run bv replay src/blackvariant/examples/refund_scenario.yaml \
-  --agent blackvariant.examples.refund_agent:replay_entrypoint \
-  --fakes blackvariant.examples.refund_fakes:make_fake_world
-```
-
-Both commands exit 0 and print `PASS` with five passing checks; add `--json`
-for the full result object.
-
-### Compare, upload a run and open the console (Milestone 3)
-
-Repeats, verdicts, upload fields and API limits are documented in
-[docs/runs-and-verdicts.md](docs/runs-and-verdicts.md).
-
-```bash
-# 0. Prereqs from the trace section above: API running, $BV_API_KEY exported.
-# 1. Create the example scenario and capture its id. The API accepts the YAML
-#    inside JSON: {"yaml": "<scenario text>"}.
-SCENARIO_ID=$(
-  uv run python -c 'import json, pathlib; print(json.dumps({"yaml": pathlib.Path("src/blackvariant/examples/refund_scenario.yaml").read_text()}))' \
-  | curl -sS -X POST http://localhost:8000/v1/scenarios \
-      -H "Authorization: Bearer $BV_API_KEY" \
-      -H "Content-Type: application/json" \
-      --data-binary @- \
-  | uv run python -c 'import json, sys; print(json.load(sys.stdin)["id"])'
-)
-echo "$SCENARIO_ID"
-
-# 2. Replay baseline and candidate 5 times, print the verdict and upload the run.
-uv run bv compare src/blackvariant/examples/refund_scenario.yaml \
-  --baseline-agent blackvariant.examples.refund_agent:replay_entrypoint \
-  --baseline-fakes blackvariant.examples.refund_fakes:make_fake_world \
-  --candidate-agent blackvariant.examples.refund_agent:replay_entrypoint \
-  --candidate-fakes blackvariant.examples.refund_fakes:make_fake_world \
-  --repeats 5 \
-  --scenario-id "$SCENARIO_ID" \
-  --candidate-name "prompt-v2" \
-  --api-url http://localhost:8000 \
-  --api-key "$BV_API_KEY"
-```
-
-The run is stored and its verdicts are recomputed by the server. Start the web
-console with `cd web && npm run dev` and open `http://localhost:5173/`, or use
-the Compose web service at `http://localhost:8080`; paste the project API key
-to connect. The Vite dev server proxies `/v1` to `127.0.0.1:8000`. Scenario
-creation is HTTP-only in this milestone; the scenario editor and compare screen
-arrive in Milestone 4.
-
-## Verification commands
-
-```bash
-uv run ruff check .
-uv run ruff format --check .
-uv run mypy
-uv run pytest                 # unit tests (excludes integration)
+uv run ruff check . && uv run ruff format --check . && uv run mypy
+uv run pytest                 # unit tests
 uv run pytest -m integration  # testcontainers Postgres 16 + Redis 8
-make test-cov                 # unit + integration with combined 85% coverage gate
+make test-cov                 # unit + integration, combined 85% gate
 
 cd web
-npm run lint
-npm run format:check
-npm run typecheck
-npm run test
-npm run build
-npm run test:e2e
+npm run lint && npm run format:check && npm run typecheck
+npm run test && npm run build && npm run test:e2e
 ```
-
-## Repository layout
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-
-## Design
-
-The web UI follows the contract in [web/DESIGN.md](web/DESIGN.md), paired with
-the living sheet at `/__design`. Tokens, contrast checks and a CSS guard test
-all live in `web/src/styles/`.
-
-## Security
-
-See [SECURITY.md](SECURITY.md) for the threat model and the honest status of
-each control.
 
 ## License
 

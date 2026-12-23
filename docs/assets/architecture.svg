@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" fill="none" role="img" aria-label="Blackvariant architecture: agent replay runs locally or in CI, uploads traces, scenarios and run results over HTTPS to the API, which stores them in PostgreSQL and recomputes verdicts for the web console. The server never executes agent code.">
+  <style>
+    .sans { font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+    .mono { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#4a4a55"/>
+    </marker>
+    <marker id="arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="#79a8e6"/>
+    </marker>
+  </defs>
+
+  <rect x="0.5" y="0.5" width="1199" height="539" rx="16" fill="#101012" stroke="#232329"/>
+  <text x="48" y="58" class="sans" font-size="22" font-weight="600" letter-spacing="-0.4" fill="#f4f4f5">How a change becomes a verdict</text>
+  <text x="48" y="84" class="sans" font-size="14" fill="#9c9ca6">Agent code and tool calls stay on your side. The server stores evidence and recomputes verdicts.</text>
+
+  <!-- Your machine or CI -->
+  <rect x="40" y="110" width="520" height="366" rx="14" fill="#141417" stroke="#292930"/>
+  <text x="64" y="143" class="sans" font-size="15" font-weight="600" fill="#e4e4e7">Your machine or CI</text>
+  <text x="64" y="163" class="sans" font-size="12" fill="#85858f">Agent code, replay engine and fakes</text>
+
+  <rect x="64" y="180" width="236" height="108" rx="10" fill="#19191d" stroke="#2c2c33"/>
+  <text x="80" y="207" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">Your Python agent</text>
+  <text x="80" y="229" class="sans" font-size="12" fill="#a1a1aa">OpenAI-style tool calls</text>
+  <text x="80" y="248" class="mono" font-size="11.5" fill="#9c9ca6">pkg.module:entrypoint</text>
+  <text x="80" y="271" class="sans" font-size="12" fill="#79a8e6">never sent to the server</text>
+
+  <rect x="320" y="180" width="216" height="108" rx="10" fill="#19191d" stroke="#2c2c33"/>
+  <text x="336" y="207" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">Blackvariant SDK</text>
+  <text x="336" y="229" class="mono" font-size="11.5" fill="#a1a1aa">@bv.tool · model_call</text>
+  <text x="336" y="248" class="sans" font-size="12" fill="#a1a1aa">redaction · sampling</text>
+  <text x="336" y="271" class="sans" font-size="12" fill="#a1a1aa">trace schema v1</text>
+
+  <line x1="428" y1="288" x2="428" y2="304" stroke="#4a4a55" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+  <rect x="64" y="308" width="472" height="144" rx="10" fill="#19191d" stroke="#2c2c33"/>
+  <text x="80" y="335" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">Local replay · <tspan class="mono" font-size="12.5" fill="#c4c4cc">bv compare</tspan></text>
+  <text x="80" y="358" class="sans" font-size="12.5" fill="#a1a1aa">1   Fresh fake world for every repeat</text>
+  <text x="80" y="377" class="sans" font-size="12.5" fill="#a1a1aa">2   Baseline × N   against   candidate × N</text>
+  <text x="80" y="396" class="sans" font-size="12.5" fill="#a1a1aa">3   Checks, steps and a verdict preview per scenario</text>
+  <rect x="80" y="410" width="440" height="30" rx="6" fill="#16202b" stroke="#2a3f58"/>
+  <text x="92" y="430" class="sans" font-size="12" fill="#9cc0ee">Write tools can only resolve to fakes — otherwise the run fails.</text>
+
+  <!-- Connector -->
+  <line x1="560" y1="280" x2="660" y2="280" stroke="#79a8e6" stroke-width="1.6" marker-end="url(#arrow-blue)"/>
+  <text x="610" y="256" class="sans" font-size="13" font-weight="500" fill="#e4e4e7" text-anchor="middle">HTTPS /v1</text>
+  <text x="610" y="302" class="sans" font-size="11.5" fill="#9c9ca6" text-anchor="middle">traces · runs</text>
+  <text x="610" y="318" class="sans" font-size="11.5" fill="#9c9ca6" text-anchor="middle">scenario YAML</text>
+
+  <!-- Server -->
+  <rect x="664" y="110" width="496" height="366" rx="14" fill="#141417" stroke="#292930"/>
+  <text x="688" y="143" class="sans" font-size="15" font-weight="600" fill="#e4e4e7">Blackvariant server</text>
+  <text x="688" y="163" class="sans" font-size="12" fill="#85858f">Stores evidence, recomputes verdicts, serves the console</text>
+
+  <rect x="688" y="180" width="448" height="100" rx="10" fill="#19191d" stroke="#2c2c33"/>
+  <text x="704" y="207" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">API · FastAPI <tspan class="mono" font-size="12.5" fill="#c4c4cc">/v1</tspan></text>
+  <text x="704" y="229" class="sans" font-size="12" fill="#a1a1aa">Bearer project key · idempotent uploads · RFC 7807 errors</text>
+  <text x="704" y="249" class="sans" font-size="12" fill="#a1a1aa">Validates untrusted payloads and recomputes every verdict</text>
+  <text x="704" y="268" class="sans" font-size="12" fill="#85858f">No agent code or scenario content is executed here</text>
+
+  <line x1="794" y1="280" x2="794" y2="304" stroke="#4a4a55" stroke-width="1.4" marker-end="url(#arrow)"/>
+  <line x1="1030" y1="304" x2="1030" y2="280" stroke="#4a4a55" stroke-width="1.4" marker-end="url(#arrow)"/>
+
+  <rect x="688" y="308" width="212" height="144" rx="10" fill="#19191d" stroke="#2c2c33"/>
+  <text x="704" y="335" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">PostgreSQL 16</text>
+  <text x="704" y="359" class="sans" font-size="12" fill="#a1a1aa">traces</text>
+  <text x="704" y="378" class="sans" font-size="12" fill="#a1a1aa">scenarios · versions</text>
+  <text x="704" y="397" class="sans" font-size="12" fill="#a1a1aa">runs · items · steps</text>
+  <text x="704" y="416" class="sans" font-size="12" fill="#a1a1aa">candidates · verdicts</text>
+  <text x="704" y="437" class="mono" font-size="11" fill="#85858f">Alembic migrations</text>
+
+  <rect x="924" y="308" width="212" height="144" rx="10" fill="#19191d" stroke="#2c2c33"/>
+  <text x="940" y="335" class="sans" font-size="14" font-weight="600" fill="#f4f4f5">Web console</text>
+  <text x="940" y="359" class="sans" font-size="12" fill="#a1a1aa">React 19 · Vite · Router</text>
+  <text x="940" y="378" class="sans" font-size="12" fill="#a1a1aa">Runs and verdict detail</text>
+  <text x="940" y="397" class="sans" font-size="12" fill="#a1a1aa">Reads REST <tspan class="mono" font-size="11" fill="#c4c4cc">/v1</tspan></text>
+  <text x="940" y="416" class="sans" font-size="12" fill="#a1a1aa">Light and dark themes</text>
+  <text x="940" y="437" class="sans" font-size="11.5" fill="#85858f">Design sheet at /__design</text>
+
+  <text x="48" y="508" class="sans" font-size="12" fill="#85858f">Server never executes agent code. Limits: scenario YAML ≤ 128 KiB · run payload ≤ 2 MiB · trace payload ≤ 256 KiB.</text>
+  <text x="1152" y="508" class="mono" font-size="11" fill="#6f6f78" text-anchor="end">v1</text>
+</svg>
