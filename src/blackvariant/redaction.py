@@ -34,6 +34,11 @@ _SUBSTITUTIONS: tuple[tuple[re.Pattern[str], str], ...] = (
     # Provider-style secret keys.
     (re.compile(r"\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}"), REDACTED),
     (re.compile(r"\bbv_[A-Za-z0-9_-]{16,}"), REDACTED),
+    # key=value / key: value pairs for common secret names in free text.
+    (
+        re.compile(r"(?i)\b(password|passwd|secret|token|api_key|apikey)(\s*[:=]\s*)[^\s,;\"']+"),
+        r"\1\2" + REDACTED,
+    ),
 )
 
 

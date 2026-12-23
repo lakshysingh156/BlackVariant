@@ -61,6 +61,8 @@ def test_redacts_nested_structures_without_mutating_the_input() -> None:
             f"postgresql://{REDACTED}@db.internal:5432/app",
         ),
         ("redis://:hunter2@cache.internal:6379/0", f"redis://{REDACTED}@cache.internal:6379/0"),
+        ("login failed: password=hunter2 for ada", f"login failed: password={REDACTED} for ada"),
+        ("header token: abc123xyz, next", f"header token: {REDACTED}, next"),
     ],
 )
 def test_credential_patterns_in_free_text(raw: str, expected: str) -> None:
