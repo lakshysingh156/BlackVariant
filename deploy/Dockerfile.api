@@ -25,9 +25,11 @@ RUN groupadd --system --gid 10001 app \
 WORKDIR /app
 
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
+COPY --chown=app:app alembic.ini ./
+COPY --chown=app:app migrations ./migrations
 
 USER 10001:10001
 
 EXPOSE 8000
 
-CMD ["uvicorn", "blackvariant.api.app:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "20"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn blackvariant.api.app:create_app --factory --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 20"]

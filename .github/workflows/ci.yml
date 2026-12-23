@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (lint, types, unit tests)
+    name: Backend (lint, types, tests, coverage)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,19 +26,12 @@ jobs:
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
-      - run: uv run pytest --cov
-
-  integration:
-    name: Integration tests (Postgres, Redis)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-        with:
-          version: "0.14.0"
-          enable-cache: true
-      - run: uv sync --frozen
-      - run: uv run pytest -m integration -v
+      # Unit tests run without Docker; integration tests use testcontainers
+      # (Docker is preinstalled on GitHub runners). Coverage is combined across
+      # both and gated at 85% by [tool.coverage.report] in pyproject.toml.
+      - run: uv run pytest -q --cov --cov-report= --cov-fail-under=0
+      - run: uv run pytest -m integration -q --cov --cov-report= --cov-append --cov-fail-under=0
+      - run: uv run coverage report
 
   frontend:
     name: Frontend (lint, types, unit tests, build, e2e)

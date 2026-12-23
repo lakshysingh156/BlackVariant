@@ -2,8 +2,8 @@ UV ?= uv
 NPM ?= npm
 PYTEST ?= $(UV) run pytest
 
-.PHONY: setup backend-setup web-setup lint typecheck test test-integration test-e2e \
-	check build up down clean
+.PHONY: setup backend-setup web-setup lint typecheck test test-cov test-integration \
+	test-e2e migrate check build up down clean
 
 setup: backend-setup web-setup
 
@@ -27,8 +27,19 @@ test:
 	$(PYTEST)
 	cd web && $(NPM) run test
 
+# Coverage is measured across unit and integration suites together and gated
+# at 85% by [tool.coverage.report] in pyproject.toml.
+test-cov:
+	rm -f .coverage
+	$(PYTEST) -q --cov --cov-report= --cov-fail-under=0
+	$(PYTEST) -m integration -q --cov --cov-report= --cov-append --cov-fail-under=0
+	$(UV) run coverage report
+
 test-integration:
 	$(PYTEST) -m integration
+
+migrate:
+	$(UV) run alembic upgrade head
 
 test-e2e:
 	cd web && $(NPM) run test:e2e
