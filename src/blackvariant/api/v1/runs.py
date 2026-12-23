@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
 from blackvariant.api.deps import AuthContext, get_session, require_api_key
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
+from blackvariant.api.middleware import BodyTooLargeError, read_body_limited
 from blackvariant.api.v1.schemas import (
     CandidateOut,
     RunDetail,
@@ -146,7 +147,16 @@ async def upload_run(
             type_uri=f"{PROBLEM_TYPE_PREFIX}run-too-large",
         )
 
-    raw: bytes = await request.body()
+    try:
+        raw = await read_body_limited(request, MAX_RUN_BYTES)
+    except BodyTooLargeError:
+        return problem_response(
+            request,
+            status=413,
+            title="Run Too Large",
+            detail=f"The run exceeds the maximum size of {MAX_RUN_BYTES} bytes.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-too-large",
+        )
     try:
         run = parse_run(raw)
     except RunParseError as exc:

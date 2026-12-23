@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
 from blackvariant.api.deps import AuthContext, get_session, require_api_key
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
+from blackvariant.api.middleware import BodyTooLargeError, read_body_limited
 from blackvariant.api.v1.schemas import TraceDetail, TraceListResponse, TraceSummary
 from blackvariant.db import repositories
 from blackvariant.db.models import Trace
@@ -74,7 +75,16 @@ async def upload_trace(
             type_uri=f"{PROBLEM_TYPE_PREFIX}trace-too-large",
         )
 
-    raw: bytes = await request.body()
+    try:
+        raw = await read_body_limited(request, MAX_TRACE_BYTES)
+    except BodyTooLargeError:
+        return problem_response(
+            request,
+            status=413,
+            title="Trace Too Large",
+            detail=f"The trace exceeds the maximum size of {MAX_TRACE_BYTES} bytes.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}trace-too-large",
+        )
     try:
         trace = parse_trace(raw)
     except TraceParseError as exc:

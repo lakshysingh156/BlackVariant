@@ -16,18 +16,81 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from blackvariant.api.errors import problem_response
+from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.logging import get_logger
 
 logger = get_logger(__name__)
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024
 
 _SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
 )
+
+
+class BodyTooLargeError(Exception):
+    """Raised by ``read_body_limited`` when a streamed body crosses its cap."""
+
+
+async def read_body_limited(request: Request, limit: int) -> bytes:
+    """Read a request body chunk by chunk, stopping as soon as it exceeds ``limit``."""
+    body = bytearray()
+    async for chunk in request.stream():
+        if len(body) + len(chunk) > limit:
+            raise BodyTooLargeError
+        body.extend(chunk)
+    return bytes(body)
+
+
+class _GlobalBodyLimitExceeded(Exception):
+    pass
+
+
+class RequestBodyLimitMiddleware:
+    """Reject oversized request bodies even when Content-Length is absent or wrong."""
+
+    def __init__(self, app: ASGIApp, max_bytes: int = MAX_REQUEST_BODY_BYTES) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        declared = Headers(scope=scope).get("content-length")
+        if declared is not None and declared.isdigit() and int(declared) > self.max_bytes:
+            await self._reject(scope, receive, send)
+            return
+
+        received = 0
+
+        async def limited_receive() -> Message:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_bytes:
+                    raise _GlobalBodyLimitExceeded
+            return message
+
+        try:
+            await self.app(scope, limited_receive, send)
+        except _GlobalBodyLimitExceeded:
+            await self._reject(scope, receive, send)
+
+    async def _reject(self, scope: Scope, receive: Receive, send: Send) -> None:
+        response = problem_response(
+            Request(scope),
+            status=413,
+            title="Request Too Large",
+            detail=(f"The request body exceeds the maximum size of {self.max_bytes} bytes."),
+            type_uri=f"{PROBLEM_TYPE_PREFIX}request-too-large",
+        )
+        await response(scope, receive, send)
 
 
 class RequestContextMiddleware:

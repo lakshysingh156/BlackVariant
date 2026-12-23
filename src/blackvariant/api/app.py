@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from blackvariant import __version__
 from blackvariant.api.errors import register_error_handlers
 from blackvariant.api.health import router as health_router
-from blackvariant.api.middleware import RequestContextMiddleware
+from blackvariant.api.middleware import RequestBodyLimitMiddleware, RequestContextMiddleware
 from blackvariant.api.v1 import v1_router
 from blackvariant.config import Settings, get_settings
 from blackvariant.db.session import create_engine, create_session_factory
@@ -46,6 +46,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.state.settings = resolved
+    app.add_middleware(RequestBodyLimitMiddleware)
     app.add_middleware(RequestContextMiddleware)
     register_error_handlers(app)
     app.include_router(health_router)

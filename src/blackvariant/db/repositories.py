@@ -933,18 +933,16 @@ async def list_trend_summaries(
                 and_(groups.c.latest_at == cursor_at, groups.c.scenario_id < cursor_id),
             )
         )
-    page_rows = (
+    page = (
         await session.execute(
             page_query.order_by(groups.c.latest_at.desc(), groups.c.scenario_id.desc()).limit(
                 limit + 1
             )
         )
     ).all()
-    page = page_rows
     if not page:
         return []
     scenario_ids = [row.scenario_id for row in page]
-
     scenarios = {
         row.id: row
         for row in await session.scalars(
