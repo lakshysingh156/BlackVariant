@@ -15,12 +15,14 @@ If ``BV_API_URL`` and ``BV_API_KEY`` are set, the recorded trace is uploaded.
 import json
 import os
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from copy import deepcopy
+from functools import partial
 from typing import Any
 
 import blackvariant.sdk as bv
 from blackvariant.schemas.trace import Message, ToolCallRequest
+from blackvariant.sim.simulator import SimulatedToolError
 
 CURRENCY_SYMBOLS = {"USD": "$"}
 
@@ -247,31 +249,34 @@ def _parse_tool_content(content: str | None) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
-def run_refund_agent(request: str, *, max_model_calls: int = 8) -> dict[str, Any]:
-    """Run the scripted agent; returns the final answer and the full exchange."""
-    model = ScriptedRefundModel()
-    messages: list[Message] = [Message(role="user", content=request)]
-
+def _run_loop(
+    model: ScriptedRefundModel,
+    messages: list[Message],
+    *,
+    tools: Mapping[str, Callable[..., Any]],
+    max_model_calls: int,
+) -> Message:
     for _ in range(max_model_calls):
+        snapshot = list(messages)
         response = bv.model_call(
             provider="scripted",
             model="scripted-refund-v1",
             params={"temperature": 0},
-            messages=messages,
-            call=lambda: model.respond(messages),
+            messages=snapshot,
+            call=partial(model.respond, snapshot),
         )
         assistant = response.message
         messages.append(assistant)
         if not assistant.tool_calls:
-            return {"answer": assistant.content or "", "messages": messages}
+            return assistant
 
         for call in assistant.tool_calls:
-            handler = TOOLS.get(call.name)
+            handler = tools.get(call.name)
             try:
                 if handler is None:
                     raise ToolError(f"Unknown tool {call.name}.")
                 tool_result = handler(**call.arguments)
-            except (ToolError, TypeError) as exc:
+            except (ToolError, TypeError, SimulatedToolError) as exc:
                 tool_result = {"error": str(exc)}
             messages.append(
                 Message(
@@ -281,6 +286,27 @@ def run_refund_agent(request: str, *, max_model_calls: int = 8) -> dict[str, Any
                 )
             )
     raise RuntimeError("Agent exceeded max_model_calls without a final answer.")
+
+
+def run_refund_agent(
+    request: str,
+    *,
+    max_model_calls: int = 8,
+    tools: Mapping[str, Callable[..., Any]] | None = None,
+) -> dict[str, Any]:
+    """Run the scripted agent; returns the final answer and the full exchange."""
+    model = ScriptedRefundModel()
+    messages: list[Message] = [Message(role="user", content=request)]
+    tool_map: Mapping[str, Callable[..., Any]] = TOOLS if tools is None else tools
+    assistant = _run_loop(model, messages, tools=tool_map, max_model_calls=max_model_calls)
+    return {"answer": assistant.content or "", "messages": messages}
+
+
+def replay_entrypoint(messages: list[Message], *, tools: Mapping[str, Callable[..., Any]]) -> str:
+    """Replay agent contract: continue the conversation on simulated tool handlers."""
+    history = list(messages)
+    assistant = _run_loop(ScriptedRefundModel(), history, tools=tools, max_model_calls=8)
+    return assistant.content or ""
 
 
 def make_recorder() -> bv.Recorder:
@@ -315,6 +341,7 @@ __all__ = [
     "get_order",
     "make_recorder",
     "refund_order",
+    "replay_entrypoint",
     "reset_fake_data",
     "run_refund_agent",
 ]

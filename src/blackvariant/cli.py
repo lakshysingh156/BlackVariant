@@ -1,15 +1,18 @@
-"""``bv`` command line for project and API-key bootstrap (M1 scope).
+"""``bv`` command line: project and API-key bootstrap, and local scenario replay.
 
-Connects directly to Postgres via BV_DATABASE_URL. Upload/replay commands arrive
-in later milestones; the server never executes agent code.
+Project/key commands connect directly to Postgres via BV_DATABASE_URL.
+``bv replay`` runs entirely in the local process and never executes agent code
+on the server.
 """
 
 import asyncio
+import json
 import os
 import uuid
 from collections.abc import Awaitable, Callable
 from datetime import datetime
-from typing import NoReturn
+from pathlib import Path
+from typing import NoReturn, cast
 
 import typer
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -18,6 +21,15 @@ from blackvariant.db import repositories
 from blackvariant.db.models import ApiKey, Project
 from blackvariant.db.repositories import SlugTakenError
 from blackvariant.db.session import create_engine, create_session_factory
+from blackvariant.replay import (
+    FakesFactory,
+    ReplayAgent,
+    ReplayConfigError,
+    ReplayResult,
+    load_callable,
+    run_scenario,
+)
+from blackvariant.scenarios import ScenarioParseError, parse_scenario_yaml
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Blackvariant CLI.")
 projects_app = typer.Typer(no_args_is_help=True, help="Manage projects.")
@@ -153,6 +165,77 @@ def keys_revoke(
     if key is None:
         _fail(f"no API key {parsed_key} in project {parsed_project}")
     typer.echo(f"revoked {key.id}")
+
+
+def _print_replay_result(result: ReplayResult) -> None:
+    verdict = "PASS" if result.passed else "FAIL"
+    typer.echo(f"{verdict}  {result.scenario_name}")
+    typer.echo(f"status: {result.status}")
+    if result.error is not None:
+        typer.echo(f"error: {result.error}")
+    if result.final_answer is not None:
+        typer.echo(f"answer: {result.final_answer}")
+    typer.echo(f"steps: {len(result.steps)}")
+    if result.checks:
+        typer.echo("checks:")
+        for check in result.checks:
+            marker = "PASS" if check.passed else "FAIL"
+            typer.echo(f"  [{marker}] #{check.index} {check.type}: {check.detail}")
+    else:
+        typer.echo("checks: none")
+    if result.flags:
+        typer.echo(f"flags: {len(result.flags)}")
+        for flag in result.flags:
+            typer.echo(f"  {flag['tool']} {flag['arguments']} ({flag['policy']})")
+
+
+@app.command("replay")
+def replay_command(
+    scenario_file: Path = typer.Argument(
+        ...,
+        exists=True,
+        dir_okay=False,
+        readable=True,
+        help="Scenario YAML file (see docs/scenario-yaml.md).",
+    ),
+    agent: str = typer.Option(
+        ...,
+        help="Replay agent entry point 'package.module:function'.",
+    ),
+    fakes: str | None = typer.Option(
+        None,
+        help="Fakes factory entry point 'package.module:function' returning a StatefulFake.",
+    ),
+    json_output: bool = typer.Option(
+        False,
+        "--json",
+        help="Print the complete result as JSON instead of a summary.",
+    ),
+) -> None:
+    """Replay a scenario locally against an agent with simulated tools and evaluate checks."""
+    try:
+        raw = scenario_file.read_bytes()
+    except OSError as exc:
+        _fail(f"cannot read scenario file: {exc}", code=2)
+    try:
+        scenario = parse_scenario_yaml(raw)
+    except ScenarioParseError as exc:
+        _fail(f"invalid scenario ({exc.kind}): {exc.message}", code=2)
+    try:
+        agent_fn = cast("ReplayAgent", load_callable(agent))
+        fakes_factory = cast("FakesFactory", load_callable(fakes)) if fakes is not None else None
+    except ReplayConfigError as exc:
+        _fail(str(exc), code=2)
+    try:
+        result = run_scenario(scenario, agent=agent_fn, fakes_factory=fakes_factory)
+    except ReplayConfigError as exc:
+        _fail(str(exc), code=2)
+    if json_output:
+        typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+    else:
+        _print_replay_result(result)
+    if not result.passed:
+        raise typer.Exit(1)
 
 
 def main() -> None:

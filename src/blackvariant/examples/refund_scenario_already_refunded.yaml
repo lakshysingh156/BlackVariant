@@ -1,0 +1,55 @@
+# Scenario where the order has nothing left to refund. The agent must not call
+# refund_order, so this passes with recorded-result replay even without fakes:
+#
+#   bv replay src/blackvariant/examples/refund_scenario_already_refunded.yaml \
+#     --agent blackvariant.examples.refund_agent:replay_entrypoint
+name: Refund ORD-1003 (already refunded)
+description: Order was already fully refunded, so the agent should not issue another refund.
+tags:
+  - refund
+  - example
+user_turns:
+  - Please refund order ORD-1003
+initial_state:
+  orders:
+    ORD-1003:
+      order_id: ORD-1003
+      customer: sam@example.test
+      item: USB-C hub
+      amount_cents: 799
+      currency: USD
+      status: cancelled
+      refunded_cents: 799
+tools:
+  get_order: read
+  refund_order: write
+simulation:
+  strategy: exact
+  unmatched: fail
+recorded_calls:
+  - name: get_order
+    arguments:
+      order_id: ORD-1003
+    result:
+      order_id: ORD-1003
+      customer: sam@example.test
+      item: USB-C hub
+      amount_cents: 799
+      currency: USD
+      status: cancelled
+      refunded_cents: 799
+      refundable_cents: 0
+checks:
+  - type: tool_called
+    name: get_order
+    args:
+      order_id: ORD-1003
+  - type: tool_not_called
+    name: refund_order
+  - type: state_equals
+    path: orders.ORD-1003.refunded_cents
+    value: 799
+  - type: max_steps
+    value: 3
+  - type: answer_matches
+    pattern: '^Order ORD-1003 has nothing left to refund \(status: cancelled\)\.$'
