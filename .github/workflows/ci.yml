@@ -74,7 +74,11 @@ jobs:
           version: "0.14.0"
           enable-cache: true
       - name: pip-audit
-        run: uv run --with pip-audit pip-audit --strict
+        # Audit the locked dependencies from uv.lock; the local project itself
+        # is not published to PyPI and is excluded with --no-emit-project.
+        run: |
+          uv export --frozen --no-dev --no-emit-project --no-hashes -o "$RUNNER_TEMP/requirements-audit.txt"
+          uv run --with pip-audit pip-audit --strict -r "$RUNNER_TEMP/requirements-audit.txt"
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
