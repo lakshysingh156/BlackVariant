@@ -89,6 +89,18 @@
   font-size: var(--bv-text-xs);
 }
 
+.readOnlyNotice {
+  margin: 0;
+  padding: 10px var(--bv-space-4);
+  border: var(--bv-border-width) solid var(--bv-warning-soft);
+  border-radius: var(--bv-radius-lg);
+  background: var(--bv-warning-soft);
+  color: var(--bv-warning);
+  font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-medium);
+  line-height: var(--bv-leading-normal);
+}
+
 .savedNotice {
   display: flex;
   align-items: center;
@@ -163,6 +175,12 @@
   tab-size: 2;
   white-space: pre;
   overflow: auto;
+}
+
+.textareaReadOnly {
+  background: var(--bv-surface-2);
+  color: var(--bv-muted);
+  cursor: default;
 }
 
 .textarea::placeholder {

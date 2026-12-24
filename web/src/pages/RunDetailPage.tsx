@@ -7,7 +7,6 @@ import { exportRunCsv, getRun } from "../api/runs";
 import type { RunDetail, VerdictFilter } from "../api/types";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { Button, Table, TBody, Td, Th, THead, Tr } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
 import { cx } from "../lib/cx";
 import {
   formatNoiseMargin,
@@ -70,8 +69,6 @@ function DetailSkeleton() {
 }
 
 export default function RunDetailPage() {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
   const navigate = useNavigate();
   const { runId = "" } = useParams<{ runId: string }>();
   const [filter, setFilter] = useState<VerdictFilter>("all");
@@ -80,7 +77,7 @@ export default function RunDetailPage() {
 
   const query = useQuery({
     queryKey: ["run", runId],
-    queryFn: ({ signal }) => getRun(apiKey, runId, signal),
+    queryFn: ({ signal }) => getRun(runId, signal),
     enabled: runId.length > 0,
   });
 
@@ -88,7 +85,7 @@ export default function RunDetailPage() {
     setExporting(true);
     setExportError(null);
     try {
-      const csv = await exportRunCsv(apiKey, runIdForExport);
+      const csv = await exportRunCsv(runIdForExport);
       const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
       try {
         const anchor = document.createElement("a");
@@ -126,7 +123,7 @@ export default function RunDetailPage() {
     const title = isNotFound
       ? "Run not found"
       : authFailed
-        ? "API key rejected"
+        ? "Session expired"
         : "Couldn't load this run";
     const detail = isNotFound
       ? "This run does not exist in the connected project, or the id is wrong."
@@ -156,11 +153,6 @@ export default function RunDetailPage() {
                 Retry
               </Button>
             )}
-            {authFailed ? (
-              <Button size="sm" variant="secondary" onClick={disconnect}>
-                Change API key
-              </Button>
-            ) : null}
           </div>
         </div>
       </div>

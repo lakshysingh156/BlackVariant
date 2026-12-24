@@ -1,7 +1,8 @@
 import { expect, test, type Route } from "@playwright/test";
 
-const API_KEY = "bv_e2e_key_1234";
-const PROJECT_ID = "0190f3a0-0000-7000-8000-000000000000";
+import { E2E_PROJECT_ID, mockAuthenticatedSession } from "./auth";
+
+const PROJECT_ID = E2E_PROJECT_ID;
 const RUN_ID = "0190f3a0-0000-7000-8000-000000000001";
 const SCENARIO_ID = "0190f3a0-0000-7000-8000-000000000301";
 const CREATED_AT = "2026-12-22T10:00:00Z";
@@ -278,18 +279,24 @@ test("creates and versions a scenario, then inspects compare and trend screens",
   let currentYaml = STARTER_YAML;
   let latestVersion = 1;
   const versions = [versionMeta(1)];
-  const requests: { method: string; path: string; body?: unknown }[] = [];
-
-  await page.addInitScript((key: string) => {
-    window.sessionStorage.setItem("bv-api-key", key);
-  }, API_KEY);
+  const requests: {
+    method: string;
+    path: string;
+    body?: unknown;
+    project: string | undefined;
+  }[] = [];
 
   await page.route("**/v1/**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
     const body = method === "POST" ? (request.postDataJSON() as { yaml?: string } | null) : null;
-    requests.push({ method, path: `${url.pathname}${url.search}`, body });
+    requests.push({
+      method,
+      path: `${url.pathname}${url.search}`,
+      body,
+      project: request.headers()["x-bv-project-id"],
+    });
 
     if (method === "POST" && url.pathname === "/v1/scenarios/validate") {
       await fulfillJson(route, validation);
@@ -389,6 +396,7 @@ test("creates and versions a scenario, then inspects compare and trend screens",
       404,
     );
   });
+  await mockAuthenticatedSession(page);
 
   await page.goto("/scenarios");
   const skipLink = page.getByRole("link", { name: "Skip to content" });
@@ -509,6 +517,7 @@ test("creates and versions a scenario, then inspects compare and trend screens",
     requests.filter((entry) => entry.method === "POST" && entry.path === "/v1/scenarios/validate")
       .length,
   ).toBeGreaterThanOrEqual(2);
+  expect(requests.every((entry) => entry.project === PROJECT_ID)).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -520,10 +529,6 @@ test("scenario, compare and trend screens stay within tablet and mobile viewport
     if (message.type() === "error") errors.push(message.text());
   });
   page.on("pageerror", (error) => errors.push(error.message));
-
-  await page.addInitScript((key: string) => {
-    window.sessionStorage.setItem("bv-api-key", key);
-  }, API_KEY);
 
   await page.route("**/v1/**", async (route) => {
     const request = route.request();
@@ -594,6 +599,7 @@ test("scenario, compare and trend screens stay within tablet and mobile viewport
       404,
     );
   });
+  await mockAuthenticatedSession(page);
 
   const assertPageFits = async (): Promise<void> => {
     const overflow = await page.evaluate(() => ({

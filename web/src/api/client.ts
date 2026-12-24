@@ -31,6 +31,28 @@ export class ApiError extends Error {
   }
 }
 
+export interface ApiSession {
+  csrfToken: string | null;
+  projectId: string | null;
+  onUnauthorized: (() => void) | null;
+}
+
+const EMPTY_SESSION: ApiSession = {
+  csrfToken: null,
+  projectId: null,
+  onUnauthorized: null,
+};
+
+let apiSession: ApiSession = { ...EMPTY_SESSION };
+
+export function configureApiSession(session: Partial<ApiSession>): void {
+  apiSession = { ...apiSession, ...session };
+}
+
+export function resetApiSession(): void {
+  apiSession = { ...EMPTY_SESSION };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -78,15 +100,21 @@ async function problemFromResponse(response: Response): Promise<ApiError> {
   });
 }
 
+export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
 export interface RequestOptions {
-  apiKey: string;
-  method?: "GET" | "POST";
+  method?: HttpMethod;
   body?: unknown;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Session requests attach project/CSRF headers and notify on 401. */
+  authenticated?: boolean;
+  /** Override the active project header for bootstrap requests such as /v1/auth/me. */
+  projectId?: string | null;
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000;
+const UNSAFE_METHODS = new Set<HttpMethod>(["POST", "PUT", "PATCH", "DELETE"]);
 
 function requestTimeoutError(): ApiError {
   return new ApiError({
@@ -105,18 +133,40 @@ function callerAbortError(signal: AbortSignal): unknown {
   return new DOMException("The operation was aborted.", "AbortError");
 }
 
-async function requestBody<T>(
-  path: string,
-  { apiKey, method = "GET", body, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions,
-  read: (response: Response) => Promise<T>,
-): Promise<T> {
+function buildHeaders(
+  method: HttpMethod,
+  hasBody: boolean,
+  authenticated: boolean,
+  projectId: string | null,
+): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/json",
-    Authorization: `Bearer ${apiKey}`,
   };
-  if (body !== undefined) {
+  if (hasBody) {
     headers["Content-Type"] = "application/json";
   }
+  if (projectId) {
+    headers["X-BV-Project-ID"] = projectId;
+  }
+  if (authenticated && UNSAFE_METHODS.has(method) && apiSession.csrfToken) {
+    headers["X-CSRF-Token"] = apiSession.csrfToken;
+  }
+  return headers;
+}
+
+async function requestBody<T>(
+  path: string,
+  {
+    method = "GET",
+    body,
+    signal,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    authenticated = true,
+    projectId = authenticated ? apiSession.projectId : null,
+  }: RequestOptions,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
+  const headers = buildHeaders(method, body !== undefined, authenticated, projectId);
 
   const controller = new AbortController();
   let timedOut = false;
@@ -139,6 +189,7 @@ async function requestBody<T>(
       response = await fetch(`${API_BASE}${path}`, {
         method,
         headers,
+        credentials: "include",
         body: body === undefined ? undefined : JSON.stringify(body),
         signal: controller.signal,
       });
@@ -160,6 +211,9 @@ async function requestBody<T>(
       const apiError = await problemFromResponse(response);
       if (timedOut) throw requestTimeoutError();
       if (signal?.aborted) throw callerAbortError(signal);
+      if (apiError.status === 401 && authenticated) {
+        apiSession.onUnauthorized?.();
+      }
       throw apiError;
     }
 
@@ -173,6 +227,7 @@ async function requestBody<T>(
       if (timedOut) throw requestTimeoutError();
       if (signal?.aborted) throw callerAbortError(signal);
       if (error instanceof DOMException && error.name === "AbortError") throw error;
+      if (response.status === 204) return undefined as T;
       throw new ApiError({
         status: response.status,
         title: "Invalid response",
@@ -188,10 +243,14 @@ async function requestBody<T>(
   }
 }
 
-export function requestJson<T>(path: string, options: RequestOptions): Promise<T> {
+export function requestJson<T>(path: string, options: RequestOptions = {}): Promise<T> {
   return requestBody(path, options, async (response) => (await response.json()) as T);
 }
 
-export function requestText(path: string, options: RequestOptions): Promise<string> {
+export function requestText(path: string, options: RequestOptions = {}): Promise<string> {
   return requestBody(path, options, (response) => response.text());
+}
+
+export function requestNoContent(path: string, options: RequestOptions = {}): Promise<void> {
+  return requestBody(path, options, async () => undefined);
 }

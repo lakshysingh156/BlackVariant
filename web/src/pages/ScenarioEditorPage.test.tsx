@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   CREATED_AT,
-  fetchAuthHeader,
+  fetchHeader,
+  PROJECT_ID,
   fetchUrl,
   jsonResponse,
   makeScenarioDetail,
@@ -15,8 +16,7 @@ import {
   renderConsole,
   SCENARIO_ID,
   SCENARIO_YAML,
-  setStoredApiKey,
-  TEST_API_KEY,
+  sessionWithRole,
 } from "../test/console";
 import ScenarioEditorPage from "./ScenarioEditorPage";
 
@@ -45,7 +45,6 @@ function requestBody(init?: RequestInit): Record<string, unknown> {
 
 describe("ScenarioEditorPage", () => {
   it("validates the starter YAML live, creates version 1, and opens the saved scenario", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input, init) => {
       const url = fetchUrl(input);
@@ -99,7 +98,8 @@ describe("ScenarioEditorPage", () => {
     );
     expect(validateCall).toBeDefined();
     expect(requestBody(validateCall?.[1])).toEqual({ yaml: starterYaml });
-    expect(fetchAuthHeader(validateCall?.[1])).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(validateCall?.[1], "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(validateCall?.[1], "Authorization")).toBeNull();
     expect((validateCall?.[1]?.headers as Record<string, string>)["Content-Type"]).toBe(
       "application/json",
     );
@@ -118,7 +118,6 @@ describe("ScenarioEditorPage", () => {
   });
 
   it("shows validation errors and keeps save disabled for invalid YAML", async () => {
-    setStoredApiKey();
     mockFetch(async (input, init) => {
       if (fetchUrl(input) === "/v1/scenarios/validate" && init?.method === "POST") {
         return jsonResponse(
@@ -151,7 +150,6 @@ describe("ScenarioEditorPage", () => {
   });
 
   it("loads a saved scenario, lists immutable versions, and appends a new version with Ctrl+S", async () => {
-    setStoredApiKey();
     const scenario = makeScenarioDetail();
     const newYaml = `${SCENARIO_YAML}# changed by reviewer\n`;
     const fetchMock = mockFetch(async (input, init) => {
@@ -258,7 +256,8 @@ describe("ScenarioEditorPage", () => {
     );
     expect(postVersionCall).toBeDefined();
     expect(requestBody(postVersionCall?.[1])).toEqual({ yaml: newYaml });
-    expect(fetchAuthHeader(postVersionCall?.[1])).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(postVersionCall?.[1], "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(postVersionCall?.[1], "Authorization")).toBeNull();
     expect(screen.queryByText("Unsaved changes")).toBeNull();
     const updatedTitleRow = screen.getByRole("heading", { name: "billing refund" }).parentElement;
     expect(within(updatedTitleRow as HTMLElement).getByText("v3")).toBeTruthy();
@@ -273,7 +272,6 @@ describe("ScenarioEditorPage", () => {
   });
 
   it("enforces the YAML limit in UTF-8 bytes rather than characters", async () => {
-    setStoredApiKey();
     const fetchMock = mockFetch(async (input, init) => {
       if (fetchUrl(input) === "/v1/scenarios/validate" && init?.method === "POST") {
         return jsonResponse(makeValidation());
@@ -312,7 +310,6 @@ describe("ScenarioEditorPage", () => {
   });
 
   it("asks before leaving with unsaved edits and can stay or discard", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const scenario = makeScenarioDetail();
     mockFetch(async (input, init) => {
@@ -372,7 +369,6 @@ describe("ScenarioEditorPage", () => {
   });
 
   it("shows a not-found state with a way back to scenarios", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () =>
       problemResponse(404, "Scenario Not Found", {
@@ -391,5 +387,25 @@ describe("ScenarioEditorPage", () => {
 
     await user.click(screen.getByRole("button", { name: "Back to scenarios" }));
     expect(await screen.findByRole("heading", { name: "Scenarios placeholder" })).toBeTruthy();
+  });
+
+  it("renders a read-only editor for viewers without fetching validation", () => {
+    const fetchMock = mockFetch(async () => {
+      throw new Error("Viewer editor should not call the API");
+    });
+
+    renderConsole("/scenarios/new", newRoutes(), { session: sessionWithRole("viewer") });
+
+    expect(screen.getByRole("heading", { name: "New scenario" })).toBeTruthy();
+    expect(
+      screen.getByText(/You have viewer access to this project\. Editing, validating and saving/),
+    ).toBeTruthy();
+    expect(screen.getByText("Read-only")).toBeTruthy();
+    const textarea = screen.getByLabelText("Scenario YAML") as HTMLTextAreaElement;
+    expect(textarea.readOnly).toBe(true);
+    const save = screen.getByRole("button", { name: "Save scenario" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    expect(save.title).toBe("Viewer access is read-only");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

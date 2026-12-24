@@ -24,7 +24,6 @@ import {
   THead,
   Tr,
 } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
 import { cx } from "../lib/cx";
 import {
   diffJson,
@@ -671,14 +670,12 @@ function CompareView({
 }
 
 export default function ComparePage() {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
   const navigate = useNavigate();
   const { runId = "", scenarioId = "" } = useParams<{ runId: string; scenarioId: string }>();
 
   const query = useQuery({
     queryKey: ["run-scenario-comparison", runId, scenarioId],
-    queryFn: ({ signal }) => getRunScenarioComparison(apiKey, runId, scenarioId, signal),
+    queryFn: ({ signal }) => getRunScenarioComparison(runId, scenarioId, signal),
     enabled: runId.length > 0 && scenarioId.length > 0,
   });
 
@@ -693,7 +690,7 @@ export default function ComparePage() {
     const title = isNotFound
       ? "Comparison not found"
       : authFailed
-        ? "API key rejected"
+        ? "Session expired"
         : "Couldn't load this comparison";
     const detail = isNotFound
       ? (error instanceof ApiError ? error.detail : "This comparison does not exist.") ||
@@ -724,11 +721,6 @@ export default function ComparePage() {
                 Retry
               </Button>
             )}
-            {authFailed ? (
-              <Button size="sm" variant="secondary" onClick={disconnect}>
-                Change API key
-              </Button>
-            ) : null}
           </div>
         </div>
       </div>

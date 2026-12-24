@@ -16,7 +16,7 @@ import {
   THead,
   Tr,
 } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 import { formatTimestampParts, pluralize, shortId } from "../lib/format";
 import shared from "../styles/console.module.css";
 import styles from "./ScenariosPage.module.css";
@@ -26,7 +26,7 @@ type SortOrder = "newest" | "oldest";
 
 function errorTitle(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "API key rejected";
+    if (error.status === 401) return "Session expired";
     if (error.status === 0) return "API unreachable";
   }
   return "Couldn't load scenarios";
@@ -38,19 +38,14 @@ function errorDetail(error: unknown): string {
 }
 
 export default function ScenariosPage() {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
+  const { canWrite } = useAuth();
   const [tag, setTag] = useState<string | null>(null);
   const [order, setOrder] = useState<SortOrder>("newest");
 
   const query = useInfiniteQuery({
     queryKey: ["scenarios", { tag, order }],
     queryFn: ({ pageParam, signal }) =>
-      listScenarios(
-        apiKey,
-        { limit: PAGE_SIZE, cursor: pageParam, tag: tag ?? undefined, order },
-        signal,
-      ),
+      listScenarios({ limit: PAGE_SIZE, cursor: pageParam, tag: tag ?? undefined, order }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
@@ -68,7 +63,6 @@ export default function ScenariosPage() {
     return Array.from(found).sort((left, right) => left.localeCompare(right));
   }, [scenarios, tag]);
 
-  const authFailed = query.error instanceof ApiError && query.error.status === 401;
   const error = query.error;
   const sortLabel = order === "newest" ? "Newest first" : "Oldest first";
   const tagLabel = tag ? `Tag: ${tag}` : "All tags";
@@ -92,9 +86,13 @@ export default function ScenariosPage() {
           >
             Refresh
           </Button>
-          <Link to="/scenarios/new" className={styles.primaryLink}>
-            New scenario
-          </Link>
+          {canWrite ? (
+            <Link to="/scenarios/new" className={styles.primaryLink}>
+              New scenario
+            </Link>
+          ) : (
+            <Badge tone="warning">Viewer · read-only</Badge>
+          )}
         </div>
       </header>
 
@@ -159,11 +157,6 @@ export default function ScenariosPage() {
               <Button size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
                 Retry
               </Button>
-              {authFailed ? (
-                <Button size="sm" variant="secondary" onClick={disconnect}>
-                  Change API key
-                </Button>
-              ) : null}
             </div>
           </div>
         ) : scenarios.length === 0 ? (
@@ -174,7 +167,9 @@ export default function ScenariosPage() {
             <p className={shared.stateCopy}>
               {tag
                 ? "No scenario in the connected project has that tag. Clear the tag filter to see everything."
-                : "Create a scenario in the YAML editor: set the user turns, fake-tool simulation and success checks. Saving stores it as immutable version 1."}
+                : canWrite
+                  ? "Create a scenario in the YAML editor: set the user turns, fake-tool simulation and success checks. Saving stores it as immutable version 1."
+                  : "No scenarios have been added to this project yet. A member or owner can create the first one."}
             </p>
             <div className={shared.stateActions}>
               {tag ? (
@@ -183,9 +178,11 @@ export default function ScenariosPage() {
                 </Button>
               ) : (
                 <>
-                  <Link to="/scenarios/new" className={styles.primaryLink}>
-                    New scenario
-                  </Link>
+                  {canWrite ? (
+                    <Link to="/scenarios/new" className={styles.primaryLink}>
+                      New scenario
+                    </Link>
+                  ) : null}
                   <Button
                     size="sm"
                     variant="secondary"

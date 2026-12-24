@@ -4,19 +4,17 @@ import { Route } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import { AppShell } from "../components/AppShell";
-import { API_KEY_STORAGE_KEY } from "../lib/auth";
 import {
-  fetchAuthHeader,
+  fetchHeader,
   fetchUrl,
   jsonResponse,
   makeRunSummary,
   mockFetch,
   problemResponse,
+  PROJECT_ID,
   renderConsole,
   RUN_ID,
   RUN_ID_TWO,
-  setStoredApiKey,
-  TEST_API_KEY,
 } from "../test/console";
 import RunsPage from "./RunsPage";
 
@@ -58,7 +56,6 @@ const passRun = makeRunSummary({
 
 describe("RunsPage", () => {
   it("shows a loading state, then dense run rows that open a run", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     let resolveResponse: (response: Response) => void = () => {};
     const fetchMock = mockFetch(
@@ -74,7 +71,8 @@ describe("RunsPage", () => {
     expect(screen.getByRole("status").getAttribute("aria-busy")).toBe("true");
     const [firstInput, firstInit] = fetchMock.mock.calls[0] ?? [];
     expect(fetchUrl(firstInput as RequestInfo | URL)).toBe("/v1/runs?limit=25&order=newest");
-    expect(fetchAuthHeader(firstInit)).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(firstInit, "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(firstInit, "Authorization")).toBeNull();
 
     resolveResponse(jsonResponse({ items: [regressionRun, passRun], next_cursor: null }));
 
@@ -112,7 +110,6 @@ describe("RunsPage", () => {
   });
 
   it("filters with server query params, clears an empty filter, and changes sort order", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
       const params = new URL(fetchUrl(input), "http://localhost").searchParams;
@@ -148,7 +145,6 @@ describe("RunsPage", () => {
   });
 
   it("paginates with the cursor and appends results", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
       const params = new URL(fetchUrl(input), "http://localhost").searchParams;
@@ -172,7 +168,6 @@ describe("RunsPage", () => {
   });
 
   it("shows an empty state with CLI guidance and can reset a filter", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () => jsonResponse({ items: [], next_cursor: null }));
 
@@ -189,7 +184,6 @@ describe("RunsPage", () => {
   });
 
   it("shows an error state with request id and retries", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async () => {
       if (fetchMock.mock.calls.length === 1) {
@@ -213,21 +207,19 @@ describe("RunsPage", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it("returns to the connect screen when the API rejects the key", async () => {
-    setStoredApiKey();
-    const user = userEvent.setup();
-    mockFetch(async () =>
-      problemResponse(401, "Unauthorized", { detail: "Invalid or revoked API key." }),
-    );
+  it("returns to sign-in with an expiry notice when the session is rejected", async () => {
+    const fetchMock = mockFetch(async (_input, init) => {
+      expect(fetchHeader(init, "X-BV-Project-ID")).toBe(PROJECT_ID);
+      expect(fetchHeader(init, "Authorization")).toBeNull();
+      return problemResponse(401, "Unauthorized", { detail: "Session expired." });
+    });
 
     renderConsole("/runs", consoleRoutes());
 
-    expect(await screen.findByRole("heading", { name: "API key rejected" })).toBeTruthy();
-    expect(screen.getAllByText("Invalid or revoked API key.").length).toBeGreaterThan(0);
-
-    await user.click(screen.getByRole("button", { name: "Change API key" }));
-
-    expect(await screen.findByRole("heading", { name: "Connect your project" })).toBeTruthy();
-    expect(window.sessionStorage.getItem(API_KEY_STORAGE_KEY)).toBeNull();
+    expect(await screen.findByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
+    expect(screen.getByText("Your session ended. Sign in again to continue.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Couldn't load runs" })).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
+    expect(fetchMock).toHaveBeenCalled();
   });
 });

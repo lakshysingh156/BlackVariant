@@ -5,6 +5,12 @@ import { createMemoryRouter, createRoutesFromElements, RouterProvider } from "re
 import { vi } from "vitest";
 
 import type {
+  AuditEvent,
+  ProjectMember,
+  ProjectSettings,
+  ProviderSecret,
+  RetentionPurgeReport,
+  Role,
   RunDetail,
   RunSummary,
   ScenarioDetail,
@@ -15,10 +21,124 @@ import type {
   VerdictRecord,
   VerdictTotals,
 } from "../api/types";
-import { API_KEY_STORAGE_KEY, AuthProvider } from "../lib/auth";
+import { AuthProvider, type AuthSession } from "../lib/auth";
 
-export const TEST_API_KEY = "bv_test_key_1234";
-export const PROJECT_ID = "0190f3a0-0000-7000-8000-000000000000";
+export const TEST_CSRF_TOKEN = "csrf_test_token_1234";
+export const TEST_USER_ID = "0190f3a0-0000-7000-8000-000000000900";
+export const TEST_USER = {
+  id: TEST_USER_ID,
+  email: "owner@example.com",
+  name: "Avery Owner",
+  created_at: "2026-12-20T09:00:00Z",
+};
+export const TEST_PROJECT = {
+  project_id: "0190f3a0-0000-7000-8000-000000000000",
+  name: "Refund agent",
+  slug: "refund-agent",
+  role: "owner" as Role,
+};
+export const PROJECT_ID = TEST_PROJECT.project_id;
+export const PROJECT_ID_TWO = "0190f3a0-0000-7000-8000-000000000050";
+export const TEST_PROJECT_TWO = {
+  project_id: PROJECT_ID_TWO,
+  name: "Support triage",
+  slug: "support-triage",
+  role: "member" as Role,
+};
+export const TEST_SESSION: AuthSession = {
+  user: TEST_USER,
+  projects: [TEST_PROJECT],
+  activeProjectId: PROJECT_ID,
+  csrfToken: TEST_CSRF_TOKEN,
+};
+
+export function makeAuthSession(overrides: Partial<AuthSession> = {}): AuthSession {
+  return { ...TEST_SESSION, ...overrides };
+}
+
+export function sessionWithRole(role: Role): AuthSession {
+  return makeAuthSession({ projects: [{ ...TEST_PROJECT, role }] });
+}
+
+export type ProjectSettingsOverrides = Omit<Partial<ProjectSettings>, "project"> & {
+  project?: Partial<ProjectSettings["project"]>;
+};
+
+export function makeProjectSettings(overrides: ProjectSettingsOverrides = {}): ProjectSettings {
+  const { project, ...rest } = overrides;
+  return {
+    project: {
+      id: PROJECT_ID,
+      name: TEST_PROJECT.name,
+      slug: TEST_PROJECT.slug,
+      kill_switch: false,
+      monthly_budget_usd: null,
+      max_cost_per_run_usd: null,
+      retention_days: null,
+      max_concurrent_runs: null,
+      created_at: "2026-12-20T09:00:00Z",
+      updated_at: CREATED_AT,
+      ...project,
+    },
+    effective_retention_days: 30,
+    effective_max_concurrent_runs: 4,
+    month_to_date_spend_usd: 12.5,
+    ...rest,
+  };
+}
+
+export function makeMember(overrides: Partial<ProjectMember> = {}): ProjectMember {
+  return {
+    user_id: TEST_USER_ID,
+    email: TEST_USER.email,
+    name: TEST_USER.name,
+    role: "owner",
+    created_at: "2026-12-20T09:00:00Z",
+    ...overrides,
+  };
+}
+
+export function makeProviderSecret(overrides: Partial<ProviderSecret> = {}): ProviderSecret {
+  return {
+    provider: "anthropic",
+    label: "Production evaluation key",
+    key_version: 1,
+    created_at: "2026-12-20T09:00:00Z",
+    updated_at: CREATED_AT,
+    ...overrides,
+  };
+}
+
+export function makeAuditEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
+  return {
+    id: "0190f3a0-0000-7000-8000-000000000700",
+    project_id: PROJECT_ID,
+    actor_type: "user",
+    actor_user_id: TEST_USER_ID,
+    actor_api_key_id: null,
+    action: "project.settings_updated",
+    target_type: "project",
+    target_id: PROJECT_ID,
+    metadata: { changed_fields: ["retention_days"] },
+    request_id: "req_audit_1",
+    created_at: CREATED_AT,
+    ...overrides,
+  };
+}
+
+export function makePurgeReport(
+  overrides: Partial<RetentionPurgeReport> = {},
+): RetentionPurgeReport {
+  return {
+    projects_scanned: 1,
+    traces_deleted: 4,
+    runs_deleted: 2,
+    idempotency_keys_deleted: 1,
+    audit_events_deleted: 3,
+    sessions_deleted: 5,
+    ...overrides,
+  };
+}
 export const RUN_ID = "0190f3a0-0000-7000-8000-000000000001";
 export const RUN_ID_TWO = "0190f3a0-0000-7000-8000-000000000002";
 export const SCENARIO_ID = "0190f3a0-0000-7000-8000-000000000200";
@@ -218,7 +338,7 @@ export function jsonResponse(body: unknown, init: StubResponseInit = {}): Respon
   return {
     ok: status >= 200 && status < 300,
     status,
-    statusText: init.statusText ?? (status < 400 ? "OK" : "Error"),
+    statusText: init.statusText ?? (status === 204 ? "No Content" : status < 400 ? "OK" : "Error"),
     headers: {
       get: (name: string) =>
         name.toLowerCase() === "x-request-id" && init.requestId ? init.requestId : null,
@@ -279,20 +399,19 @@ export function fetchUrl(input: RequestInfo | URL): string {
   return input.url;
 }
 
-export function fetchAuthHeader(init?: RequestInit): string | null {
+export function fetchHeader(init: RequestInit | undefined, name: string): string | null {
   const headers = init?.headers;
   if (!headers) return null;
-  if (headers instanceof Headers) return headers.get("Authorization");
-  if (Array.isArray(headers)) return null;
-  return (
-    (headers as Record<string, string>)["Authorization"] ??
-    (headers as Record<string, string>)["authorization"] ??
-    null
-  );
-}
-
-export function setStoredApiKey(key: string = TEST_API_KEY): void {
-  window.sessionStorage.setItem(API_KEY_STORAGE_KEY, key);
+  if (headers instanceof Headers) return headers.get(name);
+  if (Array.isArray(headers)) {
+    const lower = name.toLowerCase();
+    const found = headers.find(([key]) => key.toLowerCase() === lower);
+    return found ? found[1] : null;
+  }
+  const lower = name.toLowerCase();
+  const record = headers as Record<string, string>;
+  const match = Object.keys(record).find((key) => key.toLowerCase() === lower);
+  return match ? (record[match] ?? null) : null;
 }
 
 export function createTestQueryClient(): QueryClient {
@@ -307,16 +426,34 @@ export function createTestQueryClient(): QueryClient {
   });
 }
 
-export function renderConsole(initialEntry: string, routes: ReactNode) {
+export interface RenderConsoleOptions {
+  /** Injected session; defaults to TEST_SESSION. Pass null for an anonymous user. */
+  session?: AuthSession | null;
+  /** Exercise the real /v1/auth/me bootstrap instead of injecting a session. */
+  bootstrapAuth?: boolean;
+}
+
+export function renderConsole(
+  initialEntry: string,
+  routes: ReactNode,
+  options: RenderConsoleOptions = {},
+) {
   const queryClient = createTestQueryClient();
   const router = createMemoryRouter(createRoutesFromElements(routes), {
     initialEntries: [initialEntry],
   });
+  const session = options.session === undefined ? TEST_SESSION : options.session;
   const result = render(
     <QueryClientProvider client={queryClient}>
-      <AuthProvider>
-        <RouterProvider router={router} />
-      </AuthProvider>
+      {options.bootstrapAuth ? (
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      ) : (
+        <AuthProvider initialSession={session}>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      )}
     </QueryClientProvider>,
   );
   return { ...result, queryClient, router };

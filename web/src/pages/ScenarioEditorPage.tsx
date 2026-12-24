@@ -18,7 +18,7 @@ import type {
   ScenarioVersionMeta,
 } from "../api/types";
 import { Badge, Button, Dialog } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 import { cx } from "../lib/cx";
 import { formatTimestamp, pluralize, shortId } from "../lib/format";
 import shared from "../styles/console.module.css";
@@ -150,8 +150,7 @@ function ScenarioEditor({
   versionsError,
   onRetryVersions,
 }: ScenarioEditorProps) {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
+  const { canWrite } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
@@ -179,8 +178,8 @@ function ScenarioEditor({
 
   const validationQuery = useQuery({
     queryKey: ["scenario-validation", debouncedYaml],
-    queryFn: ({ signal }) => validateScenario(apiKey, debouncedYaml, signal),
-    enabled: debouncedYaml.length > 0 && debouncedByteCount <= MAX_YAML_BYTES,
+    queryFn: ({ signal }) => validateScenario(debouncedYaml, signal),
+    enabled: canWrite && debouncedYaml.length > 0 && debouncedByteCount <= MAX_YAML_BYTES,
     staleTime: 60_000,
     retry: false,
   });
@@ -191,7 +190,7 @@ function ScenarioEditor({
     error: createError,
     reset: resetCreate,
   } = useMutation({
-    mutationFn: (text: string) => createScenario(apiKey, text),
+    mutationFn: (text: string) => createScenario(text),
     onSuccess: (created) => {
       queryClient.setQueryData(["scenario", created.id], created);
       queryClient.setQueryData<ScenarioVersionListResponse>(["scenario-versions", created.id], {
@@ -213,7 +212,7 @@ function ScenarioEditor({
       if (scenarioId === null) {
         throw new Error("A scenario id is required to save a version.");
       }
-      return addScenarioVersion(apiKey, scenarioId, text);
+      return addScenarioVersion(scenarioId, text);
     },
     onSuccess: (version: ScenarioVersionDetail) => {
       const meta = versionMeta(version);
@@ -271,7 +270,7 @@ function ScenarioEditor({
 
   const latestVersion = scenario ? scenario.latest_version : 0;
 
-  const canSave = validationValid && !isSaving && (mode === "new" || dirty);
+  const canSave = canWrite && validationValid && !isSaving && (mode === "new" || dirty);
 
   const save = useCallback(() => {
     if (!canSave) return;
@@ -329,10 +328,6 @@ function ScenarioEditor({
         ? scenario.name
         : "New scenario";
 
-  const authFailed =
-    (saveError instanceof ApiError && saveError.status === 401) ||
-    (validationQuery.error instanceof ApiError && validationQuery.error.status === 401);
-
   return (
     <>
       <div className={shared.page}>
@@ -377,12 +372,19 @@ function ScenarioEditor({
               loading={isSaving}
               disabled={!canSave}
               onClick={save}
-              title="Save (Ctrl+S)"
+              title={canWrite ? "Save (Ctrl+S)" : "Viewer access is read-only"}
             >
               {mode === "new" ? "Save scenario" : "Save new version"}
             </Button>
           </div>
         </header>
+
+        {!canWrite ? (
+          <p className={styles.readOnlyNotice} role="status">
+            You have viewer access to this project. Editing, validating and saving scenarios
+            requires the member role.
+          </p>
+        ) : null}
 
         {saveError ? (
           <div className={styles.saveError} role="alert">
@@ -404,13 +406,6 @@ function ScenarioEditor({
             ) : null}
             {saveError instanceof ApiError && saveError.requestId ? (
               <p className={shared.errorDetail}>Request {saveError.requestId}</p>
-            ) : null}
-            {authFailed ? (
-              <div className={styles.saveErrorActions}>
-                <Button size="sm" variant="secondary" onClick={disconnect}>
-                  Change API key
-                </Button>
-              </div>
             ) : null}
           </div>
         ) : null}
@@ -434,9 +429,10 @@ function ScenarioEditor({
             </div>
             <textarea
               id="scenario-yaml"
-              className={styles.textarea}
+              className={cx(styles.textarea, !canWrite && styles.textareaReadOnly)}
               value={yaml}
               onChange={handleYamlChange}
+              readOnly={!canWrite}
               spellCheck={false}
               autoCapitalize="off"
               autoCorrect="off"
@@ -456,7 +452,9 @@ function ScenarioEditor({
             <section className={styles.card} aria-label="Scenario validation">
               <div className={styles.cardHead}>
                 <h2 className={styles.cardTitle}>Validation</h2>
-                {yaml.length === 0 ? (
+                {!canWrite ? (
+                  <Badge tone="warning">Read-only</Badge>
+                ) : yaml.length === 0 ? (
                   <Badge tone="neutral">Empty</Badge>
                 ) : overByteLimit ? (
                   <Badge tone="danger" dot>
@@ -484,7 +482,12 @@ function ScenarioEditor({
                 )}
               </div>
 
-              {yaml.length === 0 ? (
+              {!canWrite ? (
+                <p className={styles.statusMessage}>
+                  This project grants you read-only access. The YAML stays runnable, and members and
+                  owners can validate and save new versions.
+                </p>
+              ) : yaml.length === 0 ? (
                 <p className={styles.statusMessage}>
                   Paste or write scenario YAML to validate it. Save is enabled once it is valid.
                 </p>
@@ -525,12 +528,6 @@ function ScenarioEditor({
                     >
                       Retry validation
                     </Button>
-                    {validationQuery.error instanceof ApiError &&
-                    validationQuery.error.status === 401 ? (
-                      <Button size="sm" variant="secondary" onClick={disconnect}>
-                        Change API key
-                      </Button>
-                    ) : null}
                   </div>
                 </>
               ) : validation?.valid && validation.summary ? (
@@ -700,21 +697,19 @@ function ScenarioEditor({
 }
 
 export default function ScenarioEditorPage() {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
   const navigate = useNavigate();
   const { scenarioId } = useParams<{ scenarioId: string }>();
   const isNew = scenarioId === undefined;
 
   const scenarioQuery = useQuery({
     queryKey: ["scenario", scenarioId],
-    queryFn: ({ signal }) => getScenario(apiKey, scenarioId ?? "", signal),
+    queryFn: ({ signal }) => getScenario(scenarioId ?? "", signal),
     enabled: !isNew && Boolean(scenarioId),
   });
 
   const versionsQuery = useQuery({
     queryKey: ["scenario-versions", scenarioId],
-    queryFn: ({ signal }) => listScenarioVersions(apiKey, scenarioId ?? "", signal),
+    queryFn: ({ signal }) => listScenarioVersions(scenarioId ?? "", signal),
     enabled: !isNew && Boolean(scenarioId),
   });
 
@@ -743,7 +738,7 @@ export default function ScenarioEditorPage() {
     const title = isNotFound
       ? "Scenario not found"
       : authFailed
-        ? "API key rejected"
+        ? "Session expired"
         : "Couldn't load this scenario";
     const detail = isNotFound
       ? "This scenario does not exist in the connected project, or the id is wrong."
@@ -775,11 +770,6 @@ export default function ScenarioEditorPage() {
                 Retry
               </Button>
             )}
-            {authFailed ? (
-              <Button size="sm" variant="secondary" onClick={disconnect}>
-                Change API key
-              </Button>
-            ) : null}
           </div>
         </div>
       </div>

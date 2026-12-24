@@ -20,21 +20,19 @@ function trendQuery(params: ListTrendsParams): string {
 }
 
 export function listTrends(
-  apiKey: string,
   params: ListTrendsParams = {},
   signal?: AbortSignal,
 ): Promise<TrendListResponse> {
-  return requestJson<TrendListResponse>(`/v1/trends${trendQuery(params)}`, { apiKey, signal });
+  return requestJson<TrendListResponse>(`/v1/trends${trendQuery(params)}`, { signal });
 }
 
 export function getScenarioTrends(
-  apiKey: string,
   scenarioId: string,
   params: ScenarioTrendsParams = {},
   signal?: AbortSignal,
 ): Promise<ScenarioTrendsResponse> {
   return requestJson<ScenarioTrendsResponse>(
     `/v1/scenarios/${encodeURIComponent(scenarioId)}/trends${trendQuery(params)}`,
-    { apiKey, signal },
+    { signal },
   );
 }

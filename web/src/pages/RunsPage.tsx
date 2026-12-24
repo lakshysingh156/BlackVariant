@@ -7,7 +7,6 @@ import { listRuns } from "../api/runs";
 import type { VerdictFilter } from "../api/types";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { Button, DropdownMenu, DropdownTrigger, Table, TBody, Td, Th, THead, Tr } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
 import { cx } from "../lib/cx";
 import { formatTimestampParts, pluralize, shortId } from "../lib/format";
 import { VERDICT_LABELS, VERDICT_ORDER } from "../lib/verdict";
@@ -23,7 +22,7 @@ const FILTERS: readonly { id: VerdictFilter; label: string }[] = [
 
 function errorTitle(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "API key rejected";
+    if (error.status === 401) return "Session expired";
     if (error.status === 0) return "API unreachable";
     return "Couldn't load runs";
   }
@@ -45,8 +44,6 @@ function countClass(count: number, tone: "danger" | "warning" | "accent"): strin
 }
 
 export default function RunsPage() {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
   const [filter, setFilter] = useState<VerdictFilter>("all");
   const [order, setOrder] = useState<SortOrder>("newest");
 
@@ -54,7 +51,6 @@ export default function RunsPage() {
     queryKey: ["runs", { verdict: filter, order }],
     queryFn: ({ pageParam, signal }) =>
       listRuns(
-        apiKey,
         {
           limit: PAGE_SIZE,
           cursor: pageParam,
@@ -68,7 +64,6 @@ export default function RunsPage() {
   });
 
   const runs = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const authFailed = query.error instanceof ApiError && query.error.status === 401;
   const error = query.error;
   const sortLabel = order === "newest" ? "Newest first" : "Oldest first";
 
@@ -149,11 +144,6 @@ export default function RunsPage() {
               <Button size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
                 Retry
               </Button>
-              {authFailed ? (
-                <Button size="sm" variant="secondary" onClick={disconnect}>
-                  Change API key
-                </Button>
-              ) : null}
             </div>
           </div>
         ) : runs.length === 0 ? (

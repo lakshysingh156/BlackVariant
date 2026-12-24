@@ -11,6 +11,7 @@ const RunDetailPage = lazy(() => import("./pages/RunDetailPage"));
 const ScenariosPage = lazy(() => import("./pages/ScenariosPage"));
 const ScenarioEditorPage = lazy(() => import("./pages/ScenarioEditorPage"));
 const ScenarioTrendsPage = lazy(() => import("./pages/ScenarioTrendsPage"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage"));
 const TrendsPage = lazy(() => import("./pages/TrendsPage"));
 
 const router = createBrowserRouter([
@@ -31,6 +32,7 @@ const router = createBrowserRouter([
       { path: "scenarios/:scenarioId", element: <ScenarioEditorPage /> },
       { path: "scenarios/:scenarioId/trends", element: <ScenarioTrendsPage /> },
       { path: "trends", element: <TrendsPage /> },
+      { path: "settings", element: <SettingsPage /> },
     ],
   },
   {

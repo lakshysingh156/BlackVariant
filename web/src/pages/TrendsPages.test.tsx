@@ -4,7 +4,8 @@ import { Route } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import {
-  fetchAuthHeader,
+  fetchHeader,
+  PROJECT_ID,
   fetchUrl,
   jsonResponse,
   makeScenarioSummary,
@@ -18,8 +19,6 @@ import {
   RUN_ID_TWO,
   SCENARIO_ID,
   SCENARIO_ID_TWO,
-  setStoredApiKey,
-  TEST_API_KEY,
 } from "../test/console";
 import ScenarioTrendsPage from "./ScenarioTrendsPage";
 import TrendsPage from "./TrendsPage";
@@ -118,7 +117,6 @@ const improvedPoint = makeTrendPoint({
 
 describe("TrendsPage", () => {
   it("shows tracked scenarios with latest verdict, totals, and a recent verdict strip", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const first = makeTrendSummary({
       scenario: makeScenarioSummary({
@@ -165,7 +163,8 @@ describe("TrendsPage", () => {
     expect(screen.getByText("Loading trends")).toBeTruthy();
     const [firstInput, firstInit] = fetchMock.mock.calls[0] ?? [];
     expect(fetchUrl(firstInput as RequestInfo | URL)).toBe("/v1/trends?limit=25");
-    expect(fetchAuthHeader(firstInit)).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(firstInit, "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(firstInit, "Authorization")).toBeNull();
 
     resolveResponse(jsonResponse({ items: [first, second], next_cursor: null }));
 
@@ -219,7 +218,6 @@ describe("TrendsPage", () => {
   });
 
   it("paginates tracked scenarios and returns to scenarios from the empty state", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const first = makeTrendSummary({
       scenario: makeScenarioSummary({ id: SCENARIO_ID, name: "billing refund" }),
@@ -250,7 +248,6 @@ describe("TrendsPage", () => {
   });
 
   it("shows an error with request id and retries into the empty state", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async () => {
       if (fetchMock.mock.calls.length === 1) {
@@ -290,7 +287,6 @@ describe("ScenarioTrendsPage", () => {
   }
 
   it("shows scenario totals, recent verdict strip, and full verdict history", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     let resolveResponse: (response: Response) => void = () => {};
     const fetchMock = mockFetch(
@@ -308,7 +304,8 @@ describe("ScenarioTrendsPage", () => {
     expect(fetchUrl(firstInput as RequestInfo | URL)).toBe(
       `/v1/scenarios/${SCENARIO_ID}/trends?limit=25`,
     );
-    expect(fetchAuthHeader(firstInit)).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(firstInit, "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(firstInit, "Authorization")).toBeNull();
 
     resolveResponse(
       jsonResponse({
@@ -387,7 +384,6 @@ describe("ScenarioTrendsPage", () => {
   });
 
   it("paginates older verdicts", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
       const params = new URL(fetchUrl(input), "http://localhost").searchParams;
@@ -423,7 +419,6 @@ describe("ScenarioTrendsPage", () => {
   });
 
   it("keeps loaded verdicts when loading an older page fails and retries in place", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     let olderAttempts = 0;
     const fetchMock = mockFetch(async (input) => {
@@ -474,7 +469,6 @@ describe("ScenarioTrendsPage", () => {
   });
 
   it("shows an empty history state with CLI guidance and opens the scenario", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () =>
       jsonResponse({
@@ -502,7 +496,6 @@ describe("ScenarioTrendsPage", () => {
   });
 
   it("shows a not-found state for a missing scenario", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () =>
       problemResponse(404, "Scenario Not Found", {

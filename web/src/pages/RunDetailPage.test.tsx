@@ -4,7 +4,8 @@ import { Route } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  fetchAuthHeader,
+  fetchHeader,
+  PROJECT_ID,
   fetchUrl,
   jsonResponse,
   makeRunDetail,
@@ -12,7 +13,6 @@ import {
   mockFetch,
   problemResponse,
   renderConsole,
-  setStoredApiKey,
 } from "../test/console";
 import RunDetailPage from "./RunDetailPage";
 
@@ -82,7 +82,6 @@ function detailRoutes() {
 
 describe("RunDetailPage", () => {
   it("shows a loading state, then the run summary and per-scenario verdicts", async () => {
-    setStoredApiKey();
     const fetchMock = mockFetch(async () => jsonResponse(run));
 
     renderConsole(`/runs/${run.id}`, detailRoutes());
@@ -96,7 +95,8 @@ describe("RunDetailPage", () => {
     expect(screen.getByText("prompt-v2 · created Dec 22, 2026, 10:00 UTC")).toBeTruthy();
     const [input, init] = fetchMock.mock.calls[0] ?? [];
     expect(fetchUrl(input as RequestInfo | URL)).toBe(`/v1/runs/${run.id}`);
-    expect(fetchAuthHeader(init)).toBe("Bearer bv_test_key_1234");
+    expect(fetchHeader(init, "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(init, "Authorization")).toBeNull();
 
     const table = screen.getByRole("table", { name: "Verdicts" });
     expect(screen.getByText("4 of 4 scenarios")).toBeTruthy();
@@ -137,7 +137,6 @@ describe("RunDetailPage", () => {
   });
 
   it("filters verdicts client-side without refetching", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async () => jsonResponse(run));
 
@@ -166,7 +165,6 @@ describe("RunDetailPage", () => {
   });
 
   it("shows a filtered empty state and restores all verdicts", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const singleRun = makeRunDetail({
       name: "single scenario run",
@@ -195,7 +193,6 @@ describe("RunDetailPage", () => {
   });
 
   it("downloads the run verdicts as an authenticated CSV file", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const csv = "run_name,scenario_name\ncheckout prompt v2,billing refund\n";
     const fetchMock = mockFetch(async (input) => {
@@ -243,7 +240,8 @@ describe("RunDetailPage", () => {
       expect(revokeObjectURL).toHaveBeenCalledWith("blob:bv-export");
       const [input, init] = fetchMock.mock.calls[1] ?? [];
       expect(fetchUrl(input as RequestInfo | URL)).toBe(`/v1/runs/${run.id}/export.csv`);
-      expect(fetchAuthHeader(init)).toBe("Bearer bv_test_key_1234");
+      expect(fetchHeader(init, "X-BV-Project-ID")).toBe(PROJECT_ID);
+      expect(fetchHeader(init, "Authorization")).toBeNull();
     } finally {
       clickSpy.mockRestore();
       delete (URL as Partial<typeof URL>).createObjectURL;
@@ -252,7 +250,6 @@ describe("RunDetailPage", () => {
   });
 
   it("surfaces a CSV export failure without losing the run view", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async (input) => {
       const url = fetchUrl(input as RequestInfo | URL);
@@ -274,7 +271,6 @@ describe("RunDetailPage", () => {
   });
 
   it("shows a not-found state with a way back to runs", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () =>
       problemResponse(404, "Run Not Found", {

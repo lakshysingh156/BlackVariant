@@ -9,7 +9,6 @@ export interface ListRunsParams {
 }
 
 export function listRuns(
-  apiKey: string,
   params: ListRunsParams = {},
   signal?: AbortSignal,
 ): Promise<RunListResponse> {
@@ -19,25 +18,24 @@ export function listRuns(
   if (params.verdict) search.set("verdict", params.verdict);
   if (params.order) search.set("order", params.order);
   const query = search.toString();
-  return requestJson<RunListResponse>(`/v1/runs${query ? `?${query}` : ""}`, { apiKey, signal });
+  return requestJson<RunListResponse>(`/v1/runs${query ? `?${query}` : ""}`, { signal });
 }
 
-export function getRun(apiKey: string, runId: string, signal?: AbortSignal): Promise<RunDetail> {
-  return requestJson<RunDetail>(`/v1/runs/${encodeURIComponent(runId)}`, { apiKey, signal });
+export function getRun(runId: string, signal?: AbortSignal): Promise<RunDetail> {
+  return requestJson<RunDetail>(`/v1/runs/${encodeURIComponent(runId)}`, { signal });
 }
 
 export function getRunScenarioComparison(
-  apiKey: string,
   runId: string,
   scenarioId: string,
   signal?: AbortSignal,
 ): Promise<RunScenarioComparison> {
   return requestJson<RunScenarioComparison>(
     `/v1/runs/${encodeURIComponent(runId)}/scenarios/${encodeURIComponent(scenarioId)}`,
-    { apiKey, signal },
+    { signal },
   );
 }
 
-export function exportRunCsv(apiKey: string, runId: string, signal?: AbortSignal): Promise<string> {
-  return requestText(`/v1/runs/${encodeURIComponent(runId)}/export.csv`, { apiKey, signal });
+export function exportRunCsv(runId: string, signal?: AbortSignal): Promise<string> {
+  return requestText(`/v1/runs/${encodeURIComponent(runId)}/export.csv`, { signal });
 }

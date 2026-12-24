@@ -4,7 +4,8 @@ import { Route } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
 import {
-  fetchAuthHeader,
+  fetchHeader,
+  PROJECT_ID,
   fetchUrl,
   jsonResponse,
   makeScenarioSummary,
@@ -13,8 +14,7 @@ import {
   renderConsole,
   SCENARIO_ID,
   SCENARIO_ID_TWO,
-  setStoredApiKey,
-  TEST_API_KEY,
+  sessionWithRole,
 } from "../test/console";
 import ScenariosPage from "./ScenariosPage";
 
@@ -54,7 +54,6 @@ const cancelScenario = makeScenarioSummary({
 
 describe("ScenariosPage", () => {
   it("shows a loading state, then dense scenario rows with editor and trends links", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     let resolveResponse: (response: Response) => void = () => {};
     const fetchMock = mockFetch(
@@ -70,7 +69,8 @@ describe("ScenariosPage", () => {
     expect(screen.getByRole("status").getAttribute("aria-busy")).toBe("true");
     const [firstInput, firstInit] = fetchMock.mock.calls[0] ?? [];
     expect(fetchUrl(firstInput as RequestInfo | URL)).toBe("/v1/scenarios?limit=25&order=newest");
-    expect(fetchAuthHeader(firstInit)).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(firstInit, "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(firstInit, "Authorization")).toBeNull();
 
     resolveResponse(jsonResponse({ items: [refundScenario, cancelScenario], next_cursor: null }));
 
@@ -109,7 +109,6 @@ describe("ScenariosPage", () => {
   });
 
   it("filters by tag with server params and resets an empty filtered view", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
       const params = new URL(fetchUrl(input), "http://localhost").searchParams;
@@ -147,7 +146,6 @@ describe("ScenariosPage", () => {
   });
 
   it("paginates with the cursor and appends scenarios", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
       const params = new URL(fetchUrl(input), "http://localhost").searchParams;
@@ -171,7 +169,6 @@ describe("ScenariosPage", () => {
   });
 
   it("shows an empty project state and an error state with retry", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     const fetchMock = mockFetch(async () => {
       if (fetchMock.mock.calls.length === 1) {
@@ -202,5 +199,16 @@ describe("ScenariosPage", () => {
     await user.click(screen.getByRole("button", { name: "Retry" }));
     expect(await screen.findByRole("table", { name: "Scenarios" })).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows viewers a read-only state without creation actions", async () => {
+    mockFetch(async () => jsonResponse({ items: [refundScenario], next_cursor: null }));
+
+    renderConsole("/scenarios", scenarioRoutes(), { session: sessionWithRole("viewer") });
+
+    const table = await screen.findByRole("table", { name: "Scenarios" });
+    expect(within(table).getByText("billing refund")).toBeTruthy();
+    expect(screen.getByText("Viewer · read-only")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "New scenario" })).toBeNull();
   });
 });

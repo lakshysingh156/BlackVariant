@@ -1,7 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 
-const API_KEY = "bv_e2e_key_1234";
-const PROJECT_ID = "0190f3a0-0000-7000-8000-000000000000";
+import { E2E_CSRF_TOKEN, E2E_ME, E2E_PROJECT_ID, mockAuthenticatedSession } from "./auth";
+
+const PROJECT_ID = E2E_PROJECT_ID;
 const RUN_ID = "0190f3a0-0000-7000-8000-000000000001";
 const RUN_ID_PASS = "0190f3a0-0000-7000-8000-000000000002";
 const CREATED_AT = "2026-12-22T10:00:00Z";
@@ -156,49 +157,89 @@ function problem(status: number, title: string, detailText: string) {
   };
 }
 
-test("connects with a project key and returns to connect after disconnect", async ({ page }) => {
+test("signs in with email and password and returns to sign-in after sign out", async ({ page }) => {
   const errors = collectErrors(page);
-  await page.route("**/v1/runs**", async (route) => {
-    const auth = route.request().headers()["authorization"];
-    if (auth === `Bearer ${API_KEY}`) {
-      await fulfillJson(route, { items: [regressionSummary], next_cursor: null });
+  let signedIn = false;
+  const seenProjects: (string | undefined)[] = [];
+
+  await page.route("**/v1/auth/**", async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    if (url.pathname === "/v1/auth/me") {
+      if (signedIn) {
+        await fulfillJson(route, E2E_ME);
+      } else {
+        await fulfillJson(route, problem(401, "Unauthorized", "Authentication required."), 401);
+      }
       return;
     }
-    await fulfillJson(route, problem(401, "Unauthorized", "Invalid or revoked API key."), 401);
+    if (url.pathname === "/v1/auth/login" && request.method() === "POST") {
+      const body = request.postDataJSON() as { email?: string; password?: string };
+      if (body.email === "owner@e2e.test" && body.password === "correct-horse-1234") {
+        signedIn = true;
+        await fulfillJson(route, E2E_ME);
+      } else {
+        await fulfillJson(route, problem(401, "Unauthorized", "Invalid email or password."), 401);
+      }
+      return;
+    }
+    if (url.pathname === "/v1/auth/logout" && request.method() === "POST") {
+      expect(request.headers()["x-csrf-token"]).toBe(E2E_CSRF_TOKEN);
+      expect(request.headers()["x-bv-project-id"]).toBe(PROJECT_ID);
+      signedIn = false;
+      await fulfillJson(route, { ok: true });
+      return;
+    }
+    await fulfillJson(route, problem(404, "Not Found", "Unknown auth route."), 404);
+  });
+  await page.route("**/v1/runs**", async (route) => {
+    expect(route.request().headers()["authorization"]).toBeUndefined();
+    seenProjects.push(route.request().headers()["x-bv-project-id"]);
+    await fulfillJson(route, { items: [regressionSummary], next_cursor: null });
   });
 
   await page.goto("/runs");
-  await expect(page.getByRole("heading", { name: "Connect your project" })).toBeVisible();
-  await page.screenshot({ path: "test-results/connect-dark.png", fullPage: true });
+  await expect(page.getByRole("heading", { name: "Sign in to Blackvariant" })).toBeVisible();
+  await page.screenshot({ path: "test-results/sign-in-dark.png", fullPage: true });
 
-  await page.getByLabel("Project API key").fill("bv_wrong");
-  await page.getByRole("button", { name: "Connect" }).click();
-  await expect(page.getByRole("alert")).toContainText("Invalid or revoked API key.");
+  await page.getByLabel("Email").fill("owner@e2e.test");
+  await page.getByLabel("Password").fill("wrong");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toContainText("Invalid email or password.");
 
-  await page.getByLabel("Project API key").fill(API_KEY);
-  await page.getByRole("button", { name: "Connect" }).click();
+  await page.getByLabel("Password").fill("correct-horse-1234");
+  await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
   await expect(page.getByRole("row", { name: /refund-agent regression/ })).toBeVisible();
-  await expect(page.getByText("bv_e2e_k…1234")).toBeVisible();
+  await expect(page.getByText("owner@e2e.test")).toBeVisible();
+  expect(seenProjects.length).toBeGreaterThanOrEqual(1);
+  expect(seenProjects.every((project) => project === PROJECT_ID)).toBe(true);
+  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
 
-  await page.getByRole("button", { name: "Disconnect" }).click();
-  await expect(page.getByRole("heading", { name: "Connect your project" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in to Blackvariant" })).toBeVisible();
+  await expect(page.getByText("Your session ended. Sign in again to continue.")).toHaveCount(0);
   const unexpectedErrors = errors.filter((message) => !message.includes("401 (Unauthorized)"));
   expect(unexpectedErrors).toEqual([]);
 });
 
 test("browses runs, filters verdicts, and opens a run detail", async ({ page }) => {
   const errors = collectErrors(page);
-  const seen: { path: string; auth: string | undefined }[] = [];
+  const seen: {
+    path: string;
+    project: string | undefined;
+    authorization: string | undefined;
+  }[] = [];
 
-  await page.addInitScript((key: string) => {
-    window.sessionStorage.setItem("bv-api-key", key);
-  }, API_KEY);
-
+  await mockAuthenticatedSession(page);
   await page.route("**/v1/runs**", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    seen.push({ path: `${url.pathname}${url.search}`, auth: request.headers()["authorization"] });
+    seen.push({
+      path: `${url.pathname}${url.search}`,
+      project: request.headers()["x-bv-project-id"],
+      authorization: request.headers()["authorization"],
+    });
     if (url.pathname === "/v1/runs") {
       const verdict = url.searchParams.get("verdict");
       const items =
@@ -272,16 +313,15 @@ test("browses runs, filters verdicts, and opens a run detail", async ({ page }) 
   await expect(verdictsTable.getByRole("row", { name: /cancel subscription/ })).toBeVisible();
 
   expect(seen.length).toBeGreaterThanOrEqual(4);
-  expect(seen.every((entry) => entry.auth === `Bearer ${API_KEY}`)).toBe(true);
+  expect(seen.every((entry) => entry.project === PROJECT_ID)).toBe(true);
+  expect(seen.every((entry) => entry.authorization === undefined)).toBe(true);
   expect(errors).toEqual([]);
 });
 
 test("runs layout stays within the viewport at tablet width", async ({ page }) => {
   const errors = collectErrors(page);
   await page.setViewportSize({ width: 820, height: 900 });
-  await page.addInitScript((key: string) => {
-    window.sessionStorage.setItem("bv-api-key", key);
-  }, API_KEY);
+  await mockAuthenticatedSession(page);
   await page.route("**/v1/runs**", async (route) => {
     await fulfillJson(route, { items: [regressionSummary, passSummary], next_cursor: null });
   });

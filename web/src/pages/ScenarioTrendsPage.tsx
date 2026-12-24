@@ -6,7 +6,6 @@ import { getScenarioTrends } from "../api/trends";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { VerdictStrip } from "../components/VerdictStrip";
 import { Badge, Button, Table, TBody, Td, Th, THead, Tr } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
 import { cx } from "../lib/cx";
 import {
   formatNoiseMargin,
@@ -25,7 +24,7 @@ const STRIP_LIMIT = 20;
 
 function errorTitle(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "API key rejected";
+    if (error.status === 401) return "Session expired";
     if (error.status === 404) return "Scenario not found";
     if (error.status === 0) return "API unreachable";
   }
@@ -44,14 +43,12 @@ function errorDetail(error: unknown): string {
 
 export default function ScenarioTrendsPage() {
   const { scenarioId = "" } = useParams<{ scenarioId: string }>();
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
   const navigate = useNavigate();
 
   const query = useInfiniteQuery({
     queryKey: ["scenario-trends", scenarioId],
     queryFn: ({ pageParam, signal }) =>
-      getScenarioTrends(apiKey, scenarioId, { limit: PAGE_SIZE, cursor: pageParam }, signal),
+      getScenarioTrends(scenarioId, { limit: PAGE_SIZE, cursor: pageParam }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     enabled: scenarioId.length > 0,
@@ -60,7 +57,6 @@ export default function ScenarioTrendsPage() {
   const firstPage = query.data?.pages[0];
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
   const error = query.error;
-  const authFailed = error instanceof ApiError && error.status === 401;
   const notFound = error instanceof ApiError && error.status === 404;
 
   if (query.isPending) {
@@ -125,11 +121,6 @@ export default function ScenarioTrendsPage() {
                   Retry
                 </Button>
               )}
-              {authFailed ? (
-                <Button size="sm" variant="secondary" onClick={disconnect}>
-                  Change API key
-                </Button>
-              ) : null}
             </div>
           </div>
         </section>

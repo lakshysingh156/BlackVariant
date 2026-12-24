@@ -5,7 +5,8 @@ import { describe, expect, it } from "vitest";
 
 import type { ModelCallStep, RunItemDetail, ToolCallStep } from "../api/types";
 import {
-  fetchAuthHeader,
+  fetchHeader,
+  PROJECT_ID,
   fetchUrl,
   jsonResponse,
   makeRunSummary,
@@ -14,8 +15,6 @@ import {
   problemResponse,
   renderConsole,
   SCENARIO_ID,
-  setStoredApiKey,
-  TEST_API_KEY,
 } from "../test/console";
 import ComparePage from "./ComparePage";
 
@@ -226,7 +225,6 @@ function compareRoutes() {
 
 describe("ComparePage", () => {
   it("shows verdict summary, selected repeats, checks, tool diff, and expandable steps", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     let resolveResponse: (response: Response) => void = () => {};
     const fetchMock = mockFetch(
@@ -243,7 +241,8 @@ describe("ComparePage", () => {
     expect(fetchUrl(firstInput as RequestInfo | URL)).toBe(
       `/v1/runs/${RUN_ID}/scenarios/${SCENARIO_ID}`,
     );
-    expect(fetchAuthHeader(firstInit)).toBe(`Bearer ${TEST_API_KEY}`);
+    expect(fetchHeader(firstInit, "X-BV-Project-ID")).toBe(PROJECT_ID);
+    expect(fetchHeader(firstInit, "Authorization")).toBeNull();
 
     resolveResponse(jsonResponse(comparison));
 
@@ -336,7 +335,6 @@ describe("ComparePage", () => {
   });
 
   it("lets the reviewer select a passing candidate repeat and recomputes the evidence", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () => jsonResponse(comparison));
 
@@ -368,7 +366,6 @@ describe("ComparePage", () => {
   });
 
   it("shows a not-found state with a way back to runs", async () => {
-    setStoredApiKey();
     const user = userEvent.setup();
     mockFetch(async () =>
       problemResponse(404, "Scenario Comparison Not Found", {

@@ -6,7 +6,7 @@ import { listTrends } from "../api/trends";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { VerdictStrip } from "../components/VerdictStrip";
 import { Button, Table, TBody, Td, Th, THead, Tr } from "../design";
-import { useAuth, useRequiredApiKey } from "../lib/auth";
+import { useAuth } from "../lib/auth";
 import { cx } from "../lib/cx";
 import { formatTimestampParts, pluralize, shortId } from "../lib/format";
 import { VERDICT_LABELS } from "../lib/verdict";
@@ -17,7 +17,7 @@ const PAGE_SIZE = 25;
 
 function errorTitle(error: unknown): string {
   if (error instanceof ApiError) {
-    if (error.status === 401) return "API key rejected";
+    if (error.status === 401) return "Session expired";
     if (error.status === 0) return "API unreachable";
   }
   return "Couldn't load trends";
@@ -36,20 +36,17 @@ function countClass(count: number, tone: "danger" | "warning" | "accent"): strin
 }
 
 export default function TrendsPage() {
-  const apiKey = useRequiredApiKey();
-  const { disconnect } = useAuth();
+  const { canWrite } = useAuth();
   const navigate = useNavigate();
 
   const query = useInfiniteQuery({
     queryKey: ["trends"],
-    queryFn: ({ pageParam, signal }) =>
-      listTrends(apiKey, { limit: PAGE_SIZE, cursor: pageParam }, signal),
+    queryFn: ({ pageParam, signal }) => listTrends({ limit: PAGE_SIZE, cursor: pageParam }, signal),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
 
   const items = query.data?.pages.flatMap((page) => page.items) ?? [];
-  const authFailed = query.error instanceof ApiError && query.error.status === 401;
   const error = query.error;
 
   return (
@@ -100,11 +97,6 @@ export default function TrendsPage() {
               <Button size="sm" loading={query.isFetching} onClick={() => void query.refetch()}>
                 Retry
               </Button>
-              {authFailed ? (
-                <Button size="sm" variant="secondary" onClick={disconnect}>
-                  Change API key
-                </Button>
-              ) : null}
             </div>
           </div>
         ) : items.length === 0 ? (
@@ -238,7 +230,7 @@ export default function TrendsPage() {
                       </Td>
                       <Td>
                         <Link to={`/scenarios/${scenario.id}`} className={styles.actionLink}>
-                          Edit YAML
+                          {canWrite ? "Edit YAML" : "View YAML"}
                         </Link>
                       </Td>
                     </Tr>

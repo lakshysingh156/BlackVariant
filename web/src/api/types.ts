@@ -256,3 +256,113 @@ export interface TrendListResponse {
   items: ScenarioTrendSummary[];
   next_cursor: string | null;
 }
+
+export type Role = "owner" | "member" | "viewer";
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  created_at: string;
+}
+
+export interface ProjectAccess {
+  project_id: string;
+  name: string;
+  slug: string;
+  role: Role;
+}
+
+export interface AuthMeResponse {
+  user: AuthUser;
+  projects: ProjectAccess[];
+  active_project_id: string | null;
+  role: Role | null;
+  csrf_token: string;
+}
+
+export interface LogoutResponse {
+  ok: boolean;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  slug: string;
+  kill_switch: boolean;
+  monthly_budget_usd: number | null;
+  max_cost_per_run_usd: number | null;
+  retention_days: number | null;
+  max_concurrent_runs: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectSettings {
+  project: Project;
+  effective_retention_days: number;
+  effective_max_concurrent_runs: number;
+  month_to_date_spend_usd: number;
+}
+
+export interface ProjectSettingsUpdate {
+  kill_switch?: boolean;
+  monthly_budget_usd?: number | null;
+  max_cost_per_run_usd?: number | null;
+  retention_days?: number | null;
+  max_concurrent_runs?: number | null;
+}
+
+export interface RetentionPurgeReport {
+  projects_scanned: number;
+  traces_deleted: number;
+  runs_deleted: number;
+  idempotency_keys_deleted: number;
+  audit_events_deleted: number;
+  sessions_deleted: number;
+}
+
+export interface ProjectMember {
+  user_id: string;
+  email: string;
+  name: string;
+  role: Role;
+  created_at: string;
+}
+
+export interface ProjectMemberListResponse {
+  items: ProjectMember[];
+}
+
+export type ProviderName = "anthropic" | "openai";
+
+export interface ProviderSecret {
+  provider: ProviderName;
+  label: string;
+  key_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProviderSecretListResponse {
+  items: ProviderSecret[];
+}
+
+export interface AuditEvent {
+  id: string;
+  project_id: string | null;
+  actor_type: "user" | "api_key" | "system";
+  actor_user_id: string | null;
+  actor_api_key_id: string | null;
+  action: string;
+  target_type: string | null;
+  target_id: string | null;
+  metadata: Record<string, JsonValue>;
+  request_id: string | null;
+  created_at: string;
+}
+
+export interface AuditListResponse {
+  items: AuditEvent[];
+  next_cursor: string | null;
+}
