@@ -14,8 +14,39 @@ ROOT = Path(__file__).resolve().parents[2]
 BACKUP = ROOT / "scripts" / "backup-postgres.sh"
 RESTORE = ROOT / "scripts" / "restore-postgres.sh"
 
-BASH = shutil.which("bash")
-pytestmark = pytest.mark.skipif(BASH is None, reason="bash is required to test shell scripts")
+
+def _find_usable_bash() -> str | None:
+    candidates: list[str] = []
+    if os.name == "nt":
+        for git_bash in (
+            r"C:\Program Files\Git\bin\bash.exe",
+            r"C:\Program Files\Git\usr\bin\bash.exe",
+            r"C:\Program Files (x86)\Git\bin\bash.exe",
+        ):
+            if Path(git_bash).is_file():
+                candidates.append(git_bash)
+    which_bash = shutil.which("bash")
+    if which_bash and which_bash not in candidates:
+        candidates.append(which_bash)
+
+    for candidate in candidates:
+        try:
+            probe = subprocess.run(
+                [candidate, "-c", "exit 0"],
+                capture_output=True,
+                check=False,
+            )
+        except OSError:
+            continue
+        if probe.returncode == 0:
+            return candidate
+    return None
+
+
+BASH = _find_usable_bash()
+pytestmark = pytest.mark.skipif(
+    BASH is None, reason="usable bash is required to test shell scripts"
+)
 
 
 def _bash() -> str:

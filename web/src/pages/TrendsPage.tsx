@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { listTrends } from "../api/trends";
 import { VerdictBadge } from "../components/VerdictBadge";
+import { TrendSparkline } from "../components/TrendSparkline";
 import { VerdictStrip } from "../components/VerdictStrip";
 import { Button, Table, TBody, Td, Th, THead, Tr } from "../design";
 import { useAuth } from "../lib/auth";
@@ -227,6 +228,7 @@ export default function TrendsPage() {
                             {shortId(scenario.id)} · v{scenario.latest_version}
                           </span>
                           <div className={styles.stripLine}>
+                            <TrendSparkline points={entry.recent} />
                             <VerdictStrip
                               label={`Verdict history for ${scenario.name}`}
                               points={entry.recent.map((point) => ({

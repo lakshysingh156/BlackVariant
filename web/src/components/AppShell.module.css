@@ -140,6 +140,45 @@
   outline-offset: 1px;
 }
 
+.commandTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-2);
+  width: 100%;
+  height: 30px;
+  margin-bottom: var(--bv-space-4);
+  padding: 0 var(--bv-space-2);
+  border: var(--bv-border-width) solid var(--bv-border);
+  border-radius: var(--bv-radius-md);
+  background: var(--bv-bg);
+  color: var(--bv-subtle);
+  font-family: inherit;
+  font-size: var(--bv-text-xs);
+  cursor: pointer;
+  transition:
+    background-color var(--bv-duration-fast) var(--bv-ease),
+    border-color var(--bv-duration-fast) var(--bv-ease),
+    color var(--bv-duration-fast) var(--bv-ease);
+}
+
+.commandTrigger:hover {
+  background: var(--bv-surface-2);
+  border-color: var(--bv-border-strong);
+  color: var(--bv-fg);
+}
+
+.commandTrigger:focus-visible {
+  outline: 2px solid var(--bv-focus-ring);
+  outline-offset: 1px;
+}
+
+.commandTriggerLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .projectSlug {
   overflow: hidden;
   color: var(--bv-subtle);

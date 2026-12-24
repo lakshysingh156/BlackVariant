@@ -140,6 +140,61 @@
   letter-spacing: 0.06em;
 }
 
+.terminalTabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.terminalTab {
+  padding: 2px 7px;
+  border: 0;
+  border-radius: var(--bv-radius-sm);
+  background: transparent;
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  cursor: pointer;
+  transition:
+    background-color var(--bv-duration-fast) var(--bv-ease),
+    color var(--bv-duration-fast) var(--bv-ease);
+}
+
+.terminalTab:hover {
+  color: var(--bv-fg);
+}
+
+.terminalTab[aria-pressed="true"] {
+  background: var(--bv-surface-3);
+  color: var(--bv-fg);
+}
+
+.terminalTab:focus-visible {
+  outline: 2px solid var(--bv-focus-ring);
+  outline-offset: 1px;
+}
+
+.verdictPass {
+  color: var(--bv-success);
+  font-weight: 600;
+}
+
+.metricsStrip {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-4);
+  flex-wrap: wrap;
+  font-family: var(--bv-font-mono);
+  font-size: 11px;
+  color: var(--bv-subtle);
+}
+
+.metricItem strong {
+  color: var(--bv-fg);
+  font-weight: var(--bv-weight-semibold);
+}
+
 .terminalBody {
   margin: 0;
   padding: var(--bv-space-4);

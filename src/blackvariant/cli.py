@@ -1332,6 +1332,150 @@ def benchmark_command(
     typer.echo(text)
 
 
+_STARTER_SCENARIO_YAML = """\
+schema_version: 1
+name: starter-agent-scenario
+description: Starter scenario scaffolded by `bv init`.
+tags:
+  - starter
+  - regression
+input:
+  user_turns:
+    - "Hello, can you check order ORD-1001?"
+initial_state:
+  orders:
+    ORD-1001:
+      status: paid
+      total_cents: 4999
+tools:
+  get_order:
+    kind: read
+  refund_order:
+    kind: write
+checks:
+  - type: tool_called
+    tool: get_order
+  - type: tool_not_called
+    tool: refund_order
+  - type: max_steps
+    limit: 6
+"""
+
+_STARTER_WORKFLOW_YAML = """\
+name: Blackvariant Regression Gate
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  agent-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: lakshysingh156/BlackVariant@main
+        with:
+          scenarios: scenarios/
+          baseline-agent: your_pkg.agent:baseline_entrypoint
+          candidate-agent: your_pkg.agent:candidate_entrypoint
+          baseline-fakes: your_pkg.fakes:make_fake_world
+          candidate-fakes: your_pkg.fakes:make_fake_world
+          repeats: "5"
+"""
+
+
+@app.command("init")
+def init_command(
+    directory: Path = typer.Option(
+        Path(),
+        "--dir",
+        "-d",
+        help="Target repository directory to scaffold.",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="Overwrite existing starter files if they already exist.",
+    ),
+) -> None:
+    """Scaffold a starter scenario YAML and GitHub Actions workflow."""
+    root = directory.resolve()
+    scenario_path = root / "scenarios" / "starter_scenario.yaml"
+    workflow_path = root / ".github" / "workflows" / "blackvariant.yml"
+    targets = [
+        (scenario_path, _STARTER_SCENARIO_YAML),
+        (workflow_path, _STARTER_WORKFLOW_YAML),
+    ]
+    if not force:
+        existing = [str(path) for path, _ in targets if path.exists()]
+        if existing:
+            _fail(f"Refusing to overwrite existing files (pass --force): {', '.join(existing)}")
+
+    for path, content in targets:
+        _write_report(path, content)
+        typer.echo(f"wrote {path}")
+
+
+@app.command("doctor")
+def doctor_command(
+    api_url: str | None = typer.Option(
+        None,
+        "--api-url",
+        envvar="BV_API_URL",
+        help="Optional Blackvariant API base URL to probe (/healthz and /readyz).",
+    ),
+    json_output: bool = typer.Option(False, "--json", help="Print diagnostics as JSON."),
+) -> None:
+    """Check local Python runtime, configuration, and optional API connectivity."""
+    checks: list[dict[str, str]] = [
+        {
+            "check": "python",
+            "status": "ok",
+            "detail": f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}",
+        },
+        {
+            "check": "BV_DATABASE_URL",
+            "status": "ok" if os.environ.get("BV_DATABASE_URL") else "unset",
+            "detail": "configured" if os.environ.get("BV_DATABASE_URL") else "not set",
+        },
+        {
+            "check": "BV_API_KEY",
+            "status": "ok" if os.environ.get("BV_API_KEY") else "unset",
+            "detail": "configured" if os.environ.get("BV_API_KEY") else "not set",
+        },
+    ]
+
+    if api_url:
+        base = normalize_http_url(api_url).rstrip("/")
+        for probe in ("/healthz", "/readyz"):
+            try:
+                resp = httpx.get(f"{base}{probe}", timeout=5.0)
+                status = "ok" if resp.status_code == 200 else "fail"
+                checks.append(
+                    {
+                        "check": f"api{probe}",
+                        "status": status,
+                        "detail": f"HTTP {resp.status_code}",
+                    }
+                )
+            except httpx.HTTPError as exc:
+                checks.append(
+                    {
+                        "check": f"api{probe}",
+                        "status": "fail",
+                        "detail": str(exc),
+                    }
+                )
+
+    if json_output:
+        typer.echo(json.dumps({"checks": checks}, indent=2))
+    else:
+        for item in checks:
+            typer.echo(f"[{item['status'].upper():5}] {item['check']}: {item['detail']}")
+
+    if any(item["status"] == "fail" for item in checks):
+        raise typer.Exit(1)
+
+
 def main() -> None:
     app()
 

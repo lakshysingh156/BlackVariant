@@ -35,6 +35,7 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [terminalTab, setTerminalTab] = useState<"compare" | "ci" | "guard">("compare");
   const formErrorId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -78,20 +79,77 @@ export function LoginScreen() {
                 </li>
               ))}
             </ul>
-            <div className={styles.terminal} aria-hidden="true">
+            <div className={styles.terminal}>
               <div className={styles.terminalBar}>
-                <span className={styles.terminalDot} />
-                <span className={styles.terminalDot} />
-                <span className={styles.terminalDot} />
-                <span className={styles.terminalTitle}>replay · compare</span>
+                <span className={styles.terminalDot} aria-hidden="true" />
+                <span className={styles.terminalDot} aria-hidden="true" />
+                <span className={styles.terminalDot} aria-hidden="true" />
+                <span className={styles.terminalTitle}>replay · {terminalTab}</span>
+                <div className={styles.terminalTabs} role="group" aria-label="CLI preview">
+                  <button
+                    type="button"
+                    className={styles.terminalTab}
+                    aria-pressed={terminalTab === "compare"}
+                    onClick={() => setTerminalTab("compare")}
+                  >
+                    compare
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.terminalTab}
+                    aria-pressed={terminalTab === "ci"}
+                    onClick={() => setTerminalTab("ci")}
+                  >
+                    ci
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.terminalTab}
+                    aria-pressed={terminalTab === "guard"}
+                    onClick={() => setTerminalTab("guard")}
+                  >
+                    guard
+                  </button>
+                </div>
               </div>
-              <pre className={styles.terminalBody}>
-                <span className={styles.prompt}>$</span> bv compare scenario.yaml \{"\n"}
-                {"  "}--baseline-agent pkg:baseline \{"\n"}
-                {"  "}--candidate-agent pkg:candidate{"\n\n"}
-                <span className={styles.verdict}>REGRESSION</span> refund_duplicate_guard{"\n"}
-                <span className={styles.muted}>3/5 baseline pass → 1/5 candidate pass</span>
-              </pre>
+              {terminalTab === "compare" ? (
+                <pre className={styles.terminalBody}>
+                  <span className={styles.prompt}>$</span> bv compare scenario.yaml \{"\n"}
+                  {"  "}--baseline-agent pkg:baseline \{"\n"}
+                  {"  "}--candidate-agent pkg:candidate{"\n\n"}
+                  <span className={styles.verdict}>REGRESSION</span> refund_duplicate_guard{"\n"}
+                  <span className={styles.muted}>3/5 baseline pass → 1/5 candidate pass</span>
+                </pre>
+              ) : terminalTab === "ci" ? (
+                <pre className={styles.terminalBody}>
+                  <span className={styles.prompt}>$</span> bv ci scenarios/ --markdown pr.md
+                  {"\n\n"}
+                  <span className={styles.verdictPass}>PASS</span> 19 scenarios ·{" "}
+                  <span className={styles.verdict}>1 REGRESSION</span>
+                  {"\n"}
+                  <span className={styles.muted}>
+                    PR comment updated · exit 1 (release blocked)
+                  </span>
+                </pre>
+              ) : (
+                <pre className={styles.terminalBody}>
+                  <span className={styles.prompt}>$</span> bv benchmark{"\n\n"}
+                  <span className={styles.verdictPass}>100%</span> detection (120/120 regressions)
+                  {"\n"}
+                  <span className={styles.muted}>0.0% false alarms · 0 real side effects</span>
+                </pre>
+              )}
+            </div>
+            <div className={styles.metricsStrip}>
+              <span className={styles.metricItem}>
+                <strong>240</strong> benchmark cases
+              </span>
+              <span className={styles.metricItem}>
+                <strong>0</strong> live side effects
+              </span>
+              <span className={styles.metricItem}>
+                <strong>4</strong> report formats
+              </span>
             </div>
           </section>
 

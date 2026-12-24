@@ -6,6 +6,7 @@ import { AuthProvider } from "./lib/auth";
 
 const ComparePage = lazy(() => import("./pages/ComparePage"));
 const DesignLanguage = lazy(() => import("./pages/DesignLanguage"));
+const OverviewPage = lazy(() => import("./pages/OverviewPage"));
 const RunsPage = lazy(() => import("./pages/RunsPage"));
 const RunDetailPage = lazy(() => import("./pages/RunDetailPage"));
 const ScenariosPage = lazy(() => import("./pages/ScenariosPage"));
@@ -24,6 +25,7 @@ const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <Navigate to="/runs" replace /> },
+      { path: "overview", element: <OverviewPage /> },
       { path: "runs", element: <RunsPage /> },
       { path: "runs/:runId", element: <RunDetailPage /> },
       { path: "runs/:runId/scenarios/:scenarioId", element: <ComparePage /> },

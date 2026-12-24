@@ -1,5 +1,5 @@
 import { Suspense, useEffect, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import type { ProjectAccess, Role } from "../api/types";
 import {
@@ -9,9 +9,11 @@ import {
   Button,
   DropdownMenu,
   DropdownTrigger,
+  Kbd,
   LayersIcon,
   LogOutIcon,
   SlidersIcon,
+  TerminalIcon,
   ThemeToggle,
   TrendingUpIcon,
   Wordmark,
@@ -20,6 +22,7 @@ import { useAuth } from "../lib/auth";
 import { cx } from "../lib/cx";
 import shared from "../styles/console.module.css";
 import styles from "./AppShell.module.css";
+import { CommandPalette } from "./CommandPalette";
 import { ConsoleBackdrop } from "./ConsoleBackdrop";
 import { LoginScreen } from "./LoginScreen";
 
@@ -167,17 +170,60 @@ export function AppShell() {
     signOut,
     guest,
     showSignIn,
+    canWrite,
   } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const mainRef = useRef<HTMLElement>(null);
   const previousPathnameRef = useRef(location.pathname);
   const [signingOut, setSigningOut] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
 
   useEffect(() => {
     if (previousPathnameRef.current === location.pathname) return;
     previousPathnameRef.current = location.pathname;
     mainRef.current?.focus({ preventScroll: true });
   }, [location.pathname]);
+
+  useEffect(() => {
+    let pendingG = false;
+    let timer: number | null = null;
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "g" && !pendingG) {
+        pendingG = true;
+        if (timer !== null) window.clearTimeout(timer);
+        timer = window.setTimeout(() => {
+          pendingG = false;
+        }, 700);
+        return;
+      }
+      if (pendingG) {
+        pendingG = false;
+        if (timer !== null) window.clearTimeout(timer);
+        if (key === "o") void navigate("/overview");
+        else if (key === "r") void navigate("/runs");
+        else if (key === "s") void navigate("/scenarios");
+        else if (key === "t") void navigate("/trends");
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [navigate]);
 
   async function handleSignOut() {
     if (signingOut) return;
@@ -219,8 +265,22 @@ export function AppShell() {
           onSelect={selectProject}
         />
 
+        <button
+          type="button"
+          className={styles.commandTrigger}
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Open command palette"
+        >
+          <span className={styles.commandTriggerLabel}>Quick jump…</span>
+          <Kbd>Ctrl K</Kbd>
+        </button>
+
         <nav className={styles.nav} aria-label="Project">
           <span className={styles.navGroupLabel}>Monitor</span>
+          <NavLink to="/overview" className={navClass}>
+            <TerminalIcon className={styles.navIcon} />
+            <span>Overview</span>
+          </NavLink>
           <NavLink to="/runs" className={navClass}>
             <ActivityIcon className={styles.navIcon} />
             <span>Runs</span>
@@ -303,6 +363,12 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        isOwner={isOwner}
+        canWrite={canWrite}
+      />
     </div>
   );
 }

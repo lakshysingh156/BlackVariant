@@ -6,6 +6,7 @@ import { ApiError } from "../api/client";
 import { listRuns } from "../api/runs";
 import type { VerdictFilter } from "../api/types";
 import { VerdictBadge } from "../components/VerdictBadge";
+import { VerdictDistributionBar } from "../components/VerdictDistributionBar";
 import { Button, DropdownMenu, DropdownTrigger, Table, TBody, Td, Th, THead, Tr } from "../design";
 import { cx } from "../lib/cx";
 import { formatTimestampParts, pluralize, shortId } from "../lib/format";
@@ -271,7 +272,17 @@ export default function RunsPage() {
                         </div>
                       </Td>
                       <Td>
-                        <VerdictBadge verdict={run.verdict} />
+                        <div className={shared.cellStack}>
+                          <VerdictBadge verdict={run.verdict} />
+                          <VerdictDistributionBar
+                            pass={run.pass_count}
+                            regression={run.regression_count}
+                            flaky={run.flaky_count}
+                            improved={run.improved_count}
+                            width={76}
+                            height={5}
+                          />
+                        </div>
                       </Td>
                       <Td>
                         <span className={shared.candidateName} title={run.candidate.name}>

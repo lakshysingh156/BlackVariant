@@ -2,6 +2,11 @@
   <img src="docs/assets/banner.svg" alt="Blackvariant — know what your agent will break before you ship the change." width="100%">
 </p>
 
+<h3 align="center">Deterministic replay and regression testing for AI agents.</h3>
+<p align="center">
+  Replay real agent runs against prompt, model, or tool changes with stateful fake worlds and statistical verdicts — block regressions in CI with zero live side effects.
+</p>
+
 <p align="center">
   <a href="https://github.com/lakshysingh156/BlackVariant/actions/workflows/ci.yml"><img src="https://github.com/lakshysingh156/BlackVariant/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <img src="https://img.shields.io/badge/Python-3.12-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.12">
@@ -145,9 +150,11 @@ and directly in the web console under **Scenarios → New scenario**.
 
 ## What's working today
 
-- **Trace capture and SDK** — a strict trace schema v1 with size, depth, step
-  and string limits; `Recorder`, `@bv.tool` and `bv.model_call`; secret
-  redaction, truncation and sampling; idempotent trace and run uploaders. Two
+- **Provider adapters & SDK** — a strict trace schema v1 with size, depth, step
+  and string limits; `Recorder`, `@bv.tool`, `bv.model_call`, and
+  `blackvariant.providers` (`MockProviderAdapter`, `OpenAIAdapter`,
+  `AnthropicAdapter` with pinned sampling parameters); secret redaction,
+  truncation and sampling; idempotent trace and run uploaders. Two
   deterministic example agents (refund and calendar, each with stateful fake
   worlds and scenarios) exercise record → upload → read back and replay.
 - **Scenarios as YAML** — a data-only schema with user turns, fake-world state,
@@ -163,12 +170,13 @@ and directly in the web console under **Scenarios → New scenario**.
   replay N times (default 5) against fresh fakes. Verdicts use baseline
   flakiness (`4·p·(1−p)`), a 95% noise margin for mixed baselines, and flaky
   quarantine. Only a regression blocks the release.
-- **Runs API, CLI and console** — `bv replay` and `bv compare`; validated run
-  uploads (`POST /v1/runs`) where the server recomputes verdicts, enforces
-  limits and idempotency; project-scoped `/v1` API with cursor pagination and
-  RFC 7807 errors. The React console signs in with session cookies, lists runs
-  and shows verdict detail with loading, empty and error states, light and dark
-  themes and keyboard access.
+- **Runs API, CLI and console** — `bv init`, `bv doctor`, `bv replay` and
+  `bv compare`; validated run uploads (`POST /v1/runs`) where the server
+  recomputes verdicts, enforces limits and idempotency; project-scoped `/v1`
+  API with cursor pagination and RFC 7807 errors. The React console features an
+  `/overview` mission-control view, `⌘K` / `Ctrl+K` command palette, inline
+  verdict distribution bars and pass-rate sparklines, session cookies, light
+  and dark themes, and full keyboard navigation.
 - **Scenario editor, comparison and trends** — `POST /v1/scenarios/validate`
   validates YAML live without saving or executing it. The console creates and
   versions scenarios from YAML, diffs baseline vs candidate tool calls and
@@ -274,10 +282,12 @@ definitions and honest limits.
 
 ## Honest limitations
 
-- There are no LLM provider adapters yet (Anthropic, OpenAI or mock), no
-  worker, response cache, SSE progress or pinned sampling parameters. Verdicts
-  are computed synchronously in `POST /v1/runs` and replay is deterministic
-  against fakes and recorded calls. Spend budgets and concurrency caps apply to
+- Live replay in `bv compare` / `bv ci` is designed around deterministic
+  entrypoints and stateful fake worlds; `blackvariant.providers` provides
+  `MockProviderAdapter`, `OpenAIAdapter`, and `AnthropicAdapter` for agent
+  instrumentation, while server-side execution, response caching, and SSE
+  progress remain intentionally out of scope (ADR 0002). Verdicts are computed
+  synchronously in `POST /v1/runs`. Spend budgets and concurrency caps apply to
   the replay cost reported in uploaded runs, not provider invoices.
 - The console uses HttpOnly session cookies and CSRF headers; no credential or
   CSRF token is kept in browser storage (only the active project id is stored
