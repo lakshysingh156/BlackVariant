@@ -23,7 +23,14 @@ const PITCH_POINTS = [
 ];
 
 export function LoginScreen() {
-  const { signIn, sessionExpired, bootstrapError, retryBootstrap } = useAuth();
+  const {
+    signIn,
+    sessionExpired,
+    bootstrapError,
+    retryBootstrap,
+    previewProject,
+    resumeGuestPreview,
+  } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -160,6 +167,23 @@ export function LoginScreen() {
                 </Button>
               </div>
             </form>
+
+            {previewProject ? (
+              <div className={styles.preview}>
+                <p className={styles.previewCopy}>
+                  No account needed to look around. The public project is open read-only.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="lg"
+                  className={styles.previewButton}
+                  onClick={resumeGuestPreview}
+                >
+                  Browse {previewProject.name} read-only
+                </Button>
+              </div>
+            ) : null}
 
             <p className={styles.footnote}>
               Agents and CI use project API keys with the CLI, not this screen. Console sessions are

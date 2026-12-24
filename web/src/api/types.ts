@@ -281,6 +281,12 @@ export interface AuthMeResponse {
   csrf_token: string;
 }
 
+export interface PublicContextResponse {
+  enabled: boolean;
+  project: ProjectAccess | null;
+  role: Role;
+}
+
 export interface LogoutResponse {
   ok: boolean;
 }

@@ -157,8 +157,17 @@ function ProjectSwitcher({
 }
 
 export function AppShell() {
-  const { status, user, projects, activeProject, activeProjectId, selectProject, signOut } =
-    useAuth();
+  const {
+    status,
+    user,
+    projects,
+    activeProject,
+    activeProjectId,
+    selectProject,
+    signOut,
+    guest,
+    showSignIn,
+  } = useAuth();
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const previousPathnameRef = useRef(location.pathname);
@@ -180,7 +189,7 @@ export function AppShell() {
     return <SessionLoading />;
   }
 
-  if (status === "anonymous" || user === null) {
+  if (status === "anonymous" || (user === null && !guest)) {
     return <LoginScreen />;
   }
 
@@ -236,25 +245,49 @@ export function AppShell() {
         </nav>
 
         <div className={styles.footer}>
-          <div className={styles.userCard} title={`${user.name} · ${user.email}`}>
-            <span className={styles.avatar} aria-hidden="true">
-              {initials(user.name)}
-            </span>
-            <span className={styles.userText}>
-              <span className={styles.userName}>{user.name}</span>
-              <span className={styles.userEmail}>{user.email}</span>
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            className={styles.signOutButton}
-            loading={signingOut}
-            onClick={() => void handleSignOut()}
-          >
-            <LogOutIcon className={styles.signOutIcon} />
-            Sign out
-          </Button>
+          {guest || user === null ? (
+            <>
+              <div className={styles.userCard} title="Read-only preview">
+                <span className={styles.avatar} aria-hidden="true">
+                  G
+                </span>
+                <span className={styles.userText}>
+                  <span className={styles.userName}>Read-only preview</span>
+                  <span className={styles.userEmail}>Sign in to edit</span>
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={styles.signOutButton}
+                onClick={showSignIn}
+              >
+                Sign in
+              </Button>
+            </>
+          ) : (
+            <>
+              <div className={styles.userCard} title={`${user.name} · ${user.email}`}>
+                <span className={styles.avatar} aria-hidden="true">
+                  {initials(user.name)}
+                </span>
+                <span className={styles.userText}>
+                  <span className={styles.userName}>{user.name}</span>
+                  <span className={styles.userEmail}>{user.email}</span>
+                </span>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                className={styles.signOutButton}
+                loading={signingOut}
+                onClick={() => void handleSignOut()}
+              >
+                <LogOutIcon className={styles.signOutIcon} />
+                Sign out
+              </Button>
+            </>
+          )}
           <Link to="/__design" className={styles.designLink}>
             <BookOpenIcon className={styles.designIcon} />
             Design language

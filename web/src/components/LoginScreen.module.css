@@ -254,6 +254,26 @@
   width: 100%;
 }
 
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+  margin-top: var(--bv-space-6);
+  padding-top: var(--bv-space-4);
+  border-top: var(--bv-border-width) solid var(--bv-border);
+}
+
+.previewCopy {
+  margin: 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
+  line-height: var(--bv-leading-relaxed);
+}
+
+.previewButton {
+  width: 100%;
+}
+
 .footnote {
   margin: var(--bv-space-6) 0 0;
   padding-top: var(--bv-space-4);

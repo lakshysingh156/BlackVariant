@@ -10,20 +10,22 @@ import {
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { endSession, fetchSession, signInWithPassword } from "../api/auth";
+import { endSession, fetchPublicContext, fetchSession, signInWithPassword } from "../api/auth";
 import { ApiError, configureApiSession, resetApiSession } from "../api/client";
 import type { AuthMeResponse, AuthUser, ProjectAccess, Role } from "../api/types";
 
 export const ACTIVE_PROJECT_STORAGE_KEY = "bv-active-project";
 
 export interface AuthSession {
-  user: AuthUser;
+  user: AuthUser | null;
   projects: ProjectAccess[];
   activeProjectId: string | null;
   csrfToken: string;
+  /** Guest visitors read the public project without signing in. */
+  guest?: boolean;
 }
 
-export type AuthStatus = "loading" | "authenticated" | "anonymous";
+export type AuthStatus = "loading" | "authenticated" | "anonymous" | "guest";
 
 interface AuthContextValue {
   status: AuthStatus;
@@ -34,6 +36,9 @@ interface AuthContextValue {
   activeProjectId: string | null;
   role: Role | null;
   canWrite: boolean;
+  guest: boolean;
+  /** Public project available for anonymous read-only browsing, if enabled. */
+  previewProject: ProjectAccess | null;
   sessionExpired: boolean;
   bootstrapError: string | null;
   signIn: (email: string, password: string) => Promise<void>;
@@ -41,6 +46,8 @@ interface AuthContextValue {
   selectProject: (projectId: string) => void;
   refreshSession: () => Promise<void>;
   retryBootstrap: () => void;
+  showSignIn: () => void;
+  resumeGuestPreview: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -84,6 +91,27 @@ function sessionFromMe(me: AuthMeResponse, preferredId: string | null): AuthSess
   };
 }
 
+function guestSession(preview: ProjectAccess): AuthSession {
+  const readOnly: ProjectAccess = { ...preview, role: "viewer" };
+  return {
+    user: null,
+    projects: [readOnly],
+    activeProjectId: readOnly.project_id,
+    csrfToken: "",
+    guest: true,
+  };
+}
+
+async function loadPreviewProject(signal?: AbortSignal): Promise<ProjectAccess | null> {
+  try {
+    const context = await fetchPublicContext(signal);
+    if (!context.enabled || context.project === null) return null;
+    return { ...context.project, role: "viewer" };
+  } catch {
+    return null;
+  }
+}
+
 function bootstrapFailureMessage(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.status === 0) {
@@ -108,10 +136,14 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
   const [session, setSession] = useState<AuthSession | null>(initialSession ?? null);
   const [status, setStatus] = useState<AuthStatus>(() => {
     if (initialSession !== undefined) {
-      return initialSession === null ? "anonymous" : "authenticated";
+      if (initialSession === null) return "anonymous";
+      return initialSession.guest === true ? "guest" : "authenticated";
     }
     return "loading";
   });
+  const [previewProject, setPreviewProject] = useState<ProjectAccess | null>(() =>
+    initialSession?.guest === true ? (initialSession.projects[0] ?? null) : null,
+  );
   const [sessionExpired, setSessionExpired] = useState(false);
   const [bootstrapError, setBootstrapError] = useState<string | null>(null);
   const [bootstrapAttempt, setBootstrapAttempt] = useState(0);
@@ -159,16 +191,29 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
         }
         if (!active) return;
         setSession(sessionFromMe(me, storedProjectId));
+        setPreviewProject(null);
         setStatus("authenticated");
         setBootstrapError(null);
         setSessionExpired(false);
       } catch (error) {
         if (!active || (error instanceof DOMException && error.name === "AbortError")) return;
         if (error instanceof ApiError && error.status === 401) {
-          setSession(null);
-          setStatus("anonymous");
+          const preview = await loadPreviewProject(controller.signal);
+          if (!active || controller.signal.aborted) return;
           setSessionExpired(false);
           setBootstrapError(null);
+          if (preview !== null) {
+            const next = guestSession(preview);
+            sessionRef.current = next;
+            setPreviewProject(preview);
+            setSession(next);
+            setStatus("guest");
+          } else {
+            sessionRef.current = null;
+            setPreviewProject(null);
+            setSession(null);
+            setStatus("anonymous");
+          }
           return;
         }
         setSession(null);
@@ -198,6 +243,8 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
       const storedProjectId = readStoredProjectId();
       const next = sessionFromMe(me, storedProjectId);
       queryClient.clear();
+      sessionRef.current = next;
+      setPreviewProject(null);
       setSession(next);
       setStatus("authenticated");
       setSessionExpired(false);
@@ -211,19 +258,45 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
       await endSession();
     } catch {
       // Local session state is cleared even if the server is unreachable.
-    } finally {
+    }
+    queryClient.clear();
+    const preview = await loadPreviewProject();
+    setSessionExpired(false);
+    setBootstrapError(null);
+    if (preview !== null) {
+      const next = guestSession(preview);
+      sessionRef.current = next;
+      setPreviewProject(preview);
+      setSession(next);
+      setStatus("guest");
+    } else {
       sessionRef.current = null;
+      setPreviewProject(null);
       setSession(null);
       setStatus("anonymous");
-      setSessionExpired(false);
-      queryClient.clear();
     }
   }, [queryClient]);
+
+  const showSignIn = useCallback(() => {
+    if (sessionRef.current?.guest !== true) return;
+    sessionRef.current = null;
+    setSession(null);
+    setStatus("anonymous");
+  }, []);
+
+  const resumeGuestPreview = useCallback(() => {
+    if (previewProject === null) return;
+    const next = guestSession(previewProject);
+    sessionRef.current = next;
+    setSession(next);
+    setStatus("guest");
+  }, [previewProject]);
 
   const selectProject = useCallback(
     (projectId: string) => {
       const current = sessionRef.current;
-      if (current === null || current.activeProjectId === projectId) return;
+      if (current === null || current.guest === true) return;
+      if (current.activeProjectId === projectId) return;
       if (!current.projects.some((project) => project.project_id === projectId)) return;
       const next = { ...current, activeProjectId: projectId };
       sessionRef.current = next;
@@ -236,7 +309,7 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
 
   const refreshSession = useCallback(async () => {
     const current = sessionRef.current;
-    if (current === null) return;
+    if (current === null || current.guest === true) return;
     try {
       let me: AuthMeResponse;
       try {
@@ -270,9 +343,9 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
   );
 
   configureApiSession({
-    csrfToken: session?.csrfToken ?? null,
+    csrfToken: session?.csrfToken || null,
     projectId: session?.activeProjectId ?? null,
-    onUnauthorized: session ? handleUnauthorized : null,
+    onUnauthorized: session && session.guest !== true ? handleUnauthorized : null,
   });
 
   const value = useMemo<AuthContextValue>(
@@ -285,6 +358,8 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
       activeProjectId: session?.activeProjectId ?? null,
       role: activeProject?.role ?? null,
       canWrite: activeProject?.role === "member" || activeProject?.role === "owner",
+      guest: session?.guest === true,
+      previewProject,
       sessionExpired,
       bootstrapError,
       signIn,
@@ -292,11 +367,14 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
       selectProject,
       refreshSession,
       retryBootstrap,
+      showSignIn,
+      resumeGuestPreview,
     }),
     [
       status,
       session,
       activeProject,
+      previewProject,
       sessionExpired,
       bootstrapError,
       signIn,
@@ -304,6 +382,8 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
       selectProject,
       refreshSession,
       retryBootstrap,
+      showSignIn,
+      resumeGuestPreview,
     ],
   );
 

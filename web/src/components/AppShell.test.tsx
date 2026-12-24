@@ -61,6 +61,9 @@ describe("AppShell and session auth", () => {
       if (url === "/v1/auth/me") {
         return problemResponse(401, "Unauthorized", { detail: "Authentication required." });
       }
+      if (url === "/v1/auth/public") {
+        return jsonResponse({ enabled: false, project: null, role: "viewer" });
+      }
       if (url === "/v1/auth/login") {
         expect(init?.method).toBe("POST");
         expect(init?.credentials).toBe("include");
@@ -108,7 +111,7 @@ describe("AppShell and session auth", () => {
     expect(screen.getByRole("link", { name: "Runs" }).getAttribute("aria-current")).toBe("page");
     expect(screen.getByText("Refund agent")).toBeTruthy();
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(window.sessionStorage.length).toBe(0);
     expect(window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)).toBeNull();
   });
@@ -116,7 +119,11 @@ describe("AppShell and session auth", () => {
   it("signs out with CSRF protection and returns to the login screen", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input, init) => {
-      expect(fetchUrl(input)).toBe("/v1/auth/logout");
+      const url = fetchUrl(input);
+      if (url === "/v1/auth/public") {
+        return jsonResponse({ enabled: false, project: null, role: "viewer" });
+      }
+      expect(url).toBe("/v1/auth/logout");
       expect(init?.method).toBe("POST");
       expect(init?.credentials).toBe("include");
       expect(fetchHeader(init, "X-CSRF-Token")).toBe(TEST_CSRF_TOKEN);
@@ -131,7 +138,7 @@ describe("AppShell and session auth", () => {
 
     expect(await screen.findByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
     expect(screen.queryByText("Runs content")).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(screen.queryByText("Your session ended. Sign in again to continue.")).toBeNull();
   });
 
@@ -226,7 +233,11 @@ describe("AppShell and session auth", () => {
   it("blocks users with no project memberships and lets them sign out", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
-      expect(fetchUrl(input)).toBe("/v1/auth/logout");
+      const url = fetchUrl(input);
+      if (url === "/v1/auth/public") {
+        return jsonResponse({ enabled: false, project: null, role: "viewer" });
+      }
+      expect(url).toBe("/v1/auth/logout");
       return jsonResponse({ ok: true });
     });
 
@@ -240,7 +251,7 @@ describe("AppShell and session auth", () => {
 
     await user.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("returns to sign-in with an expiry notice when an API request gets 401", async () => {
@@ -261,5 +272,109 @@ describe("AppShell and session auth", () => {
     expect(screen.getByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
     expect(screen.queryByText("Runs content")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("bootstraps into a read-only guest preview when public read is enabled", async () => {
+    const user = userEvent.setup();
+    const seen: {
+      url: string;
+      project: string | null;
+      authorization: string | null;
+      csrf: string | null;
+    }[] = [];
+    const fetchMock = mockFetch(async (input, init) => {
+      const url = fetchUrl(input);
+      seen.push({
+        url,
+        project: fetchHeader(init, "X-BV-Project-ID"),
+        authorization: fetchHeader(init, "Authorization"),
+        csrf: fetchHeader(init, "X-CSRF-Token"),
+      });
+      if (url === "/v1/auth/me") {
+        return problemResponse(401, "Unauthorized", { detail: "Authentication required." });
+      }
+      if (url === "/v1/auth/public") {
+        return jsonResponse({
+          enabled: true,
+          project: {
+            project_id: PROJECT_ID,
+            name: "Refund agent",
+            slug: "refund-agent",
+            role: "viewer",
+          },
+          role: "viewer",
+        });
+      }
+      if (url === "/v1/runs?limit=1") {
+        return jsonResponse({ items: [], next_cursor: null });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    renderConsole(
+      "/runs",
+      <Route element={<AppShell />}>
+        <Route path="/runs" element={<ExpiringContent />} />
+      </Route>,
+      { bootstrapAuth: true },
+    );
+
+    expect(await screen.findByRole("heading", { name: "Runs content" })).toBeTruthy();
+    expect(screen.getByText("Read-only preview")).toBeTruthy();
+    expect(screen.getByText("Sign in to edit")).toBeTruthy();
+    expect(screen.getByText("Viewer")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+
+    const dataRequests = seen.filter((entry) => entry.url === "/v1/runs?limit=1");
+    expect(dataRequests).toHaveLength(1);
+    expect(dataRequests[0]?.project).toBe(PROJECT_ID);
+    expect(dataRequests[0]?.authorization).toBeNull();
+    expect(dataRequests[0]?.csrf).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
+    const previewButton = screen.getByRole("button", {
+      name: "Browse Refund agent read-only",
+    });
+    await user.click(previewButton);
+    expect(await screen.findByRole("heading", { name: "Runs content" })).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalled();
+  });
+
+  it("returns to the read-only preview after sign out when public read is enabled", async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockFetch(async (input, init) => {
+      const url = fetchUrl(input);
+      if (url === "/v1/auth/logout") {
+        expect(init?.method).toBe("POST");
+        expect(fetchHeader(init, "X-CSRF-Token")).toBe(TEST_CSRF_TOKEN);
+        return jsonResponse({ ok: true });
+      }
+      if (url === "/v1/auth/public") {
+        return jsonResponse({
+          enabled: true,
+          project: {
+            project_id: PROJECT_ID,
+            name: "Refund agent",
+            slug: "refund-agent",
+            role: "viewer",
+          },
+          role: "viewer",
+        });
+      }
+      throw new Error(`Unexpected request ${url}`);
+    });
+
+    renderConsole("/runs", shellRoutes(), { session: TEST_SESSION });
+
+    await user.click(screen.getByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByText("Read-only preview")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Runs content" })).toBeTruthy();
+    expect(screen.queryByRole("heading", { name: "Sign in to Blackvariant" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
