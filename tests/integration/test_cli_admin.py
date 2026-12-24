@@ -248,7 +248,7 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
     output = _text(first)
     assert "project:" in output
     assert "demo@example.com" in output
-    assert "project=1 membership=1 user=1 scenarios=4 traces=2 runs=3" in output
+    assert "project=1 membership=1 user=1 scenarios=4 traces=2 runs=6" in output
     assert PASSWORD not in output
 
     counts = asyncio.run(_demo_counts(clean_database))
@@ -268,21 +268,28 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
         "Demo calendar request",
         "Demo refund request ORD-1001",
     ]
-    assert counts["run_count"] == 3
-    assert counts["verdicts"] == 12
-    assert [run["verdict"] for run in counts["runs"]] == ["pass", "regression", "pass"]
-    assert [run["regression_count"] for run in counts["runs"]] == [0, 1, 0]
+    assert counts["run_count"] == 6
+    assert counts["verdicts"] == 24
+    assert [run["verdict"] for run in counts["runs"]] == [
+        "pass",
+        "pass",
+        "regression",
+        "pass",
+        "regression",
+        "pass",
+    ]
+    assert [run["regression_count"] for run in counts["runs"]] == [0, 0, 2, 0, 1, 0]
     assert all(run["scenario_count"] == 4 for run in counts["runs"])
     assert all(run["repeats"] == 3 for run in counts["runs"])
-    assert float(counts["total_spend"]) == pytest.approx(0.0864)
+    assert float(counts["total_spend"]) == pytest.approx(0.1728)
 
     second = runner.invoke(app, ["demo", "seed", "--email", "demo@example.com"])
     assert second.exit_code == 0, _text(second)
     assert "project=0 membership=0 user=0 scenarios=0 traces=0 runs=0" in _text(second)
     assert "demo already seeded" in _text(second)
     again = asyncio.run(_demo_counts(clean_database))
-    assert again["run_count"] == 3
-    assert again["verdicts"] == 12
+    assert again["run_count"] == 6
+    assert again["verdicts"] == 24
 
     client = client_factory()
     login = client.post("/v1/auth/login", json={"email": "demo@example.com", "password": PASSWORD})
@@ -295,7 +302,14 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
     runs = client.get("/v1/runs")
     assert runs.status_code == 200, runs.text
     items = runs.json()["items"]
-    assert [item["verdict"] for item in items] == ["pass", "regression", "pass"]
+    assert [item["verdict"] for item in items] == [
+        "pass",
+        "pass",
+        "regression",
+        "pass",
+        "regression",
+        "pass",
+    ]
 
     trends = client.get("/v1/trends")
     assert trends.status_code == 200, trends.text
@@ -304,14 +318,17 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
     refund_trend = next(
         item for item in trend_items if item["scenario"]["name"] == "Refund ORD-1001"
     )
-    assert refund_trend["total"] == 3
+    assert refund_trend["total"] == 6
     assert refund_trend["totals"] == {
-        "pass_count": 2,
+        "pass_count": 5,
         "regression_count": 1,
         "flaky_count": 0,
         "improved_count": 0,
     }
     assert [point["verdict"] for point in refund_trend["recent"]] == [
+        "pass",
+        "pass",
+        "pass",
         "pass",
         "regression",
         "pass",
@@ -372,7 +389,7 @@ def test_demo_seed_cli_can_seed_a_read_only_viewer(
 
     runs = client.get("/v1/runs")
     assert runs.status_code == 200, runs.text
-    assert len(runs.json()["items"]) == 3
+    assert len(runs.json()["items"]) == 6
 
     denied = client.patch(
         "/v1/project/settings",
