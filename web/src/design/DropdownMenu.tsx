@@ -21,6 +21,8 @@ export interface DropdownMenuProps {
   label?: string;
   align?: "start" | "center" | "end";
   selectedId?: string;
+  /** Expose selectable items as a radio group with aria-checked semantics. */
+  selectionMode?: "radio";
 }
 
 export function DropdownMenu({
@@ -29,7 +31,50 @@ export function DropdownMenu({
   label,
   align = "start",
   selectedId,
+  selectionMode,
 }: DropdownMenuProps) {
+  const radio = selectionMode === "radio";
+  const renderedItems = items.map((item, index) => {
+    if (item === "separator") {
+      return (
+        <RadixDropdown.Separator key={`separator-${String(index)}`} className={styles.separator} />
+      );
+    }
+    const selected = selectedId === item.id;
+    const itemClassName = cx(styles.item, item.danger && styles.itemDanger);
+    const content = (
+      <>
+        <span className={styles.check} aria-hidden="true">
+          {selected ? <CheckIcon width={14} height={14} /> : null}
+        </span>
+        <span className={styles.itemLabel}>{item.label}</span>
+        {item.shortcut ? <span className={styles.shortcut}>{item.shortcut}</span> : null}
+      </>
+    );
+    if (radio && !item.danger) {
+      return (
+        <RadixDropdown.RadioItem
+          key={item.id}
+          value={item.id}
+          disabled={item.disabled}
+          className={itemClassName}
+          onSelect={item.onSelect}
+        >
+          {content}
+        </RadixDropdown.RadioItem>
+      );
+    }
+    return (
+      <RadixDropdown.Item
+        key={item.id}
+        disabled={item.disabled}
+        className={itemClassName}
+        onSelect={item.onSelect}
+      >
+        {content}
+      </RadixDropdown.Item>
+    );
+  });
   return (
     <RadixDropdown.Root>
       <RadixDropdown.Trigger asChild>{trigger}</RadixDropdown.Trigger>
@@ -38,31 +83,13 @@ export function DropdownMenu({
           {label ? (
             <RadixDropdown.Label className={styles.label}>{label}</RadixDropdown.Label>
           ) : null}
-          {items.map((item, index) => {
-            if (item === "separator") {
-              return (
-                <RadixDropdown.Separator
-                  key={`separator-${String(index)}`}
-                  className={styles.separator}
-                />
-              );
-            }
-            const selected = selectedId === item.id;
-            return (
-              <RadixDropdown.Item
-                key={item.id}
-                disabled={item.disabled}
-                className={cx(styles.item, item.danger && styles.itemDanger)}
-                onSelect={item.onSelect}
-              >
-                <span className={styles.check} aria-hidden="true">
-                  {selected ? <CheckIcon width={14} height={14} /> : null}
-                </span>
-                <span className={styles.itemLabel}>{item.label}</span>
-                {item.shortcut ? <span className={styles.shortcut}>{item.shortcut}</span> : null}
-              </RadixDropdown.Item>
-            );
-          })}
+          {radio ? (
+            <RadixDropdown.RadioGroup value={selectedId ?? ""}>
+              {renderedItems}
+            </RadixDropdown.RadioGroup>
+          ) : (
+            renderedItems
+          )}
         </RadixDropdown.Content>
       </RadixDropdown.Portal>
     </RadixDropdown.Root>

@@ -186,7 +186,6 @@
   max-width: 100%;
   margin: var(--bv-space-2) 0 0;
   padding: 10px 12px;
-  overflow-x: auto;
   border: var(--bv-border-width) solid var(--bv-border);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
@@ -195,7 +194,8 @@
   font-size: var(--bv-text-xs);
   line-height: var(--bv-leading-normal);
   text-align: left;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .errorDetail {
@@ -233,11 +233,14 @@
 }
 
 .runLink {
+  display: inline-block;
+  max-width: 280px;
+  margin-block: -3px;
+  padding-block: 3px;
+  overflow: hidden;
   color: var(--bv-fg);
   font-weight: var(--bv-weight-medium);
   text-decoration: none;
-  max-width: 280px;
-  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -349,6 +352,9 @@
 }
 
 .backLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--bv-muted);
   text-decoration: none;
   font-size: var(--bv-text-xs);

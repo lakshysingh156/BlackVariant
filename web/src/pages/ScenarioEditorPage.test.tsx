@@ -79,11 +79,10 @@ describe("ScenarioEditorPage", () => {
     const starterYaml = textarea.value;
     expect(starterYaml).toContain("name: Refund ORD-1001");
     expect(screen.getByText(/131,072 bytes/)).toBeTruthy();
-    expect(
-      screen.getByText(
-        "Nothing is executed here. Python predicate checks run only in your local replay.",
-      ),
-    ).toBeTruthy();
+    const editorHint = screen.getByText(
+      "Nothing is executed here. Python predicate checks run only in your local replay.",
+    );
+    expect(textarea.getAttribute("aria-describedby")).toBe(editorHint.id);
 
     const validationCard = screen.getByRole("region", { name: "Scenario validation" });
     expect(await within(validationCard).findByText("Valid")).toBeTruthy();

@@ -19,7 +19,7 @@ function currentDomTheme(): Theme {
 
 /**
  * Dark-first theme controller. The initial value comes from what the
- * pre-paint script in index.html already applied to <html>, so the first
+ * pre-paint script in /theme-boot.js already applied to <html>, so the first
  * render never flashes the wrong theme. The choice persists in localStorage.
  */
 export function useTheme(): {

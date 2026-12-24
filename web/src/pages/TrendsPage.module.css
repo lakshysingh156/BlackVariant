@@ -7,6 +7,8 @@
 
 .scenarioName {
   max-width: 280px;
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   color: var(--bv-fg);
   font-weight: var(--bv-weight-medium);
@@ -43,6 +45,8 @@
 
 .runLink {
   max-width: 220px;
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   color: var(--bv-fg);
   font-size: var(--bv-text-sm);
@@ -70,6 +74,9 @@
 }
 
 .actionLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   color: var(--bv-muted);
   font-size: var(--bv-text-xs);
   text-decoration: none;

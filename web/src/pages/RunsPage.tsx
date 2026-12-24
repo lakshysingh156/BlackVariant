@@ -106,6 +106,7 @@ export default function RunsPage() {
           <DropdownMenu
             label="Sort runs"
             align="end"
+            selectionMode="radio"
             selectedId={order}
             trigger={
               <DropdownTrigger className={shared.sortTrigger} aria-label="Sort runs">

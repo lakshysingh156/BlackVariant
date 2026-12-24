@@ -117,6 +117,45 @@ describe("DropdownMenu", () => {
       expect(screen.queryByRole("menu")).toBeNull();
     });
   });
+
+  it("exposes radio semantics for selectors and keeps danger actions as menuitems", async () => {
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    render(
+      <DropdownMenu
+        label="Sort runs"
+        selectionMode="radio"
+        selectedId="newest"
+        trigger={<DropdownTrigger aria-label="Sort runs">Newest first</DropdownTrigger>}
+        items={[
+          { id: "newest", label: "Newest first", onSelect },
+          { id: "oldest", label: "Oldest first", onSelect },
+          "separator",
+          { id: "archive", label: "Archive project", danger: true },
+        ]}
+      />,
+    );
+
+    const trigger = screen.getByRole("button", { name: "Sort runs" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+
+    const selected = await screen.findByRole("menuitemradio", { name: /Newest first/ });
+    expect(selected.getAttribute("aria-checked")).toBe("true");
+    const other = screen.getByRole("menuitemradio", { name: /Oldest first/ });
+    expect(other.getAttribute("aria-checked")).toBe("false");
+    expect(screen.getByRole("menuitem", { name: "Archive project" })).toBeTruthy();
+
+    await user.click(other);
+    expect(onSelect).toHaveBeenCalledTimes(1);
+    await waitFor(() => {
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("menuitemradio", { name: /Oldest first/ })).toBeTruthy();
+  });
 });
 
 describe("Tooltip", () => {

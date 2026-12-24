@@ -124,7 +124,7 @@ describe("ScenariosPage", () => {
     const tagTrigger = screen.getByRole("button", { name: "Filter by tag" });
     tagTrigger.focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: "billing" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "billing" }));
 
     expect(await screen.findByRole("heading", { name: "No scenarios with this tag" })).toBeTruthy();
     expect(lastParams(fetchMock).get("tag")).toBe("billing");
@@ -139,7 +139,7 @@ describe("ScenariosPage", () => {
     const sortTrigger = screen.getByRole("button", { name: "Sort scenarios" });
     sortTrigger.focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: /Oldest first/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Oldest first/ }));
     await waitFor(() => {
       expect(lastParams(fetchMock).get("order")).toBe("oldest");
     });

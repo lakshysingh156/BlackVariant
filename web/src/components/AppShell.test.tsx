@@ -91,7 +91,11 @@ describe("AppShell and session auth", () => {
 
     await user.type(screen.getByLabelText("Password"), "wrong");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("Invalid email or password.");
+    const loginAlert = await screen.findByRole("alert");
+    expect(loginAlert.textContent).toBe("Invalid email or password.");
+    expect(loginAlert.id).not.toBe("");
+    expect(screen.getByLabelText("Email").getAttribute("aria-describedby")).toBe(loginAlert.id);
+    expect(screen.getByLabelText("Password").getAttribute("aria-describedby")).toBe(loginAlert.id);
 
     await user.clear(screen.getByLabelText("Password"));
     await user.type(screen.getByLabelText("Password"), "correct-horse-1234");
@@ -171,7 +175,7 @@ describe("AppShell and session auth", () => {
       name: "Switch project, current Refund agent",
     });
     await user.click(trigger);
-    await user.click(await screen.findByRole("menuitem", { name: /Support triage · Member/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Support triage · Member/ }));
 
     const switched = await screen.findByRole("button", {
       name: "Switch project, current Support triage",

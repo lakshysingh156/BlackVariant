@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { Badge } from "./Badge";
@@ -75,5 +75,27 @@ describe("Table", () => {
       "Pass rate",
     ]);
     expect(screen.getByRole("cell", { name: "run_01" })).toBeTruthy();
+  });
+
+  it("makes the horizontal scroll wrapper a labeled keyboard focus target", () => {
+    render(
+      <Table label="Runs">
+        <THead>
+          <Tr>
+            <Th>Run</Th>
+          </Tr>
+        </THead>
+        <TBody>
+          <Tr>
+            <Td mono>run_01</Td>
+          </Tr>
+        </TBody>
+      </Table>,
+    );
+    const region = screen.getByRole("region", {
+      name: "Runs table, scroll horizontally if needed",
+    });
+    expect(region.getAttribute("tabindex")).toBe("0");
+    expect(within(region).getByRole("table", { name: "Runs" })).toBeTruthy();
   });
 });

@@ -502,6 +502,7 @@ export default function DesignLanguage() {
             </Dialog>
             <DropdownMenu
               label="Model"
+              selectionMode="radio"
               selectedId="sonnet"
               trigger={
                 <DropdownTrigger aria-label="Choose model">claude-sonnet-4-5</DropdownTrigger>

@@ -19,7 +19,12 @@ export interface TableProps extends HTMLAttributes<HTMLTableElement> {
 
 export function Table({ label, interactive = false, className, children, ...rest }: TableProps) {
   return (
-    <div className={styles.wrap}>
+    <div
+      className={styles.wrap}
+      role="region"
+      aria-label={`${label} table, scroll horizontally if needed`}
+      tabIndex={0}
+    >
       <table
         aria-label={label}
         className={cx(styles.table, interactive && styles.interactive, className)}

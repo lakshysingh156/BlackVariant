@@ -6,17 +6,7 @@
     <meta name="color-scheme" content="dark light" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Blackvariant</title>
-    <script>
-      (function () {
-        try {
-          var stored = localStorage.getItem("bv-theme");
-          var theme = stored === "light" || stored === "dark" ? stored : "dark";
-          document.documentElement.dataset.theme = theme;
-        } catch (error) {
-          document.documentElement.dataset.theme = "dark";
-        }
-      })();
-    </script>
+    <script src="/theme-boot.js"></script>
   </head>
   <body>
     <div id="root"></div>

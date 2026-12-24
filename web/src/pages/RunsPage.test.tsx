@@ -136,7 +136,7 @@ describe("RunsPage", () => {
     const sortTrigger = screen.getByRole("button", { name: "Sort runs" });
     sortTrigger.focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: /Oldest first/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Oldest first/ }));
 
     await waitFor(() => {
       expect(lastParams(fetchMock).get("order")).toBe("oldest");

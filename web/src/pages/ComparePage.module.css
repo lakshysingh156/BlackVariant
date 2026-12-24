@@ -10,6 +10,8 @@
 
 .crumbLink {
   max-width: 240px;
+  margin-block: -3px;
+  padding-block: 3px;
   overflow: hidden;
   color: var(--bv-muted);
   text-decoration: none;

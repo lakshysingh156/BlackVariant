@@ -266,8 +266,8 @@ function GeneralTab({
               Data retention
             </h2>
             <p className={styles.cardCopy}>
-              Traces, runs, idempotency keys, audit events and expired sessions older than the
-              effective window are removed by the retention purge.
+              Traces, runs and idempotency keys older than the effective window are removed by a
+              project-scoped retention purge. Scenarios and provider credentials are kept.
             </p>
           </div>
         </div>
@@ -316,8 +316,9 @@ function GeneralTab({
               Purge expired data
             </h2>
             <p className={styles.cardCopy}>
-              Run retention immediately instead of waiting for the scheduled sweep. This cannot be
-              undone.
+              Run a project-scoped retention purge now. Traces, runs and idempotency keys older than
+              the effective window are permanently deleted. Global audit and session cleanup is not
+              part of this action.
             </p>
           </div>
           <Button variant="danger" onClick={() => setPurgeOpen(true)}>
@@ -326,12 +327,8 @@ function GeneralTab({
         </div>
         {report ? (
           <div className={styles.reportBox} role="region" aria-label="Latest purge report">
-            <p className={styles.reportTitle}>Latest purge</p>
+            <p className={styles.reportTitle}>Latest project purge</p>
             <dl className={styles.reportGrid}>
-              <div>
-                <dt>Projects scanned</dt>
-                <dd>{report.projects_scanned}</dd>
-              </div>
               <div>
                 <dt>Traces deleted</dt>
                 <dd>{report.traces_deleted}</dd>
@@ -344,14 +341,6 @@ function GeneralTab({
                 <dt>Idempotency keys deleted</dt>
                 <dd>{report.idempotency_keys_deleted}</dd>
               </div>
-              <div>
-                <dt>Audit events deleted</dt>
-                <dd>{report.audit_events_deleted}</dd>
-              </div>
-              <div>
-                <dt>Sessions deleted</dt>
-                <dd>{report.sessions_deleted}</dd>
-              </div>
             </dl>
           </div>
         ) : null}
@@ -361,7 +350,7 @@ function GeneralTab({
         open={purgeOpen}
         onOpenChange={setPurgeOpen}
         title="Purge expired data now?"
-        description={`Every project item older than ${String(settings.effective_retention_days)} days will be permanently deleted across projects.`}
+        description={`Traces, runs and idempotency keys for ${project.name} older than ${String(settings.effective_retention_days)} days will be permanently deleted. This cannot be undone.`}
         footer={
           <>
             <Button variant="ghost" onClick={() => setPurgeOpen(false)}>
@@ -531,7 +520,8 @@ function SpendTab({
               Month-to-date spend
             </h2>
             <p className={styles.cardCopy}>
-              Accepted replay uploads are priced from their recorded cost or token usage.
+              Accepted replay uploads are priced from the cost_usd reported in each run item. Costs
+              are client-reported, not metered from provider invoices.
             </p>
           </div>
         </div>
@@ -555,7 +545,7 @@ function SpendTab({
             <span className={styles.statHint}>
               {project.max_concurrent_runs === null
                 ? "Inherited from the server default."
-                : "Project override, applied to active replay runs."}
+                : "Project override, enforced while run uploads are in flight."}
             </span>
           </div>
         </div>
@@ -802,6 +792,7 @@ function MembersTab() {
                 label: item.label,
                 onSelect: () => setNewRole(item.id),
               }))}
+              selectionMode="radio"
               selectedId={newRole}
             />
           </div>
@@ -877,6 +868,7 @@ function MembersTab() {
                             disabled: item.id === member.role || busy,
                             onSelect: () => roleMutation.mutate({ member, role: item.id }),
                           }))}
+                          selectionMode="radio"
                           selectedId={member.role}
                           align="end"
                         />
@@ -1120,6 +1112,7 @@ function SecretsTab() {
                     setSecretError(null);
                   },
                 }))}
+                selectionMode="radio"
                 selectedId={provider}
               />
             </div>

@@ -88,16 +88,24 @@ describe("SettingsPage", () => {
     await user.click(screen.getByRole("button", { name: "Purge expired data" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Purge expired data now?")).toBeTruthy();
-    expect(within(dialog).getByText(/Every project item older than 14 days/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        /Traces, runs and idempotency keys for Refund agent older than 14 days/,
+      ),
+    ).toBeTruthy();
     await user.click(within(dialog).getByRole("button", { name: "Purge expired data" }));
 
     expect(await screen.findByText("Expired data purged.")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
     const report = screen.getByRole("region", { name: "Latest purge report" });
-    expect(within(report).getByText("Latest purge")).toBeTruthy();
+    expect(within(report).getByText("Latest project purge")).toBeTruthy();
     expect(within(report).getByText("Traces deleted").parentElement?.textContent).toContain("4");
     expect(within(report).getByText("Runs deleted").parentElement?.textContent).toContain("2");
-    expect(within(report).getByText("Sessions deleted").parentElement?.textContent).toContain("5");
+    expect(
+      within(report).getByText("Idempotency keys deleted").parentElement?.textContent,
+    ).toContain("1");
+    expect(within(report).queryByText("Audit events deleted")).toBeNull();
+    expect(within(report).queryByText("Sessions deleted")).toBeNull();
   });
 
   it("engages the kill switch, validates spend limits, saves overrides, and clears them", async () => {
@@ -257,7 +265,7 @@ describe("SettingsPage", () => {
 
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.click(screen.getByRole("button", { name: "Role for new member" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Viewer ·/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Viewer ·/ }));
     await user.click(screen.getByRole("button", { name: "Add member" }));
 
     expect(await screen.findByText("new@example.com added as Viewer.")).toBeTruthy();
@@ -270,7 +278,7 @@ describe("SettingsPage", () => {
     });
 
     await user.click(screen.getByRole("button", { name: "Change role for viewer@example.com" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Member ·/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Member ·/ }));
     expect(await screen.findByText("viewer@example.com is now Member.")).toBeTruthy();
     await waitFor(() => {
       expect(
@@ -337,7 +345,7 @@ describe("SettingsPage", () => {
 
     await screen.findByRole("table", { name: "Project members" });
     await user.click(screen.getByRole("button", { name: "Change role for owner@example.com" }));
-    await user.click(await screen.findByRole("menuitem", { name: /Member ·/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Member ·/ }));
 
     expect(await screen.findByRole("heading", { name: "Owner access required" })).toBeTruthy();
     expect(fetchMock.mock.calls.some(([input]) => fetchUrl(input) === "/v1/auth/me")).toBe(true);

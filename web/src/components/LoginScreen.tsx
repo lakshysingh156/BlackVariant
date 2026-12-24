@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import { Button, Field, Input, ThemeToggle, Wordmark } from "../design";
@@ -21,6 +21,7 @@ export function LoginScreen() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const formErrorId = useId();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,7 +69,7 @@ export function LoginScreen() {
 
           <form className={styles.form} onSubmit={(event) => void handleSubmit(event)} noValidate>
             <Field label="Email">
-              {({ id, invalid }) => (
+              {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}
                   type="email"
@@ -80,12 +81,13 @@ export function LoginScreen() {
                   placeholder="you@company.com"
                   autoComplete="username"
                   autoFocus
+                  aria-describedby={error ? formErrorId : describedBy}
                   aria-invalid={invalid || undefined}
                 />
               )}
             </Field>
             <Field label="Password">
-              {({ id, invalid }) => (
+              {({ id, describedBy, invalid }) => (
                 <Input
                   id={id}
                   type="password"
@@ -95,12 +97,13 @@ export function LoginScreen() {
                     if (error !== null) setError(null);
                   }}
                   autoComplete="current-password"
+                  aria-describedby={error ? formErrorId : describedBy}
                   aria-invalid={invalid || undefined}
                 />
               )}
             </Field>
             {error ? (
-              <p className={styles.formError} role="alert">
+              <p id={formErrorId} className={styles.formError} role="alert">
                 {error}
               </p>
             ) : null}

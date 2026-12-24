@@ -108,6 +108,7 @@ function ProjectSwitcher({
         <DropdownMenu
           label="Switch project"
           align="start"
+          selectionMode="radio"
           selectedId={activeProject.project_id}
           trigger={
             <DropdownTrigger

@@ -323,14 +323,21 @@ describe("ComparePage", () => {
       name: /#2.*Show payload/,
     });
     expect(payloadButton.getAttribute("aria-expanded")).toBe("false");
+    expect(payloadButton.getAttribute("aria-controls")).toBeNull();
     expect(within(candidateSteps).queryByText(/"role": "assistant"/)).toBeNull();
 
     await user.click(payloadButton);
     expect(payloadButton.getAttribute("aria-expanded")).toBe("true");
     expect(within(candidateSteps).getByText(/"role": "assistant"/)).toBeTruthy();
     expect(payloadButton.textContent).toContain("Hide payload");
+    const payloadRegion = within(candidateSteps).getByRole("region", {
+      name: "Step 2 payload",
+    });
+    expect(payloadButton.getAttribute("aria-controls")).toBe(payloadRegion.id);
+    expect(payloadRegion.getAttribute("tabindex")).toBe("0");
 
     await user.click(payloadButton);
+    expect(payloadButton.getAttribute("aria-controls")).toBeNull();
     expect(within(candidateSteps).queryByText(/"role": "assistant"/)).toBeNull();
   });
 
@@ -345,7 +352,7 @@ describe("ComparePage", () => {
     expect(candidateTrigger.textContent).toContain("Repeat 0 · Failed");
     candidateTrigger.focus();
     await user.keyboard("{Enter}");
-    await user.click(await screen.findByRole("menuitem", { name: /Repeat 1 · Passed/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: /Repeat 1 · Passed/ }));
 
     const repeatsSection = screen.getByRole("region", { name: "Selected repeats" });
     const candidateCard = within(repeatsSection).getByRole("article", { name: "Candidate repeat" });

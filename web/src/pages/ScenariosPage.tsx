@@ -101,6 +101,7 @@ export default function ScenariosPage() {
           <div className={shared.toolbarGroup}>
             <DropdownMenu
               label="Filter by tag"
+              selectionMode="radio"
               selectedId={tag ? `tag:${tag}` : "all"}
               trigger={
                 <DropdownTrigger className={shared.sortTrigger} aria-label="Filter by tag">
@@ -121,6 +122,7 @@ export default function ScenariosPage() {
           <DropdownMenu
             label="Sort scenarios"
             align="end"
+            selectionMode="radio"
             selectedId={order}
             trigger={
               <DropdownTrigger className={shared.sortTrigger} aria-label="Sort scenarios">

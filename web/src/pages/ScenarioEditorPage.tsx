@@ -437,11 +437,11 @@ function ScenarioEditor({
               autoCapitalize="off"
               autoCorrect="off"
               wrap="off"
-              aria-label="Scenario YAML"
+              aria-describedby="scenario-yaml-hint"
               aria-invalid={(!overByteLimit && validation && !validation.valid) || undefined}
             />
             <div className={styles.panelFooter}>
-              <span className={styles.footerHint}>
+              <span id="scenario-yaml-hint" className={styles.footerHint}>
                 Nothing is executed here. Python predicate checks run only in your local replay.
               </span>
               <span>Ctrl+S to save</span>

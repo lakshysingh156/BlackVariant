@@ -27,7 +27,7 @@ and its panel in the sheet.
 | The living sheet                                     | `src/pages/DesignLanguage.tsx`                |
 
 Tokens use the `--bv-*` prefix. Components consume variables and never
-hardcode colour values. The pre-paint script in `index.html` applies the
+hardcode colour values. The pre-paint script in `public/theme-boot.js` applies the
 stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
 
 ## Tokens

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
@@ -323,6 +323,7 @@ function summarizeStep(step: Step): string {
 
 function StepItem({ step }: { step: Step }) {
   const [open, setOpen] = useState(false);
+  const payloadId = useId();
   const kindLabel = step.type === "model_call" ? "Model call" : "Tool call";
   return (
     <div className={styles.stepItem}>
@@ -330,6 +331,7 @@ function StepItem({ step }: { step: Step }) {
         type="button"
         className={styles.stepButton}
         aria-expanded={open}
+        aria-controls={open ? payloadId : undefined}
         onClick={() => setOpen((value) => !value)}
       >
         <span className={styles.stepNumber}>#{step.index}</span>
@@ -337,7 +339,17 @@ function StepItem({ step }: { step: Step }) {
         <span className={styles.stepText}>{summarizeStep(step)}</span>
         <span className={styles.stepToggle}>{open ? "Hide payload" : "Show payload"}</span>
       </button>
-      {open ? <pre className={styles.stepPayload}>{JSON.stringify(step, null, 2)}</pre> : null}
+      {open ? (
+        <pre
+          id={payloadId}
+          className={styles.stepPayload}
+          role="region"
+          aria-label={`Step ${String(step.index)} payload`}
+          tabIndex={0}
+        >
+          {JSON.stringify(step, null, 2)}
+        </pre>
+      ) : null}
     </div>
   );
 }
@@ -515,6 +527,7 @@ function CompareView({
               <DropdownMenu
                 label="Baseline repeats"
                 align="end"
+                selectionMode="radio"
                 selectedId={
                   selectedBaseline === null ? undefined : `baseline-${String(selectedBaseline)}`
                 }
@@ -541,6 +554,7 @@ function CompareView({
               <DropdownMenu
                 label="Candidate repeats"
                 align="end"
+                selectionMode="radio"
                 selectedId={
                   selectedCandidate === null ? undefined : `candidate-${String(selectedCandidate)}`
                 }
