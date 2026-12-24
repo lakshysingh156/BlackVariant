@@ -1,19 +1,20 @@
 """Shared fixtures for integration tests: real Postgres, migrated schema, clean state."""
 
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import suppress
+from typing import Any
 
 import pytest
+import redis
 from docker.errors import NotFound
 from fastapi.testclient import TestClient
 from testcontainers.community.postgres import PostgresContainer
+from testcontainers.community.redis import RedisContainer
 
 from blackvariant.api.app import create_app
 from blackvariant.config import Settings
 from tests.integration.helpers import SeededProject, seed_project, truncate_all, upgrade_head
-
-TEST_REDIS_URL = "redis://127.0.0.1:1/0"
 
 
 def pytest_configure(config: pytest.Config) -> None:
@@ -54,6 +55,35 @@ def migrated_database(database_url: str) -> str:
     return database_url
 
 
+@pytest.fixture(scope="session")
+def redis_container() -> Iterator[RedisContainer]:
+    container = RedisContainer("redis:8.8-alpine")
+    container.start()
+    try:
+        yield container
+    finally:
+        with suppress(NotFound):
+            container.stop()
+
+
+@pytest.fixture(scope="session")
+def redis_url(redis_container: RedisContainer) -> str:
+    host = redis_container.get_container_host_ip()
+    port = redis_container.get_exposed_port(6379)
+    return f"redis://{host}:{port}/0"
+
+
+@pytest.fixture
+def clean_redis(redis_url: str) -> Iterator[str]:
+    client = redis.Redis.from_url(redis_url)
+    client.flushdb()
+    client.close()
+    yield redis_url
+    client = redis.Redis.from_url(redis_url)
+    client.flushdb()
+    client.close()
+
+
 @pytest.fixture
 def clean_database(migrated_database: str) -> Iterator[str]:
     truncate_all(migrated_database)
@@ -62,15 +92,45 @@ def clean_database(migrated_database: str) -> Iterator[str]:
 
 
 @pytest.fixture
-def api_client(clean_database: str) -> Iterator[TestClient]:
+def api_client(
+    clean_database: str,
+    clean_redis: str,
+    redis_url: str,
+) -> Iterator[TestClient]:
     settings = Settings(
         environment="test",
         log_level="warning",
         database_url=clean_database,
-        redis_url=TEST_REDIS_URL,
+        redis_url=redis_url,
     )
     with TestClient(create_app(settings)) as client:
         yield client
+
+
+@pytest.fixture
+def client_factory(
+    clean_database: str,
+    clean_redis: str,
+    redis_url: str,
+) -> Iterator[Callable[..., TestClient]]:
+    opened: list[TestClient] = []
+
+    def make(**overrides: Any) -> TestClient:
+        settings = Settings(
+            environment="test",
+            log_level="warning",
+            database_url=clean_database,
+            redis_url=redis_url,
+            **overrides,
+        )
+        client = TestClient(create_app(settings))
+        client.__enter__()
+        opened.append(client)
+        return client
+
+    yield make
+    for client in reversed(opened):
+        client.__exit__(None, None, None)
 
 
 @pytest.fixture

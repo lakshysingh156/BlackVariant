@@ -73,7 +73,7 @@ def scratch_database(migrated_database: str) -> Iterator[str]:
 def test_single_head_revision() -> None:
     config = alembic_config("postgresql://unused/unused")
     directory = ScriptDirectory.from_config(config)
-    assert directory.get_heads() == ["0003_runs"]
+    assert directory.get_heads() == ["0004_security_controls"]
 
 
 def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
@@ -91,6 +91,11 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
         "run_items",
         "steps",
         "verdicts",
+        "users",
+        "project_members",
+        "sessions",
+        "audit_events",
+        "provider_secrets",
         "alembic_version",
     } <= tables
 
@@ -108,6 +113,11 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
         "run_items",
         "steps",
         "verdicts",
+        "users",
+        "project_members",
+        "sessions",
+        "audit_events",
+        "provider_secrets",
     ):
         assert table not in dropped
 
@@ -117,6 +127,8 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
     assert "scenarios" in tables
     assert "runs" in tables
     assert "verdicts" in tables
+    assert "users" in tables
+    assert "provider_secrets" in tables
 
 
 def test_database_enforces_constraints(scratch_database: str) -> None:
@@ -143,6 +155,204 @@ def test_database_enforces_constraints(scratch_database: str) -> None:
                     uuid.uuid4(),
                     "x",
                 )
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO projects (id, name, slug, monthly_budget_usd) "
+                    "VALUES ($1, 'Negative budget', 'neg-budget', -1)",
+                    uuid.uuid4(),
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO projects (id, name, slug, max_cost_per_run_usd) "
+                    "VALUES ($1, 'Negative run', 'neg-run', -0.01)",
+                    uuid.uuid4(),
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO projects (id, name, slug, retention_days) "
+                    "VALUES ($1, 'Zero retention', 'zero-retention', 0)",
+                    uuid.uuid4(),
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO projects (id, name, slug, max_concurrent_runs) "
+                    "VALUES ($1, 'Zero concurrency', 'zero-concurrency', 0)",
+                    uuid.uuid4(),
+                )
+
+            user_id = uuid.uuid4()
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO users (id, email, name, password_hash) "
+                    "VALUES ($1, 'Owner@Example.com', 'Owner', 'hash')",
+                    uuid.uuid4(),
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO users (id, email, name, password_hash) "
+                    "VALUES ($1, 'empty@example.com', '', 'hash')",
+                    uuid.uuid4(),
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO users (id, email, name, password_hash) "
+                    "VALUES ($1, 'nohash@example.com', 'No Hash', '')",
+                    uuid.uuid4(),
+                )
+            await connection.execute(
+                "INSERT INTO users (id, email, name, password_hash) "
+                "VALUES ($1, 'owner@example.com', 'Owner', 'argon2id-hash')",
+                user_id,
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    "INSERT INTO users (id, email, name, password_hash) "
+                    "VALUES ($1, 'owner@example.com', 'Dup', 'argon2id-hash')",
+                    uuid.uuid4(),
+                )
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO project_members (project_id, user_id, role) "
+                    "VALUES ($1, $2, 'admin')",
+                    project_id,
+                    user_id,
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO project_members (project_id, user_id, role) "
+                    "VALUES ($1, $2, 'member')",
+                    project_id,
+                    uuid.uuid4(),
+                )
+            await connection.execute(
+                "INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, 'owner')",
+                project_id,
+                user_id,
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    "INSERT INTO project_members (project_id, user_id, role) "
+                    "VALUES ($1, $2, 'viewer')",
+                    project_id,
+                    user_id,
+                )
+
+            session_token_hash = "e" * 64
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at) "
+                    "VALUES ($1, $2, 'short', $3, now() + interval '1 hour')",
+                    uuid.uuid4(),
+                    user_id,
+                    "f" * 40,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at) "
+                    "VALUES ($1, $2, $3, 'too-short', now() + interval '1 hour')",
+                    uuid.uuid4(),
+                    user_id,
+                    session_token_hash,
+                )
+            session_id = uuid.uuid4()
+            await connection.execute(
+                "INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at) "
+                "VALUES ($1, $2, $3, $4, now() + interval '1 hour')",
+                session_id,
+                user_id,
+                session_token_hash,
+                "f" * 40,
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    "INSERT INTO sessions (id, user_id, token_hash, csrf_token, expires_at) "
+                    "VALUES ($1, $2, $3, $4, now() + interval '1 hour')",
+                    uuid.uuid4(),
+                    user_id,
+                    session_token_hash,
+                    "g" * 40,
+                )
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO audit_events (id, project_id, actor_type, action) "
+                    "VALUES ($1, $2, 'robot', 'run.uploaded')",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO audit_events (id, project_id, actor_type, action) "
+                    "VALUES ($1, $2, 'user', '')",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO audit_events (id, project_id, actor_type, action) "
+                    "VALUES ($1, $2, 'system', 'retention.purged')",
+                    uuid.uuid4(),
+                    uuid.uuid4(),
+                )
+            await connection.execute(
+                "INSERT INTO audit_events (id, project_id, actor_type, action) "
+                "VALUES ($1, $2, 'user', 'run.uploaded')",
+                uuid.uuid4(),
+                project_id,
+            )
+
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO provider_secrets (id, project_id, provider, label, nonce, "
+                    "ciphertext) VALUES ($1, $2, 'gemini', 'key', 'nonce', 'cipher')",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO provider_secrets (id, project_id, provider, label, nonce, "
+                    "ciphertext) VALUES ($1, $2, 'openai', '', 'nonce', 'cipher')",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            with pytest.raises(asyncpg.CheckViolationError):
+                await connection.execute(
+                    "INSERT INTO provider_secrets (id, project_id, provider, label, nonce, "
+                    "ciphertext, key_version) VALUES ($1, $2, 'openai', 'key', 'nonce', "
+                    "'cipher', 0)",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            with pytest.raises(asyncpg.ForeignKeyViolationError):
+                await connection.execute(
+                    "INSERT INTO provider_secrets (id, project_id, provider, label, nonce, "
+                    "ciphertext, created_by_user_id) "
+                    "VALUES ($1, $2, 'openai', 'key', 'nonce', 'cipher', $3)",
+                    uuid.uuid4(),
+                    project_id,
+                    uuid.uuid4(),
+                )
+            await connection.execute(
+                "INSERT INTO provider_secrets (id, project_id, provider, label, nonce, "
+                "ciphertext, created_by_user_id) "
+                "VALUES ($1, $2, 'anthropic', 'primary', 'nonce', 'cipher', $3)",
+                uuid.uuid4(),
+                project_id,
+                user_id,
+            )
+            with pytest.raises(asyncpg.UniqueViolationError):
+                await connection.execute(
+                    "INSERT INTO provider_secrets (id, project_id, provider, label, nonce, "
+                    "ciphertext) VALUES ($1, $2, 'anthropic', 'duplicate', 'nonce2', 'cipher2')",
+                    uuid.uuid4(),
+                    project_id,
+                )
+            await connection.execute(
+                "DELETE FROM sessions WHERE id = $1",
+                session_id,
+            )
 
             with pytest.raises(asyncpg.ForeignKeyViolationError):
                 await connection.execute(

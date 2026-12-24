@@ -11,7 +11,7 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from blackvariant.db import repositories
+from blackvariant.db import repositories, security_repositories
 from blackvariant.db.session import create_engine, create_session_factory
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -72,6 +72,34 @@ def add_key(database_url: str, project_id: str, name: str = "extra") -> tuple[st
     return asyncio.run(_with_session(database_url, run))
 
 
+def seed_user(
+    database_url: str,
+    *,
+    email: str,
+    password: str = "correct horse battery staple",  # noqa: S107 - test fixture default
+    name: str = "Test User",
+) -> str:
+    async def run(session: AsyncSession) -> str:
+        user = await security_repositories.create_user(
+            session, email=email, name=name, password=password
+        )
+        return str(user.id)
+
+    return asyncio.run(_with_session(database_url, run))
+
+
+def add_member(database_url: str, *, project_id: str, user_id: str, role: str) -> None:
+    async def run(session: AsyncSession) -> None:
+        await security_repositories.add_project_member(
+            session,
+            project_id=uuid.UUID(project_id),
+            user_id=uuid.UUID(user_id),
+            role=role,
+        )
+
+    asyncio.run(_with_session(database_url, run))
+
+
 def truncate_all(database_url: str) -> None:
     async def run() -> None:
         engine = create_engine(database_url)
@@ -80,7 +108,8 @@ def truncate_all(database_url: str) -> None:
                 await connection.execute(
                     text(
                         "TRUNCATE TABLE idempotency_keys, verdicts, steps, run_items, runs, "
-                        "candidates, scenario_versions, scenarios, traces, api_keys, projects "
+                        "candidates, scenario_versions, scenarios, traces, provider_secrets, "
+                        "audit_events, project_members, sessions, api_keys, projects, users "
                         "CASCADE"
                     )
                 )

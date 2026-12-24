@@ -1,3 +1,4 @@
+import base64
 from collections.abc import Iterator
 
 import pytest
@@ -87,3 +88,109 @@ def test_get_settings_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
     second = get_settings()
 
     assert first is second
+
+
+def _base_settings(**overrides: object) -> Settings:
+    return Settings(
+        database_url="postgresql://u:p@h:5432/d",
+        redis_url="redis://h:6379/0",
+        **overrides,
+    )
+
+
+def test_security_defaults_and_secure_cookie_scheme() -> None:
+    development = _base_settings()
+    assert development.session_ttl_hours == 12
+    assert development.login_rate_limit == 5
+    assert development.login_rate_window_seconds == 300
+    assert development.write_rate_limit == 120
+    assert development.write_rate_window_seconds == 60
+    assert development.default_retention_days == 30
+    assert development.audit_retention_days == 365
+    assert development.max_concurrent_runs == 8
+    assert development.trust_proxy_headers is False
+    assert development.encryption_key is None
+    assert development.encryption_key_bytes() is None
+    assert development.secure_cookies is False
+
+    test = _base_settings(environment="test")
+    assert test.secure_cookies is False
+
+    production = _base_settings(environment="production")
+    assert production.secure_cookies is True
+    assert _base_settings(environment="production", cookie_secure=False).secure_cookies is False
+    assert _base_settings(cookie_secure=True).secure_cookies is True
+
+
+def test_encryption_key_accepts_base64_and_urlsafe_32_bytes() -> None:
+    raw = bytes(range(32))
+    standard = base64.b64encode(raw).decode()
+    urlsafe = base64.urlsafe_b64encode(raw).decode().rstrip("=")
+    padded_urlsafe = base64.urlsafe_b64encode(b"\xfb" * 32).decode().rstrip("=")
+
+    assert _base_settings(encryption_key=standard).encryption_key_bytes() == raw
+    assert _base_settings(encryption_key=urlsafe).encryption_key_bytes() == raw
+    assert _base_settings(encryption_key=padded_urlsafe).encryption_key_bytes() == b"\xfb" * 32
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "not-base64!!",
+        base64.b64encode(b"too short").decode(),
+        base64.b64encode(b"x" * 33).decode(),
+        base64.b64encode(b"").decode(),
+    ],
+)
+def test_encryption_key_rejects_wrong_length_or_malformed_values(value: str) -> None:
+    with pytest.raises(ValidationError, match="32 bytes"):
+        _base_settings(encryption_key=value)
+
+
+def test_cors_origins_normalize_and_deduplicate() -> None:
+    loaded = _base_settings(
+        cors_origins=(
+            "https://console.example.com/",
+            " https://console.example.com ",
+            "http://localhost:5173",
+        )
+    )
+    assert loaded.cors_origins == ("https://console.example.com", "http://localhost:5173")
+
+
+@pytest.mark.parametrize(
+    "origin",
+    [
+        "*",
+        "console.example.com",
+        "ftp://console.example.com",
+        "https://console.example.com/app",
+        "https://console.example.com?x=1",
+        "https://console.example.com#frag",
+        "https://user@console.example.com",
+        "https://",
+    ],
+)
+def test_cors_origins_reject_wildcards_paths_and_malformed_values(origin: str) -> None:
+    with pytest.raises(ValidationError):
+        _base_settings(cors_origins=(origin,))
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"session_ttl_hours": 0},
+        {"session_ttl_hours": 721},
+        {"login_rate_limit": 0},
+        {"login_rate_window_seconds": 0},
+        {"write_rate_limit": 0},
+        {"write_rate_window_seconds": 0},
+        {"default_retention_days": 0},
+        {"audit_retention_days": 3651},
+        {"max_concurrent_runs": 0},
+        {"max_concurrent_runs": 1001},
+    ],
+)
+def test_security_limits_reject_out_of_range_values(overrides: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        _base_settings(**overrides)
