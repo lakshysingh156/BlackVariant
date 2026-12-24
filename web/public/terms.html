@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Terms of Service · Blackvariant</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f8;
+        --panel: #ffffff;
+        --text: #16161a;
+        --muted: #5d606b;
+        --line: #e3e4e8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #08090a;
+          --panel: #101113;
+          --text: #f2f3f5;
+          --muted: #9b9fa9;
+          --line: #24262b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.65 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      main {
+        max-width: 760px;
+        margin: 48px auto;
+        padding: 0 24px;
+      }
+      article {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 36px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 28px;
+        letter-spacing: -0.03em;
+      }
+      h2 {
+        margin: 28px 0 8px;
+        font-size: 17px;
+      }
+      p,
+      li {
+        color: var(--muted);
+      }
+      ul {
+        padding-left: 20px;
+      }
+      a {
+        color: inherit;
+      }
+      .updated {
+        margin: 0 0 24px;
+        font-size: 13px;
+      }
+      footer {
+        margin-top: 24px;
+        font-size: 13px;
+      }
+      @media (max-width: 600px) {
+        main {
+          margin: 24px auto;
+          padding: 0 14px;
+        }
+        article {
+          padding: 24px 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article>
+        <h1>Terms of Service</h1>
+        <p class="updated">Last updated: 2026-12-24</p>
+        <p>
+          By using the hosted Blackvariant service at https://blackvariant.onrender.com you agree to
+          these terms.
+        </p>
+        <h2>The service</h2>
+        <p>
+          Blackvariant replays uploaded agent runs against changes and reports behavioural
+          differences. The server does not execute your agent code, and tool side effects must be
+          exercised through fake tools in your own environment.
+        </p>
+        <h2>Your responsibilities</h2>
+        <ul>
+          <li>
+            You are responsible for the traces, scenarios, API keys and other content you upload,
+            and for having the right to upload it.
+          </li>
+          <li>
+            You must not abuse the service, attempt to bypass its security or rate limits, interfere
+            with other users, or upload malicious content.
+          </li>
+          <li>
+            You must keep your credentials confidential and tell us promptly if you believe an
+            account or API key was compromised.
+          </li>
+        </ul>
+        <h2>Availability and changes</h2>
+        <p>
+          The hosted service is provided on an as-is, as-available basis. Features may change, and
+          free-tier infrastructure may pause or be unavailable without notice. We may suspend
+          accounts that violate these terms or endanger the service.
+        </p>
+        <h2>Limitation of liability</h2>
+        <p>
+          To the fullest extent permitted by law, Blackvariant and its maintainers are not liable
+          for indirect or consequential damages, lost data, or lost profits arising from use of the
+          service. Nothing in these terms limits liability that cannot be limited by law.
+        </p>
+        <h2>Contact</h2>
+        <p>
+          Questions about these terms can be raised at
+          <a href="https://github.com/lakshysingh156/BlackVariant/issues"
+            >github.com/lakshysingh156/BlackVariant/issues</a
+          >.
+        </p>
+      </article>
+      <footer>
+        <a href="/">Back to Blackvariant</a> · <a href="/privacy.html">Privacy Policy</a>
+      </footer>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy Policy · Blackvariant</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f7f7f8;
+        --panel: #ffffff;
+        --text: #16161a;
+        --muted: #5d606b;
+        --line: #e3e4e8;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #08090a;
+          --panel: #101113;
+          --text: #f2f3f5;
+          --muted: #9b9fa9;
+          --line: #24262b;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font:
+          15px/1.65 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          sans-serif;
+      }
+      main {
+        max-width: 760px;
+        margin: 48px auto;
+        padding: 0 24px;
+      }
+      article {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 36px;
+      }
+      h1 {
+        margin: 0 0 6px;
+        font-size: 28px;
+        letter-spacing: -0.03em;
+      }
+      h2 {
+        margin: 28px 0 8px;
+        font-size: 17px;
+      }
+      p,
+      li {
+        color: var(--muted);
+      }
+      ul {
+        padding-left: 20px;
+      }
+      a {
+        color: inherit;
+      }
+      .updated {
+        margin: 0 0 24px;
+        font-size: 13px;
+      }
+      footer {
+        margin-top: 24px;
+        font-size: 13px;
+      }
+      @media (max-width: 600px) {
+        main {
+          margin: 24px auto;
+          padding: 0 14px;
+        }
+        article {
+          padding: 24px 20px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <article>
+        <h1>Privacy Policy</h1>
+        <p class="updated">Last updated: 2026-12-24</p>
+        <p>
+          Blackvariant provides regression testing for AI agents. This policy explains what the
+          hosted service at https://blackvariant.onrender.com stores and how it is used.
+        </p>
+        <h2>Information we process</h2>
+        <ul>
+          <li>
+            <strong>Account information.</strong> When you create an account with email and password
+            or sign in with Google or GitHub, we receive your name, email address and provider
+            account identifier. We do not receive or store provider passwords.
+          </li>
+          <li>
+            <strong>Workspace data.</strong> You and your CI jobs upload traces, scenarios, runs,
+            verdicts, candidates and related metadata. This data belongs to your workspace.
+          </li>
+          <li>
+            <strong>Operational data.</strong> We keep session cookies, CSRF tokens, audit records,
+            API key metadata and short-lived rate-limit counters needed to operate the service
+            securely.
+          </li>
+        </ul>
+        <h2>How we use it</h2>
+        <p>
+          We use this information only to authenticate you, provide and secure the hosted service,
+          display your workspace data, and enforce usage limits. We do not sell personal
+          information. We do not use your traces or scenarios to train models.
+        </p>
+        <h2>Storage and retention</h2>
+        <p>
+          Data is stored with our infrastructure providers and protected in transit with HTTPS.
+          Workspace data is retained according to the retention settings configured by workspace
+          owners. Expired sessions and retention-eligible records are purged.
+        </p>
+        <h2>Your choices</h2>
+        <p>
+          You can request access to or deletion of your account and workspace data by contacting the
+          maintainer through the repository's support channels. Removing an OAuth connection does
+          not delete your Blackvariant account automatically.
+        </p>
+        <h2>Contact</h2>
+        <p>
+          Questions about this policy can be raised at
+          <a href="https://github.com/lakshysingh156/BlackVariant/issues"
+            >github.com/lakshysingh156/BlackVariant/issues</a
+          >.
+        </p>
+      </article>
+      <footer>
+        <a href="/">Back to Blackvariant</a> · <a href="/terms.html">Terms of Service</a>
+      </footer>
+    </main>
+  </body>
+</html>
