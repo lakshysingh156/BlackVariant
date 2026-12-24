@@ -30,18 +30,18 @@ services:
           property: connectionString
       - key: BV_ENCRYPTION_KEY
         generateValue: true
-      # Public read-only synthetic demo login. Override or unset in the Render
-      # dashboard to disable automatic seeding.
+      # Seeds the public workspace on first boot. Override or unset
+      # BV_DEMO_PASSWORD in the Render dashboard to disable seeding.
       - key: BV_DEMO_EMAIL
-        value: demo@example.com
+        value: viewer@blackvariant.dev
       - key: BV_DEMO_PASSWORD
-        value: blackvariant-readonly-demo
+        value: blackvariant-readonly
       - key: BV_DEMO_ROLE
         value: viewer
-      # Anonymous visitors can read the seeded demo project without signing in.
+      # Anonymous visitors can read the public workspace without signing in.
       # Clear or remove this variable in the Render dashboard to require login.
       - key: BV_PUBLIC_READ_PROJECT_SLUG
-        value: demo
+        value: blackvariant
 
   - type: keyvalue
     name: blackvariant-kv

@@ -472,14 +472,16 @@ def retention_purge(
 
 @demo_app.command("seed")
 def demo_seed_command(
-    email: str = typer.Option("demo@blackvariant.local", "--email", help="Demo owner email."),
-    owner_name: str = typer.Option("Demo Owner", "--owner-name", help="Demo owner name."),
-    project_name: str = typer.Option(
-        "Blackvariant Demo", "--project-name", help="Demo project name."
+    email: str = typer.Option("demo@blackvariant.local", "--email", help="Workspace login email."),
+    owner_name: str = typer.Option(
+        "Blackvariant Team", "--owner-name", help="Workspace owner name."
     ),
-    slug: str = typer.Option("demo", "--slug", help="Demo project slug."),
+    project_name: str = typer.Option(
+        "Blackvariant Workspace", "--project-name", help="Workspace project name."
+    ),
+    slug: str = typer.Option("demo", "--slug", help="Workspace project slug."),
     role: str = typer.Option(
-        "owner", "--role", help="Role for the demo login: owner, member or viewer."
+        "owner", "--role", help="Role for the workspace login: owner, member or viewer."
     ),
     password_stdin: bool = typer.Option(
         False,
@@ -487,7 +489,7 @@ def demo_seed_command(
         help="Read a new owner password from stdin if the user must be created.",
     ),
 ) -> None:
-    """Create or top up the synthetic demo project, demo login and sample data."""
+    """Create or top up the workspace project, login and sample data."""
     normalized = security_repositories.normalize_email(email)
     if len(normalized) < 3:
         _fail("email must be at least 3 characters.", code=2)
