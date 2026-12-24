@@ -3,7 +3,7 @@
 Blackvariant replays recorded AI agent runs. Traces, scenarios and run
 payloads are attacker-controlled data. This document lists the threats we
 design against, the controls for each, and honestly marks what is implemented
-today (Milestone 4) versus planned.
+today (Milestone 5) versus planned.
 
 Report vulnerabilities privately to the maintainers through GitHub security
 advisories on this repository. Do not open a public issue for a vulnerability.
@@ -24,13 +24,13 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 
 | # | Threat | Controls | Status |
 |---|---|---|---|
-| 1 | Malicious traces, scenarios and run payloads | Strict Pydantic validation with `extra="forbid"`; byte, JSON-depth, count and string limits; never `eval`, `exec` or `pickle`; UI renders data as text through React, never as HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps. Done M2: scenario YAML safe loader (no anchors/aliases, core booleans, 128 KiB / 20k-node / depth-32 caps), strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. Done M3: strict run schema, 2 MiB cap, depth 32, max 50 scenarios / 20 repeats / 100 checks / 200 flags / 200 steps per repeat / 5,000 total steps; server recomputes verdicts; UI uses React text rendering only (no `dangerouslySetInnerHTML` or `innerHTML`) |
+| 1 | Malicious traces, scenarios and run payloads | Strict Pydantic validation with `extra="forbid"`; byte, JSON-depth, count and string limits; never `eval`, `exec` or `pickle`; UI renders data as text through React, never as HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps. Done M2: scenario YAML safe loader (no anchors/aliases, core booleans, 128 KiB / 20k-node / depth-32 caps), strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. Done M3: strict run schema, 2 MiB cap, depth 32, max 50 scenarios / 20 repeats / 100 checks / 200 flags / 200 steps per repeat / 5,000 total steps; server recomputes verdicts; UI uses React text rendering only (no `dangerouslySetInnerHTML` or `innerHTML`). Done M5: Markdown reports escape HTML entities and Markdown special characters and only embed clean `http(s)` links; JUnit XML sanitizes control characters and escapes text; PR comments are plain Markdown bodies |
 | 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace/scenario/run content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies. Done M3: run payloads and verdict reasons are never logged; access logs contain ids/paths only. Retention and deletion M7 |
-| 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log; console keeps key only for the tab | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope. Done M3: console sends the key only in an `Authorization` header to same-origin `/v1`, stores it in `sessionStorage` (not `localStorage`, cookies or URLs), masks it in the UI and clears it on Disconnect; documented residual XSS risk until M7 cookies/CSP. Rate limiting, audit log and CSP M7 |
+| 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log; console keeps key only for the tab | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope. Done M3: console sends the key only in an `Authorization` header to same-origin `/v1`, stores it in `sessionStorage` (not `localStorage`, cookies or URLs), masks it in the UI and clears it on Disconnect; documented residual XSS risk until M7 cookies/CSP. Rate limiting, audit log and CSP M7. Done M5: the GitHub Action passes `BV_API_KEY` via the environment, never argv; PR comment token lives in `GITHUB_TOKEN`/env, is sent only in the `Authorization` header to the configured HTTPS GitHub API URL, and is never echoed in errors, reports or JSON |
 | 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1 (traces/keys), M2 (scenarios/versions/from-trace), M3 (runs, verdict rows, scenario resolution, idempotency keys) and M4 (comparison evidence starts from the project's run; scenario trends and project trends join through runs; foreign scenario/run ids get 404); roles, sessions, CSRF, login rate limiting M7 |
 | 5 | Prompt injection in traced content | Judge and replay calls treat content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | No judge or LLM provider calls exist yet. When judges are added (later/v1.5), content is passed as data and never as instructions |
 | 6 | Runaway LLM spend | Max repeats and bounded payloads; per-run and per-project token and cost budgets, timeout, concurrency caps, project kill switch | Done M3: repeats bounded 1-20, at most 50 scenarios and 5,000 steps per run, synchronous in-request work bounded by the 2 MiB cap. Budgets, timeouts, concurrency caps and kill switch M7 (no LLM spend is possible yet because no provider adapters exist) |
-| 7 | Malicious content in the console | Text-only rendering, no raw HTML, strict TypeScript, strict CORS/same-origin proxy, CSP | Done M3: React escapes all API fields (scenario names, candidate names, reasons, error details); no HTML injection sinks exist; UI served same-origin and API called via relative `/v1` so no cross-origin CORS is opened. CSP and session cookies M7 |
+| 7 | Malicious content in the console | Text-only rendering, no raw HTML, strict TypeScript, strict CORS/same-origin proxy, CSP | Done M3: React escapes all API fields (scenario names, candidate names, reasons, error details); no HTML injection sinks exist; UI served same-origin and API called via relative `/v1` so no cross-origin CORS is opened. Done M5: generated Markdown escapes untrusted text and restricts link targets, so comment bodies and reports cannot inject HTML or arbitrary Markdown links. CSP and session cookies M7 |
 
 ## Implemented in Milestone 0
 
@@ -168,14 +168,6 @@ there is no retention/deletion API yet.
   and CSP arrives in M7; M7 replaces the key field with login and HttpOnly
   Secure SameSite cookies plus CSRF protection.
 
-Not yet implemented from the broader spec: rate limiting on write endpoints,
-scenario/run audit events, retention, spend controls, CSP and strict CORS
-allowlist (all Milestone 7). LLM provider adapters, judge checks and
-LLM-simulated users are not implemented; replay is local against recorded
-calls and stateful fakes, and the server makes no outbound LLM calls. There is
-no background worker, response cache, pinned sampling params, per-run
-budget/timeout or SSE progress yet.
-
 ## Implemented in Milestone 4 (scenario validation, comparison evidence, trends and editor)
 
 - **A global request body cap backs every endpoint.** Middleware rejects any
@@ -217,6 +209,55 @@ budget/timeout or SSE progress yet.
   API key in `sessionStorage` for the tab and sends it only in the
   `Authorization` header to same-origin `/v1`; the residual XSS risk and M7
   session-cookie replacement remain as documented above.
+
+## Implemented in Milestone 5 (CI, reports, PR comments and Action)
+
+- **No server trust boundary changed.** `bv ci` and the report renderers run in
+  the user's CI process; no agent code, YAML, report or comment content is sent
+  to the Blackvariant server beyond the same validated `POST /v1/runs` payload
+  as M3. The server gains no endpoint, no outbound request path and no
+  migration.
+- **Report injection is neutralised.** Markdown and JUnit renderers treat
+  scenario names, verdict reasons, candidate names, run names and upload errors
+  as untrusted: Markdown collapses whitespace and escapes `&`, `<`, `>`, `\`,
+  backticks, `*`, `_`, `[`, `]` and `|`; embedded links require `http(s)` and
+  reject `()`, `<>` and backslashes. JUnit replaces XML-invalid control
+  characters with U+FFFD before escaping. A human-controlled GitHub PR comment
+  therefore cannot be tricked into arbitrary HTML or link injection by a
+  malicious scenario or error message.
+- **PR comment token handling.** `--post-pr-comment` validates the token,
+  `owner/name` repository, positive PR number and comment author before any
+  replay starts. The token is sent only in the `Authorization: Bearer` header
+  to the GitHub REST API base URL; that URL must be HTTPS except loopback
+  (`localhost`, `127.0.0.1`, `::1`), so the token is not sent in plaintext.
+  Error messages and JSON output include only HTTP status, GitHub's `message`
+  field and comment ids/URLs, never the token or request headers. Only a
+  comment containing the hidden Blackvariant marker authored by the configured
+  login (`github-actions[bot]` by default) can be updated; markers posted by
+  other users are ignored and create a new comment.
+- **GitHub Action input safety.** Inputs are passed to the single Bash step as
+  environment variables; the script never interpolates `${{ inputs.* }}` into
+  shell source, passes the project API key only as `BV_API_KEY` (not an
+  option in argv), passes scenario specs after `--`, and trims CR/outer spaces
+  from scenario lines. The manifest unit test asserts these invariants and
+  that the token is not echoed.
+- **Local failure behavior.** Upload failure still writes local reports before
+  the command exits `1`; comment failure prints a warning to stderr and is
+  reported in JSON but does not change the verdict exit code. Report paths are
+  created with UTF-8 writes; invalid paths exit `2`.
+- **Known limitation (explicit):** CSV export is not implemented yet (TODO).
+  The composite Action has not yet been observed on a GitHub-hosted runner or
+  against a live pull request; its manifest and local CLI invocation are
+  tested. Comment creation depends on the workflow granting
+  `pull-requests: write`.
+
+Not yet implemented from the broader spec: rate limiting on write endpoints,
+scenario/run audit events, retention, spend controls, CSP and strict CORS
+allowlist (all Milestone 7). LLM provider adapters, judge checks and
+LLM-simulated users are not implemented; replay is local against recorded
+calls and stateful fakes, and the server makes no outbound LLM calls. There is
+no background worker, response cache, pinned sampling params, per-run
+budget/timeout or SSE progress yet.
 
 ## Planned hardening (Milestone 7)
 

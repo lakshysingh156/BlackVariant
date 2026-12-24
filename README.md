@@ -14,6 +14,7 @@
   <a href="docs/ARCHITECTURE.md">Architecture</a> ·
   <a href="docs/scenario-yaml.md">Scenario YAML</a> ·
   <a href="docs/runs-and-verdicts.md">Runs &amp; verdicts</a> ·
+  <a href="docs/ci-and-reports.md">CI &amp; reports</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="docs/adr">ADRs</a>
 </p>
@@ -46,6 +47,10 @@ release.
 4. **Decide** — upload the run. The server recomputes every verdict from pass
    counts, stores the evidence, and the console turns it into a compare diff and
    scenario trends.
+5. **Gate** — `bv ci` runs a whole scenario suite, uploads one combined run,
+   writes Markdown and JUnit reports, posts or updates a pull-request comment and
+   exits non-zero on a regression. The composite GitHub Action wraps the same
+   command.
 
 <p align="center">
   <img src="docs/assets/architecture.svg" alt="Architecture: agent replay runs locally or in CI and uploads traces, scenarios and run results over HTTPS to the FastAPI server, which stores them in PostgreSQL and serves the web console. The server never executes agent code." width="100%">
@@ -125,6 +130,14 @@ and directly in the web console under **Scenarios → New scenario**.
   arguments with per-repeat evidence and expandable replay steps, and shows
   per-scenario and project-wide verdict history with pagination and verdict
   strips.
+- **CI, reports and pull-request gating** — `bv ci` replays a suite of 1-50
+  scenarios, uploads one combined validated run with a permalink, writes
+  escaped Markdown and JUnit XML reports (`--markdown`, `--junit`, `--json` for
+  both `bv ci` and `bv compare`), and creates or updates a marked GitHub PR
+  comment. Regression exits `1`; flaky quarantine does not block; upload and
+  comment failures are reported without hiding local reports. The composite
+  `action.yml` passes inputs through the environment and runs the CLI from a uv
+  project or `PATH`. See [docs/ci-and-reports.md](docs/ci-and-reports.md).
 - **Platform and quality gates** — FastAPI, SQLAlchemy 2 async, Alembic
   (`0001`–`0003`), PostgreSQL 16, React 19 + Vite + strict TypeScript, TanStack
   Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a combined 85%
@@ -135,8 +148,9 @@ and directly in the web console under **Scenarios → New scenario**.
 
 Milestones 0 (foundations), 1 (trace capture and ingest), 2 (scenarios,
 simulated tools and local replay), 3 (repeats, verdicts, run uploads and the
-runs console) and 4 (scenario editor, compare evidence and trends) are
-complete. Every later milestone is listed below and marked when it lands.
+runs console), 4 (scenario editor, compare evidence and trends) and 5 (CI
+command, reports, PR comments and GitHub Action) are complete. Every later
+milestone is listed below and marked when it lands.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -145,7 +159,7 @@ complete. Every later milestone is listed below and marked when it lands.
 | 2 | Scenarios, YAML checks, simulated tools, matching interface, local replay runner | Done |
 | 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Done |
 | 4 | Scenario editor, compare screen, trend history and comparison/trends APIs | Done |
-| 5 | CLI polish, GitHub Action, PR comments, JUnit and markdown reports | Not started |
+| 5 | CLI polish, GitHub Action, PR comments, JUnit and markdown reports | Done |
 | 6 | Planted-regression benchmark | Not started |
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Not started |
 | 8 | Final UI polish, accessibility audit, docs, demo video script, LICENSE | Not started |
@@ -167,6 +181,12 @@ complete. Every later milestone is listed below and marked when it lands.
   from stored verdicts and there is no retention window yet. The planted
   regression benchmark (Milestone 6) has not been run, so no detection or
   false-alarm numbers are claimed. The license file is added in Milestone 8.
+- CSV export is not implemented yet (TODO); Markdown, JUnit XML, JSON and PR
+  comments are. The composite GitHub Action is verified by manifest tests and
+  local CLI/uv execution; it has not yet been observed on a GitHub-hosted runner
+  or commenting on a live pull request. `bv ci` posts comments through the
+  GitHub REST API and does not create Checks API annotations or upload
+  artifacts itself.
 - Redis and MinIO are running in Compose but are not yet on the active request
   path.
 
@@ -178,6 +198,8 @@ complete. Every later milestone is listed below and marked when it lands.
   replay contracts.
 - [Runs and verdicts](docs/runs-and-verdicts.md) — repeat semantics, verdict
   formulas, run payload and API limits.
+- [CI and reports](docs/ci-and-reports.md) — `bv ci`, Markdown/JUnit/JSON
+  reports, GitHub PR comments and the composite Action.
 - [Security](SECURITY.md) — threat model and the real status of each control.
 - [ADRs](docs/adr) — decisions behind the single package, local replay, design
   system, schemas, idempotency, simulation and verdicts.

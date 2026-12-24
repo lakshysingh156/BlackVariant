@@ -1,0 +1,175 @@
+name: Blackvariant
+description: Replay agent scenarios against a candidate change, upload the run and post a pull-request comment.
+inputs:
+  api-url:
+    description: Blackvariant API base URL.
+    required: true
+  api-key:
+    description: Project API key. Pass it from a secret; it is supplied to the CLI through the environment.
+    required: true
+  scenarios:
+    description: >-
+      Multiline list of scenario specs, one per line. Upload format is
+      PATH=SCENARIO_UUID[@VERSION]; a bare PATH runs locally without uploading.
+    required: true
+  baseline-agent:
+    description: Baseline agent entry point ("package.module:function").
+    required: true
+  candidate-agent:
+    description: Candidate agent entry point ("package.module:function").
+    required: true
+  baseline-fakes:
+    description: Baseline fakes factory entry point returning a StatefulFake (optional).
+    required: false
+    default: ""
+  candidate-fakes:
+    description: Candidate fakes factory entry point returning a StatefulFake (optional).
+    required: false
+    default: ""
+  repeats:
+    description: Repeats per variant for every scenario.
+    required: false
+    default: "5"
+  candidate-name:
+    description: Candidate label recorded with the uploaded run.
+    required: false
+    default: "candidate"
+  candidate-description:
+    description: Candidate description recorded with the uploaded run.
+    required: false
+    default: ""
+  run-name:
+    description: Run name recorded on the server.
+    required: false
+    default: "Blackvariant CI"
+  web-url:
+    description: Console base URL for run permalinks (defaults to api-url).
+    required: false
+    default: ""
+  markdown-report:
+    description: Path for the generated Markdown report.
+    required: false
+    default: "blackvariant-report.md"
+  junit-report:
+    description: Path for the generated JUnit XML report.
+    required: false
+    default: "blackvariant-junit.xml"
+  pr-comment:
+    description: Post or update a PR comment when a pull request number and token are available.
+    required: false
+    default: "true"
+  github-token:
+    description: Token used for PR comments. Defaults to the workflow github.token.
+    required: false
+    default: ""
+  github-repository:
+    description: Repository "owner/name" for the PR comment. Defaults to github.repository.
+    required: false
+    default: ""
+  github-api-url:
+    description: GitHub REST API base URL. Defaults to GITHUB_API_URL or api.github.com.
+    required: false
+    default: ""
+  pr-number:
+    description: Pull request number for the PR comment. Defaults to the pull_request event number.
+    required: false
+    default: ""
+outputs:
+  markdown-report:
+    description: Path to the generated Markdown report.
+    value: ${{ steps.ci.outputs.markdown-report }}
+  junit-report:
+    description: Path to the generated JUnit XML report.
+    value: ${{ steps.ci.outputs.junit-report }}
+runs:
+  using: composite
+  steps:
+    - id: ci
+      name: Run bv ci
+      shell: bash
+      env:
+        BV_API_KEY: ${{ inputs.api-key }}
+        GITHUB_TOKEN: ${{ inputs.github-token || github.token }}
+        INPUT_API_URL: ${{ inputs.api-url }}
+        INPUT_SCENARIOS: ${{ inputs.scenarios }}
+        INPUT_BASELINE_AGENT: ${{ inputs.baseline-agent }}
+        INPUT_BASELINE_FAKES: ${{ inputs.baseline-fakes }}
+        INPUT_CANDIDATE_AGENT: ${{ inputs.candidate-agent }}
+        INPUT_CANDIDATE_FAKES: ${{ inputs.candidate-fakes }}
+        INPUT_REPEATS: ${{ inputs.repeats }}
+        INPUT_CANDIDATE_NAME: ${{ inputs.candidate-name }}
+        INPUT_CANDIDATE_DESCRIPTION: ${{ inputs.candidate-description }}
+        INPUT_RUN_NAME: ${{ inputs.run-name }}
+        INPUT_WEB_URL: ${{ inputs.web-url }}
+        INPUT_MARKDOWN_REPORT: ${{ inputs.markdown-report }}
+        INPUT_JUNIT_REPORT: ${{ inputs.junit-report }}
+        INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
+        INPUT_GITHUB_REPOSITORY: ${{ inputs.github-repository }}
+        INPUT_GITHUB_API_URL: ${{ inputs.github-api-url }}
+        INPUT_PR_NUMBER: ${{ inputs.pr-number }}
+        INPUT_EVENT_PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        set -euo pipefail
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          {
+            echo "markdown-report=$INPUT_MARKDOWN_REPORT"
+            echo "junit-report=$INPUT_JUNIT_REPORT"
+          } >> "$GITHUB_OUTPUT"
+        fi
+        if [ -n "${GITHUB_ACTION_PATH:-}" ] && command -v uv >/dev/null 2>&1 && [ -f pyproject.toml ]; then
+          if [ -f uv.lock ]; then
+            runner=(uv run --locked --with "$GITHUB_ACTION_PATH" bv)
+          else
+            runner=(uv run --with "$GITHUB_ACTION_PATH" bv)
+          fi
+        elif command -v uv >/dev/null 2>&1 && [ -f pyproject.toml ]; then
+          runner=(uv run bv)
+        elif command -v bv >/dev/null 2>&1; then
+          runner=(bv)
+        else
+          echo "::error::Blackvariant CLI (bv) is not installed. Use a uv project or install blackvariant on PATH." >&2
+          exit 2
+        fi
+        args=(ci)
+        args+=(--api-url "$INPUT_API_URL")
+        args+=(--baseline-agent "$INPUT_BASELINE_AGENT")
+        args+=(--candidate-agent "$INPUT_CANDIDATE_AGENT")
+        args+=(--repeats "$INPUT_REPEATS")
+        args+=(--candidate-name "$INPUT_CANDIDATE_NAME")
+        args+=(--run-name "$INPUT_RUN_NAME")
+        if [ -n "$INPUT_BASELINE_FAKES" ]; then
+          args+=(--baseline-fakes "$INPUT_BASELINE_FAKES")
+        fi
+        if [ -n "$INPUT_CANDIDATE_FAKES" ]; then
+          args+=(--candidate-fakes "$INPUT_CANDIDATE_FAKES")
+        fi
+        if [ -n "$INPUT_CANDIDATE_DESCRIPTION" ]; then
+          args+=(--candidate-description "$INPUT_CANDIDATE_DESCRIPTION")
+        fi
+        if [ -n "$INPUT_WEB_URL" ]; then
+          args+=(--web-url "$INPUT_WEB_URL")
+        fi
+        if [ -n "$INPUT_MARKDOWN_REPORT" ]; then
+          args+=(--markdown "$INPUT_MARKDOWN_REPORT")
+        fi
+        if [ -n "$INPUT_JUNIT_REPORT" ]; then
+          args+=(--junit "$INPUT_JUNIT_REPORT")
+        fi
+        pr_number="${INPUT_PR_NUMBER:-${INPUT_EVENT_PR_NUMBER:-}}"
+        repository="${INPUT_GITHUB_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
+        if [ "$INPUT_PR_COMMENT" = "true" ] && [ -n "$pr_number" ] && [ -n "${GITHUB_TOKEN:-}" ] && [ -n "$repository" ]; then
+          args+=(--post-pr-comment --pr-number "$pr_number" --github-repository "$repository")
+          if [ -n "$INPUT_GITHUB_API_URL" ]; then
+            args+=(--github-api-url "$INPUT_GITHUB_API_URL")
+          fi
+        fi
+        args+=("--")
+        while IFS= read -r line || [ -n "$line" ]; do
+          line="${line%$'\r'}"
+          line="${line#"${line%%[![:space:]]*}"}"
+          line="${line%"${line##*[![:space:]]}"}"
+          if [ -n "$line" ]; then
+            args+=("$line")
+          fi
+        done <<< "$INPUT_SCENARIOS"
+        "${runner[@]}" "${args[@]}"

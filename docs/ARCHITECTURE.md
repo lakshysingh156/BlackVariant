@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Milestone 4. This document describes what exists in the repository
+Status: Milestone 5. This document describes what exists in the repository
 today and marks where later milestones plug in. Nothing here claims behaviour
 that is not implemented and tested.
 
@@ -11,11 +11,13 @@ scenarios, runs and verdicts. Agent replay runs in the user's own process
 (`bv replay` / `bv compare` / the Python SDK) against simulated tools and fake
 worlds; there is no server-side agent execution (ADR 0002). For a comparison,
 the CLI replays a baseline and a candidate N times each, computes a local
-preview verdict and can upload the per-repeat results to the API. The server
-validates the untrusted run payload, recomputes the statistical verdict per
-scenario and for the run, stores everything project-scoped, and the web
-console reads it over REST. No LLM provider adapters exist yet; replay is
-currently deterministic against recorded calls and stateful fakes.
+preview verdict and can upload the per-repeat results to the API. `bv ci` runs
+a suite of scenarios, uploads one combined run, writes Markdown/JUnit/JSON
+reports and can upsert a GitHub PR comment. The server validates the untrusted
+run payload, recomputes the statistical verdict per scenario and for the run,
+stores everything project-scoped, and the web console reads it over REST. No
+LLM provider adapters exist yet; replay is currently deterministic against
+recorded calls and stateful fakes.
 
 ## Repository layout
 
@@ -25,7 +27,7 @@ src/blackvariant/
   logging.py         structlog JSON pipeline with request context and redaction
   redaction.py       secret/URL redaction processor and helpers
   ids.py             UUIDv7 generator (RFC 9562, monotonic sequence)
-  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`, `bv compare`)
+  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`, `bv compare`, `bv ci`)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
     deps.py          session dependency, Bearer API key auth (project-scoped)
@@ -58,6 +60,11 @@ src/blackvariant/
   compare/
     verdict.py       flakiness score, verdict decision, run aggregation
     repeats.py       repeat runner, ScenarioComparisonResult, run payload builder
+  reporting/
+    suite.py         SuiteReport aggregation, report context, combined run payload
+    markdown.py      escaped Markdown report renderer
+    junit.py         JUnit XML report renderer; suite properties
+    github.py        GitHub REST PR comment validation and marker-based upsert
   sdk/
     recorder.py      Recorder, @bv.tool, model_call, redaction, sampling
     uploader.py      upload_trace() and upload_run() with idempotency keys
@@ -85,8 +92,10 @@ deploy/
   Dockerfile.api     multi-stage Python image, non-root uid 10001, migrates on start
   Dockerfile.web     Vite build served by Caddy 2.11, non-root uid 10001
   Caddyfile          SPA static serving, /v1 proxy to api:8000, baseline headers
+action.yml           composite GitHub Action wrapping `bv ci` (env-only inputs)
 docker-compose.yml   postgres, redis, minio, api, web for local development
 docs/adr/            architecture decision records
+docs/ci-and-reports.md  `bv ci`, reports, PR comments and Action reference
 ```
 
 ## Backend request path
@@ -466,6 +475,55 @@ projections computed from existing verdict/run rows.
   from `/srv` and proxies `/v1/*` to `api:8000`, adding the same baseline
   security headers.
 
+## CI suite, reports, PR comments and Action (Milestone 5)
+
+Reference and usage are in [docs/ci-and-reports.md](ci-and-reports.md);
+decisions are in ADR 0011. No server endpoint, table or migration changed.
+
+- **`bv ci`**: accepts 1-50 scenario specs (`PATH` or
+  `PATH=SCENARIO_UUID[@VERSION]`), requires all-upload or all-local specs and
+  rejects duplicate ids before replay. It loads scenarios and local entry
+  points once, runs `compare_scenario` per scenario (default 5 repeats, 1-20)
+  and builds one `SuiteReport`. In upload mode it assembles one combined
+  `RunCreate` payload (`reporting/suite.py::build_run_payload`), validates it
+  locally and POSTs once to `/v1/runs` with a fresh UUIDv7 idempotency key.
+  Upload failure still writes reports, prints the problem and exits `1`;
+  regression exits `1`; invalid input/entry points exit `2`; PR comment failure
+  warns on stderr and does not change the exit code.
+- **Report projection**: `SuiteReport` aggregates per-scenario verdicts with
+  the existing severity order and exposes counts, JSON dict, Markdown and
+  JUnit renderings. `reporting/markdown.py` whitespace-collapses and escapes
+  untrusted HTML/Markdown syntax and embeds only clean `http(s)` URLs.
+  `reporting/junit.py` maps regression to `<failure>`, flaky to `<skipped>`,
+  pass/improved to `<system-out>`, records verdict/candidate/run/upload
+  properties and replaces XML-invalid control characters with U+FFFD.
+  `bv compare` gained `--markdown`, `--junit` and `--web-url` and writes
+  reports even when upload fails; its existing stdout/JSON behavior is
+  preserved.
+- **PR comment upsert** (`reporting/github.py`): posts the Markdown report with
+  the hidden `<!-- blackvariant:pr-comment -->` marker through the GitHub REST
+  API. It paginates comments, updates only a marked comment by the configured
+  author login (default `github-actions[bot]`), ignores spoofed markers by
+  other users, falls back from PATCH 403/404 to POST, validates repository/PR
+  settings before replay, requires HTTPS for the API URL except loopback, and
+  never puts the token in errors or logs. Comment failures are reported as a
+  warning and in JSON output.
+- **GitHub Action** (`action.yml`): one composite Bash step receives inputs via
+  environment variables (including `BV_API_KEY` and `GITHUB_TOKEN`), resolves
+  the CLI via `uv run --locked --with <action path> bv`, `uv run --with ...`,
+  project `uv run bv`, or `bv` on `PATH`, passes scenario lines after `--`, and
+  enables PR commenting only when toggle, PR number, token and repository are
+  available. Manifest unit tests assert no direct `${{ inputs.* }}`
+  interpolation, no API key in argv, and the expected inputs/outputs.
+- **Verification**: unit tests cover suite aggregation, Markdown escaping,
+  JUnit mapping, GitHub comment pagination/ownership/fallback/error handling
+  and every `bv ci`/`bv compare` branch; an integration test drives `bv ci`
+  with two uploaded scenarios through `CliRunner`, sends the generated payload
+  to the real FastAPI app and PostgreSQL, and reads the stored run back. The
+  composite Action is covered by manifest tests and local `uv --with` CLI
+  execution; a GitHub-hosted Action run and live PR comment are still TODO to
+  observe.
+
 ## Local runtime
 
 `docker-compose.yml` runs postgres:16.16-alpine, redis:8.8-alpine, MinIO
@@ -477,12 +535,17 @@ requests at `http://localhost:8080`.
 
 ## Not implemented yet
 
-Everything beyond Milestone 4: CLI polish, GitHub Action, PR comments,
-JUnit/markdown reports (M5), planted-regression benchmark (M6), session auth,
+Everything beyond Milestone 5: planted-regression benchmark (M6), session auth,
 roles, CSRF cookies, provider key encryption, spend controls, rate limits, audit
 log, retention, backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
 
 Also not implemented yet:
+
+- CSV export for reports is TODO; no interface has been defined yet. Markdown,
+  JUnit XML, JSON and GitHub PR comments exist.
+- The composite GitHub Action has not been exercised on a GitHub-hosted runner
+  or against a live pull request; its manifest and local CLI invocation are
+  tested. It does not create Checks API annotations or upload artifacts itself.
 
 - Server-side worker/arq jobs, SSE run progress, response caching keyed by
   provider/model/params/messages, pinned sampling params (temperature, seed),
