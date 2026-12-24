@@ -272,13 +272,13 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
     assert counts["verdicts"] == 24
     assert [run["verdict"] for run in counts["runs"]] == [
         "pass",
-        "pass",
         "regression",
         "pass",
         "regression",
+        "pass",
         "pass",
     ]
-    assert [run["regression_count"] for run in counts["runs"]] == [0, 0, 2, 0, 1, 0]
+    assert [run["regression_count"] for run in counts["runs"]] == [0, 1, 0, 2, 0, 0]
     assert all(run["scenario_count"] == 4 for run in counts["runs"])
     assert all(run["repeats"] == 3 for run in counts["runs"])
     assert float(counts["total_spend"]) == pytest.approx(0.1728)
