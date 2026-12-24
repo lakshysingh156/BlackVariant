@@ -16,6 +16,7 @@
   <a href="docs/runs-and-verdicts.md">Runs &amp; verdicts</a> ·
   <a href="docs/ci-and-reports.md">CI &amp; reports</a> ·
   <a href="docs/benchmark.md">Benchmark</a> ·
+  <a href="docs/operations.md">Operations</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="docs/adr">ADRs</a>
 </p>
@@ -88,14 +89,28 @@ uv run bv compare src/blackvariant/examples/refund_scenario.yaml \
 ```
 
 `bv compare` prints a per-scenario verdict and exits `1` only on a regression
-(`--json` for the full result). To connect the console, create a project and an
-API key, then paste the key into the console at http://localhost:8080:
+(`--json` for the full result). The console uses email-and-password login; there
+is no public signup. Seed a synthetic demo owner, project, scenarios and history
+through the real repositories, then sign in at http://localhost:8080:
 
 ```bash
 export BV_DATABASE_URL=postgresql://blackvariant:blackvariant@localhost:5432/blackvariant
-uv run bv projects create "Demo"
-uv run bv keys create <project-id> --name "laptop"
+uv run bv demo seed --email demo@example.com
+# Prompts for a hidden password (12+ characters), or pass --password-stdin.
 ```
+
+For CI or API access, create a project and an API key and provide the key to
+`bv ci` through `BV_API_KEY`:
+
+```bash
+uv run bv projects create "Demo"
+uv run bv keys create <project-id> --name "ci"
+```
+
+Accounts, memberships and API keys are managed from the CLI; the console
+provides owner settings, members, provider-key storage, spend controls,
+retention and the audit log. See [docs/operations.md](docs/operations.md) for
+production deploy, backups, restore and account administration.
 
 Scenario creation is also available through the API (see
 [docs/runs-and-verdicts.md](docs/runs-and-verdicts.md) for an upload example)
@@ -124,8 +139,9 @@ and directly in the web console under **Scenarios → New scenario**.
 - **Runs API, CLI and console** — `bv replay` and `bv compare`; validated run
   uploads (`POST /v1/runs`) where the server recomputes verdicts, enforces
   limits and idempotency; project-scoped `/v1` API with cursor pagination and
-  RFC 7807 errors. The React console lists runs and shows verdict detail with
-  loading, empty and error states, light and dark themes and keyboard access.
+  RFC 7807 errors. The React console signs in with session cookies, lists runs
+  and shows verdict detail with loading, empty and error states, light and dark
+  themes and keyboard access.
 - **Scenario editor, comparison and trends** — `POST /v1/scenarios/validate`
   validates YAML live without saving or executing it. The console creates and
   versions scenarios from YAML, diffs baseline vs candidate tool calls and
@@ -147,20 +163,29 @@ and directly in the web console under **Scenarios → New scenario**.
   per case on fresh fake worlds. It reports detection rate, false-alarm rate,
   scenarios per minute and real side effects. See the captured run and metric
   definitions in [docs/benchmark.md](docs/benchmark.md).
+- **Accounts, security and operations** — argon2id user accounts with HttpOnly,
+  SameSite session cookies and per-session CSRF tokens; project roles
+  (`owner`, `member`, `viewer`) with viewer read-only UX; Redis-backed login
+  and write rate limits plus run-concurrency leases; owner settings for kill
+  switch, monthly/per-run cost budgets, concurrency caps and retention; AES-256-GCM
+  encrypted provider credentials (write-only, project/provider-bound AAD);
+  cursor-paginated audit log; retention purge command; backup/restore scripts
+  with checksum and confirmation guards; production Compose with Caddy TLS, HSTS
+  and console CSP; idempotent `bv demo seed` for the synthetic demo.
 - **Platform and quality gates** — FastAPI, SQLAlchemy 2 async, Alembic
-  (`0001`–`0003`), PostgreSQL 16, React 19 + Vite + strict TypeScript, TanStack
-  Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a combined 85%
-  coverage gate, Vitest, Playwright, ESLint, Prettier, pip-audit, npm audit,
-  gitleaks, CodeQL and Dependabot.
+  (`0001`–`0004`), PostgreSQL 16, Redis 8, React 19 + Vite + strict TypeScript,
+  TanStack Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a
+  combined 85% coverage gate, Vitest, Playwright, ESLint, Prettier, pip-audit,
+  npm audit, gitleaks, CodeQL and Dependabot.
 
 ## Status
 
 Milestones 0 (foundations), 1 (trace capture and ingest), 2 (scenarios,
 simulated tools and local replay), 3 (repeats, verdicts, run uploads and the
 runs console), 4 (scenario editor, compare evidence and trends), 5 (CI
-command, reports, PR comments and GitHub Action) and 6 (planted-regression
-benchmark) are complete. Every later milestone is listed below and marked when
-it lands.
+command, reports, PR comments and GitHub Action), 6 (planted-regression
+benchmark) and 7 (security hardening, spend controls, retention, audit log,
+backups, deploy configuration and synthetic demo seed) are complete.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -171,7 +196,7 @@ it lands.
 | 4 | Scenario editor, compare screen, trend history and comparison/trends APIs | Done |
 | 5 | CLI polish, GitHub Action, PR comments, Markdown, JUnit, CSV and JSON reports | Done |
 | 6 | Planted-regression benchmark | Done |
-| 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Not started |
+| 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Done (deployable stack and demo seed; no public demo host provisioned from this repo) |
 | 8 | Final UI polish, accessibility audit, docs, demo video script, LICENSE | Not started |
 
 ## Benchmark
@@ -213,32 +238,43 @@ definitions and honest limits.
 
 ## Honest limitations
 
-- There are no LLM provider adapters yet (Anthropic, OpenAI or mock), and no
-  worker, response cache, SSE progress, pinned sampling parameters, budgets or
-  concurrency limits. Verdicts are computed synchronously in `POST /v1/runs`
-  and replay is deterministic against fakes and recorded calls.
-- The web console keeps the project API key in `sessionStorage` for the tab;
-  HttpOnly session cookies, roles, CSRF protection and login rate limiting are
-  Milestone 7. Provider secrets are not stored yet.
+- There are no LLM provider adapters yet (Anthropic, OpenAI or mock), no
+  worker, response cache, SSE progress or pinned sampling parameters. Verdicts
+  are computed synchronously in `POST /v1/runs` and replay is deterministic
+  against fakes and recorded calls. Spend budgets and concurrency caps apply to
+  the replay cost reported in uploaded runs, not provider invoices.
+- The console uses HttpOnly session cookies and CSRF headers; no credential or
+  CSRF token is kept in browser storage (only the active project id is stored
+  in `localStorage`). Accounts, password resets and memberships are managed with
+  the CLI; there is no public signup or self-service password reset. The console
+  CSP allows inline styles for the CSS-variable/Radix runtime, while scripts
+  remain same-origin only.
 - Traces and run payloads are stored inline in PostgreSQL. S3/MinIO offloading
   for objects over 256 KiB is not wired yet; oversize payloads are rejected.
   Comparison evidence is returned inline for one scenario in one run.
 - The scenario editor has no YAML autocomplete or syntax highlighting; it
   validates with the same parser as the save path. Trends are computed on read
-  from stored verdicts and there is no retention window yet. The benchmark is
-  synthetic and local: it covers two deterministic scripted example agents, not
-  real LLM providers, model non-determinism or production latency, and its
-  100% detection means the generated scenario checks cover the planted faults.
-  The license file is added in Milestone 8.
+  from stored verdicts; data older than the retention window is deleted only
+  when `bv retention purge` runs (or an owner triggers a purge in Settings).
+  The benchmark is synthetic and local: it covers two deterministic scripted
+  example agents, not real LLM providers, model non-determinism or production
+  latency, and its 100% detection means the generated scenario checks cover the
+  planted faults.
 - Markdown, JUnit XML, JSON, CSV and PR comments are available from CI; the run
   detail page and `GET /v1/runs/{id}/export.csv` also export stored runs as CSV.
-  The composite GitHub Action is verified by manifest tests and
-  local CLI/uv execution; it has not yet been observed on a GitHub-hosted runner
-  or commenting on a live pull request. `bv ci` posts comments through the
-  GitHub REST API and does not create Checks API annotations or upload
-  artifacts itself.
-- Redis and MinIO are running in Compose but are not yet on the active request
-  path.
+  The composite GitHub Action is verified by manifest tests and local CLI/uv
+  execution; it has not yet been observed on a GitHub-hosted runner or
+  commenting on a live pull request. `bv ci` posts comments through the GitHub
+  REST API and does not create Checks API annotations or upload artifacts
+  itself.
+- Redis powers login and write rate limits and run-concurrency leases (failing
+  closed if unavailable); MinIO is still not on the active request path. The
+  production Compose stack and CSP are validated by config/tests, not deployed
+  to a public host from this repository; back up/restore scripts are tested for
+  syntax and safety guards, not against a live production database. The synthetic
+  demo is seeded locally or on your own host with `bv demo seed`.
+- Milestone 8 polish (accessibility audit, demo video script and LICENSE) is not
+  complete yet; the repository currently has no `LICENSE` file.
 
 ## Documentation
 
@@ -252,9 +288,12 @@ definitions and honest limits.
   reports, GitHub PR comments and the composite Action.
 - [Benchmark](docs/benchmark.md) — generated regression and harmless-change
   cases, one-command metrics and captured results.
+- [Operations](docs/operations.md) — production deploy, first account, demo
+  seed, backups, restore, retention, spend controls and audit log.
 - [Security](SECURITY.md) — threat model and the real status of each control.
 - [ADRs](docs/adr) — decisions behind the single package, local replay, design
-  system, schemas, idempotency, simulation and verdicts.
+  system, schemas, idempotency, simulation, verdicts and security controls
+  (ADR 0001–0013).
 - [Web design contract](web/DESIGN.md) — tokens, primitives and rules; the
   living sheet is at `/__design`.
 

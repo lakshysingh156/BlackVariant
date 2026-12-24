@@ -175,20 +175,27 @@ cd web
 npm run dev
 ```
 
-Open `http://localhost:5173/` and paste a project API key created with
-`bv keys create`. The key is verified against `GET /v1/runs?limit=1`, kept in
-`sessionStorage` for the current tab, shown masked in the sidebar, and removed
-when you click Disconnect. This is an explicit Milestone 3 limitation; M7
-replaces it with login and HttpOnly session cookies.
+Open `http://localhost:5173/` and sign in with an account. Accounts are
+created with the admin CLI (`bv users create`, then `bv members add`), or in
+one step with `bv demo seed --email demo@example.com` for the synthetic demo
+dataset. The console uses HttpOnly session cookies and a per-session CSRF
+token; it no longer stores an API key in `sessionStorage`. The sidebar shows
+the signed-in user and project switcher; Disconnect calls the logout endpoint,
+revokes the session and clears cached queries. A 401 returns to the login
+screen with an expiry notice. See
+[docs/operations.md](operations.md) and ADR 0013.
 
 - `/runs`: dense runs table with server-side verdict filter, newest/oldest
   sort, cursor pagination, designed loading, empty (with a ready-to-edit
   `bv compare` command) and error states, and a 401 state that returns to the
-  connect screen.
+  login screen.
 - `/runs/:runId`: run summary counts, verdict badge, release-block
   explanation, and a per-scenario verdict table with client-side verdict
   filtering, loading and 404 states. Each verdict row links to compare
   evidence.
+- `/settings` (owner only): General (retention and purge), Spend (budgets,
+  kill switch, concurrency), Members, Provider keys and Audit log. Viewers get
+  a read-only console and a gate instead of owner data.
 - `/__design`: the living design language sheet (unchanged).
 
 Milestone 4 adds the scenario editor, compare screen and trend history:
@@ -219,13 +226,17 @@ In `docker compose` the web image serves the built SPA from Caddy and proxies
 
 ## Not in Milestone 3
 
-- No worker/arq queue, no response cache, no pinned sampling parameters, no
-  per-run budgets, timeouts or concurrency limits, and no SSE progress. Verdict
-  computation happens synchronously inside `POST /v1/runs`.
+- No worker/arq queue, no response cache, no pinned sampling parameters and no
+  SSE progress. Verdict computation happens synchronously inside
+  `POST /v1/runs`. Milestone 7 added upload-time per-run and monthly cost
+  budgets, a kill switch and a Redis concurrency lease (using client-reported
+  `cost_usd` since no provider adapters exist); server-side timeouts are still
+  absent.
 - Run payloads (steps and checks) are stored inline as JSONB up to the 2 MiB
   request cap; S3/MinIO offloading for large objects is not wired yet.
 - No LLM provider adapters, judge checks or LLM-simulated users.
-- No scenario compare screen, trends or scenario editor (Milestone 4) — landed
-  in Milestone 4, see ADR 0010.
-- Session login, CSRF cookies, roles, rate limits, audit events and retention
-  are Milestone 7.
+- No scenario compare screen, trends or scenario editor — landed in Milestone
+  4, see ADR 0010.
+- Session login, CSRF cookies, roles, rate limits, audit events, retention,
+  provider-secret encryption and console Settings are Milestone 7, see
+  [docs/operations.md](operations.md) and ADR 0013.

@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Milestone 6. This document describes what exists in the repository
+Status: Milestone 7. This document describes what exists in the repository
 today and marks where later milestones plug in. Nothing here claims behaviour
 that is not implemented and tested.
 
@@ -18,7 +18,9 @@ benchmark (`bv benchmark`) replays generated scenarios against the two
 example agents to measure detection, false alarms, throughput and real side
 effects. The server validates the untrusted
 run payload, recomputes the statistical verdict per scenario and for the run,
-stores everything project-scoped, and the web console reads it over REST. No
+stores everything project-scoped, and the web console reads it over REST. The
+console signs in with cookie sessions and project roles; owners manage members,
+spend controls, provider secrets, retention and audit history. No
 LLM provider adapters exist yet; replay is currently deterministic against
 recorded calls and stateful fakes.
 
@@ -30,22 +32,37 @@ src/blackvariant/
   logging.py         structlog JSON pipeline with request context and redaction
   redaction.py       secret/URL redaction processor and helpers
   ids.py             UUIDv7 generator (RFC 9562, monotonic sequence)
-  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`, `bv compare`,
-                     `bv ci`, `bv benchmark`)
+  cli.py             Typer CLI (`bv users|members|projects|keys ...`, `bv replay`,
+                     `bv compare`, `bv ci`, `bv benchmark`, `bv retention purge`,
+                     `bv demo seed`)
+  demo.py            synthetic demo seed (project, owner, scenarios, traces, runs)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
-    deps.py          session dependency, Bearer API key auth (project-scoped)
+    deps.py          session dependency, Bearer API key or cookie-session auth,
+                     CSRF checks, role guards, trusted client IP
+    audit.py         request-scoped audit-event helper
     cursor.py        opaque keyset pagination cursor
-    middleware.py    request id, access log, security headers, error capture
+    middleware.py    request id, access log, security headers/CSP, body cap, error capture
     errors.py        RFC 7807 problem+json error handlers
     health.py        /healthz and /readyz probes
-    v1/              /v1 traces, api-keys, scenarios, runs and trends routers + schemas
+    v1/              /v1 auth, project, traces, api-keys, scenarios, runs and trends
+                     routers + schemas
   db/
     base.py          DeclarativeBase, naming conventions, timestamp mixin
     models.py        Project, ApiKey, Trace, IdempotencyKey, Scenario,
-                     ScenarioVersion, Candidate, Run, RunItem, RunStep, Verdict
+                     ScenarioVersion, Candidate, Run, RunItem, RunStep, Verdict,
+                     User, ProjectMember, UserSession, AuditEvent, ProviderSecret
     session.py       async engine/session factory, URL normalisation
-    repositories.py  project-scoped queries; idempotent traces/runs; verdicts
+    repositories.py  project-scoped queries; idempotent traces/runs; verdicts;
+                     spend/kill-switch/concurrency policy; retention selection
+    security_repositories.py  accounts, sessions, memberships, audit events,
+                     provider secrets, retention purge
+  security/
+    keys.py          API key generation/hashing/prefix
+    passwords.py     argon2id hashing, timing-parity dummy verification
+    sessions.py      session/CSRF token generation, hash/constant-time compare
+    rate_limit.py    Redis fixed-window limiter and lease-based concurrency limiter
+    secrets.py       AES-256-GCM SecretBox with project/provider AAD
   schemas/
     trace.py         trace schema v1, limits, parse_trace()
     scenario.py      scenario schema v1, checks, recorded calls, limits
@@ -86,7 +103,7 @@ src/blackvariant/
     calendar_fakes.py  CalendarWorldFake stateful fake world
     calendar_scenario*.yaml  example scenarios
 migrations/          Alembic environment and versions
-                     (0001_initial, 0002_scenarios, 0003_runs)
+                     (0001_initial, 0002_scenarios, 0003_runs, 0004_security_controls)
 tests/
   unit/              pure tests, run by default
   integration/       testcontainers Postgres 16 + Redis 8, run with -m integration
@@ -94,21 +111,29 @@ web/
   src/styles/        tokens.css (design tokens), base.css, console.module.css,
                      contrast + guard tests
   src/design/        design system primitives (Radix + CSS Modules)
-  src/api/           typed fetch client, runs/scenarios/trends endpoints, types
-  src/lib/           cx, theme, auth context, formatting, verdicts, diffing
-  src/components/    AppShell, ConnectScreen, VerdictBadge, VerdictStrip, ...
+  src/api/           typed fetch client, auth/project/run/scenario/trend endpoints
+  src/lib/           cx, theme, session auth context, formatting, verdicts, diffing
+  src/components/    AppShell, LoginScreen, VerdictBadge, VerdictStrip, ...
   src/pages/         RunsPage, RunDetailPage, ScenariosPage, ScenarioEditorPage,
-                     ComparePage, TrendsPage, ScenarioTrendsPage, DesignLanguage
+                     ComparePage, TrendsPage, ScenarioTrendsPage, SettingsPage,
+                     DesignLanguage
   src/test/          Vitest setup and console fixtures
-  e2e/               Playwright smoke, runs and scenario/compare/trend flows
+  e2e/               Playwright smoke, auth, runs, settings and scenario/compare/trend flows
 deploy/
   Dockerfile.api     multi-stage Python image, non-root uid 10001, migrates on start
   Dockerfile.web     Vite build served by Caddy 2.11, non-root uid 10001
-  Caddyfile          SPA static serving, /v1 proxy to api:8000, baseline headers
+  Caddyfile          SPA static serving, /v1 proxy to api:8000, baseline headers, console CSP
+  Caddyfile.prod     TLS Caddy config with HSTS, console CSP and /v1 proxy
+  compose.production.yml  postgres, redis, api, web production stack (only web publishes ports)
+  env.production.example  documented production environment template
+scripts/
+  backup-postgres.sh  custom-format pg_dump + SHA-256 sidecar (local or Compose mode)
+  restore-postgres.sh checksum/header guards, confirmation, pg_restore
 action.yml           composite GitHub Action wrapping `bv ci` (env-only inputs)
 docker-compose.yml   postgres, redis, minio, api, web for local development
 docs/adr/            architecture decision records
 docs/ci-and-reports.md  `bv ci`, reports, PR comments and Action reference
+docs/operations.md   deployment, accounts, backups, retention and security operations
 ```
 
 ## Backend request path
@@ -116,9 +141,11 @@ docs/ci-and-reports.md  `bv ci`, reports, PR comments and Action reference
 1. `RequestContextMiddleware` (pure ASGI) assigns or accepts `X-Request-ID`
    (validated `[A-Za-z0-9._-]{1,64}`), binds it to structlog context, starts a
    monotonic timer and wraps the response.
-2. Every response receives `X-Request-ID` and baseline security headers:
-   `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
-   `Referrer-Policy: no-referrer`.
+2. Every response receives `X-Request-ID`, baseline security headers
+   (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`,
+   `Referrer-Policy: no-referrer`, `Permissions-Policy`), a CSP (`default-src
+   'none'` for API routes, a relaxed docs CSP for `/v1/docs`), and
+   `Cache-Control: no-store` for `/v1/*`.
 3. The access log line `request.completed` is emitted on every request with
    method, path, status, duration_ms and request_id. Headers and bodies are
    never logged.
@@ -131,7 +158,12 @@ docs/ci-and-reports.md  `bv ci`, reports, PR comments and Action reference
 ### Configuration
 
 `Settings` reads `BV_*` environment variables only, is frozen, and validates
-database and Redis URL schemes. No secrets are read from code or defaults.
+database and Redis URL schemes, the base64 AES key length, and the exact-origin
+CORS allowlist (no wildcard, path or userinfo). No secrets are read from code
+or defaults. Security controls are configured through `BV_ENCRYPTION_KEY`,
+`BV_CORS_ORIGINS`, `BV_TRUST_PROXY_HEADERS`, `BV_COOKIE_SECURE`,
+`BV_SESSION_TTL_HOURS`, login/write rate limits, `BV_DEFAULT_RETENTION_DAYS`,
+`BV_AUDIT_RETENTION_DAYS` and `BV_MAX_CONCURRENT_RUNS`.
 
 ### Logging and redaction
 
@@ -188,8 +220,11 @@ tools, so it runs without network or API keys.
 
 ### API
 
-All `/v1` routes require `Authorization: Bearer bv_...` and are scoped to the
-project that owns the key.
+All `/v1` routes require either `Authorization: Bearer bv_...` (API key,
+project fixed by the key, member role) or a valid browser session cookie.
+Cookie-authenticated unsafe methods additionally require `X-CSRF-Token`;
+cookie sessions resolve their project from `X-BV-Project-ID` and the user's
+membership role. Every route query is scoped to the resolved project.
 
 | Route | Behaviour |
 |---|---|
@@ -212,8 +247,10 @@ columns (`agent_name`, `step_count`, `final_answer`, ...) come from one place,
 integration tests prove tenant A cannot read tenant B's trace.
 
 API keys are SHA-256 hashed at rest, shown once, revocable, and update
-`last_used_at` on use. Key creation is CLI-only in M1/M3
-(`bv projects create`, `bv keys create`); the CLI reads `BV_DATABASE_URL`.
+`last_used_at` on use. Key creation is CLI-only (`bv projects create`,
+`bv keys create`); the CLI reads `BV_DATABASE_URL`. Milestone 7 adds
+CLI-managed user accounts and owner invitations via memberships, plus session
+login for the console.
 
 ## Scenarios, simulation and local replay (Milestone 2)
 
@@ -385,23 +422,29 @@ for server state. Styling is CSS Modules over CSS variables in
   `/runs/:runId` is the detail view, `/__design` is the living design sheet.
   Milestone 4 adds the scenario, compare and trend routes listed below.
 - `src/api/client.ts` uses relative `/v1` requests (`VITE_BV_API_URL` can
-  override for a split deployment), sends the Bearer key, parses RFC 7807
-  problems into `ApiError` with field errors and request id, and maps network
-  or unreadable responses to clear messages. No new web dependencies were
-  added.
-- `src/lib/auth.tsx` stores the pasted project API key in `sessionStorage`
-  (`bv-api-key`) only after verifying it with `GET /v1/runs?limit=1`; the shell
-  masks it and Disconnect clears storage and the query cache. This is an
-  explicit M3 limitation until M7 session cookies. Because the key is readable
-  by scripts on the origin, the UI renders all data as text through React and
-  the CSS guard test stays in force.
+  override for a split deployment), sends the active project id and the CSRF
+  token on unsafe requests (session cookies travel automatically), parses RFC
+  7807 problems into `ApiError` with field errors and request id, and maps
+  network or unreadable responses to clear messages.
+- `src/lib/auth.tsx` bootstraps the current session from `GET /v1/auth/me`
+  using the HttpOnly `bv_session` cookie, keeps the CSRF token in memory for
+  the tab, and sends `X-CSRF-Token` on unsafe requests through the API client.
+  The selected project id is kept in `localStorage` under `bv-active-project`;
+  session and CSRF tokens never go to browser storage. No session or API key
+  is stored in `sessionStorage`. The sidebar masks nothing secret (there is no
+  key to mask), shows the signed-in user and project switcher, and Disconnect
+  calls `POST /v1/auth/logout` and clears the query cache. A 401 clears local
+  session state and returns to the login screen with an expiry notice. The
+  owner settings screen lives at `/settings` (General, Spend, Members,
+  Provider keys, Audit log) and viewers get a read-only gate.
 - `/runs` uses `useInfiniteQuery` with cursor pagination, server-side verdict
   filter and sort menu, a dense table, and designed loading, empty (with a
   ready-to-edit `bv compare` example), error (request id + retry) and 401
-  (back to connect) states.
+  (back to login) states.
 - `/runs/:runId` shows counts, verdict badge, release-block explanation and a
   scenario verdict table with client-side verdict filtering, loading and 404
   states.
+
 ## Scenario validation, comparison evidence and trends (Milestone 4)
 
 Decisions are in ADR 0010. No new tables or migrations were required.
@@ -448,9 +491,10 @@ projections computed from existing verdict/run rows.
 - Routes: `/` redirects to `/runs`; `/runs`; `/runs/:runId`;
   `/runs/:runId/scenarios/:scenarioId` (compare evidence); `/scenarios`;
   `/scenarios/new`; `/scenarios/:scenarioId` (editor); `/scenarios/:scenarioId/trends`;
-  `/trends`; `/__design` (design sheet). All routes are lazy-loaded under the
-  same shell and keep the M3 connection model (`sessionStorage` key, masked,
-  cleared on Disconnect; M7 replaces it with session cookies).
+  `/trends`; `/settings` (owner controls); `/__design` (design sheet). All
+  routes are lazy-loaded under the same shell. Authentication is the Milestone
+  7 cookie session (`LoginScreen`, `AuthProvider`); the M3/M4 `sessionStorage`
+  API-key connection model is superseded.
 - `/scenarios` lists scenarios with server-side tag filter and sort, cursor
   pagination, truncated tag lists, links to editor and trends, and designed
   loading/empty/error/401 states. Next-page failures keep the loaded rows and
@@ -578,6 +622,59 @@ endpoint, table or migration changed.
   agents, not real LLM providers; 100% detection reflects checks covering the
   planted faults.
 
+## Security, accounts and operations (Milestone 7)
+
+Decisions are in ADR 0013; deployment and operator procedures are in
+[docs/operations.md](operations.md). Migration `0004_security_controls` adds
+`users`, `project_members`, `sessions`, `audit_events`, `provider_secrets` and
+project control columns (`kill_switch`, budget/retention/concurrency values).
+
+- **Routes added:** `/v1/auth/login`, `/v1/auth/me`, `/v1/auth/logout`;
+  `/v1/project/settings`, `/v1/project/retention/purge`, `/v1/project/members`
+  (+ `/{user_id}`), `/v1/project/provider-secrets` (+ `/{provider}`),
+  `/v1/project/audit`.
+- **Authentication:** argon2id password hashing with timing-parity dummy
+  verification; session tokens and CSRF tokens generated with `secrets`, with
+  only the session token SHA-256 stored; cookie is HttpOnly, SameSite=Lax,
+  Secure in production, with configurable TTL; logout revokes the row. API
+  keys remain CLI-created for CI and authenticate as member. See `api/deps.py`.
+- **Authorization:** viewer < member < owner; project selected from
+  `X-BV-Project-ID` or a single membership; owner-only settings, membership,
+  secret, purge and audit endpoints. Member/owner writes require the role
+  threshold; all authenticated unsafe requests pass the per-project Redis
+  write limit.
+- **Rate limits/concurrency:** Redis Lua fixed-window limiter for login (IP +
+  hashed email) and writes, plus ZSET lease limiter per project around
+  `POST /v1/runs`; both fail closed with 503 and return 429 with `Retry-After`
+  when exhausted. `X-Real-IP` is trusted only behind `BV_TRUST_PROXY_HEADERS`;
+  Caddy overwrites it.
+- **Spend/kill switch:** `POST /v1/runs` resolves the project row, applies
+  idempotent replay first, then checks kill switch (403 `kill-switch-enabled`),
+  per-run cost (402 `per_run_budget`), month-to-date cost (402
+  `monthly_budget`) and concurrency lease (429 `run-concurrency-limit`).
+  Cost is computed from run item `cost_usd`, which is client-reported because
+  no provider adapters exist yet.
+- **Provider secrets:** AES-256-GCM `SecretBox` with 32-byte env key, random
+  12-byte nonce per write and AAD binding project + provider; only metadata is
+  returned; missing key yields 503 `encryption-not-configured`.
+- **Audit and retention:** project audit rows written in the same transaction
+  as `trace.uploaded`, `scenario.created`, `scenario.version_added`,
+  `run.uploaded`, `api_key.revoked`, project/member/settings/provider-secret
+  actions and `retention.purged`; global `auth.login`/`auth.logout`. Retention
+  purge deletes expired traces, runs, idempotency keys and (globally) dead
+  sessions/old audit events while keeping scenarios and secrets. Manual CLI or
+  owner endpoint trigger only; no scheduler.
+- **Frontend:** `LoginScreen`, `AuthProvider`, session/CSRF wiring in the API
+  client, project switcher, viewer read-only states and `SettingsPage` with
+  Radix tabs/dialogs. Mocked Playwright flows cover login/logout, owner
+  settings mutations with CSRF/project headers, mobile layout and the viewer
+  gate.
+- **Operations:** `deploy/compose.production.yml`, `deploy/Caddyfile.prod`,
+  `deploy/env.production.example`, `scripts/backup-postgres.sh` and
+  `scripts/restore-postgres.sh`; `bv demo seed` for synthetic demo data.
+  Compose/scripts are config/guard tested, not deployed to a public host from
+  this repository.
+
 ## Local runtime
 
 `docker-compose.yml` runs postgres:16.16-alpine, redis:8.8-alpine, MinIO
@@ -587,30 +684,43 @@ container runs `alembic upgrade head` before starting. The web container's
 Caddy config proxies `/v1/*` to `api:8000`, so the console uses same-origin
 requests at `http://localhost:8080`.
 
+For production, `deploy/compose.production.yml` runs postgres, redis, api and
+web with only Caddy publishing 80/443; `deploy/Caddyfile.prod` terminates TLS
+and adds HSTS. The API runs read-only with all capabilities dropped. Secrets
+and operator steps are documented in [docs/operations.md](operations.md).
+
 ## Not implemented yet
 
-Everything beyond Milestone 6: session auth,
-roles, CSRF cookies, provider key encryption, spend controls, rate limits, audit
-log, retention, backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
+Everything beyond Milestone 7: final accessibility audit, remaining
+documentation/demo-video script and LICENSE (Milestone 8). No public hosted
+demo has been deployed from this repository.
 
 Also not implemented yet:
 
 - The composite GitHub Action has not been exercised on a GitHub-hosted runner
   or against a live pull request; its manifest and local CLI invocation are
   tested. It does not create Checks API annotations or upload artifacts itself.
-
+- Self-service signup, password-reset email, invitation email, SSO/MFA, a
+  session-management UI, encryption-key rotation/re-encryption and a scheduled
+  retention job. Users/members are managed by CLI or owner endpoints, and
+  retention purge runs only when invoked.
+- Backup/restore scripts are guard-tested; a live dump-and-restore drill against
+  a production database has not been run here. Production compose config is
+  validated, not deployed publicly.
 - Server-side worker/arq jobs, SSE run progress, response caching keyed by
   provider/model/params/messages, pinned sampling params (temperature, seed),
-  per-run budgets/timeouts, concurrency limits and provider kill switch.
-  Verdict computation runs synchronously in `POST /v1/runs`.
+  server-side run timeouts and real provider spend metering. Verdict
+  computation runs synchronously in `POST /v1/runs`; budgets and concurrency
+  guard uploads using client-reported cost.
 - LLM provider adapters (Anthropic/OpenAI/mock), optional LLM judge checks and
   LLM-simulated users (later/v1.5). Until they exist, no server-side model
-  calls happen and replay is deterministic against fakes and recorded calls.
+  calls happen, provider secrets are stored but unused, and replay is
+  deterministic against fakes and recorded calls.
 - S3/MinIO offloading of objects over 256 KiB; traces and run payloads are
   stored inline (oversize traces are rejected, ADR 0004; runs are capped at
   2 MiB, ADR 0009). Comparison evidence is returned inline for one scenario in
   one run.
 - There is no `bv scenarios` CLI; scenario creation and versioning happen
   through the console editor or the HTTP API. The editor does not provide YAML
-  completion or syntax highlighting, and trends are computed on read without a
-  retention window yet.
+  completion or syntax highlighting, and trends reflect stored rows after any
+  retention purge has removed old runs.

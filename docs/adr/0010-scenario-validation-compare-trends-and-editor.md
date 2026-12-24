@@ -1,6 +1,6 @@
 # ADR 0010: Scenario validation, comparison evidence, trends and the scenario editor
 
-- Status: accepted
+- Status: accepted (console API-key connection model superseded by ADR 0013)
 - Date: 2026-12-23
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0009: Run uploads, run storage and the web console
 
-- Status: accepted
+- Status: accepted (console API-key connection model superseded by ADR 0013)
 - Date: 2026-12-23
 
 ## Context
