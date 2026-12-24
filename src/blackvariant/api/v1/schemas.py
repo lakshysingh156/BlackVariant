@@ -304,6 +304,12 @@ class AuthMeResponse(BaseModel):
     csrf_token: str
 
 
+class PublicContextResponse(BaseModel):
+    enabled: bool
+    project: ProjectAccessOut | None
+    role: RoleOut
+
+
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

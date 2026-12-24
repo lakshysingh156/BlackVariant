@@ -110,6 +110,9 @@ def test_security_defaults_and_secure_cookie_scheme() -> None:
     assert development.audit_retention_days == 365
     assert development.max_concurrent_runs == 8
     assert development.trust_proxy_headers is False
+    assert development.public_read_project_slug is None
+    assert development.public_read_rate_limit == 300
+    assert development.public_read_rate_window_seconds == 60
     assert development.encryption_key is None
     assert development.encryption_key_bytes() is None
     assert development.secure_cookies is False
@@ -193,5 +196,36 @@ def test_cors_origins_reject_wildcards_paths_and_malformed_values(origin: str) -
     ],
 )
 def test_security_limits_reject_out_of_range_values(overrides: dict[str, object]) -> None:
+    with pytest.raises(ValidationError):
+        _base_settings(**overrides)
+
+
+def test_public_read_slug_normalizes_blank_and_lowercase() -> None:
+    assert _base_settings(public_read_project_slug="").public_read_project_slug is None
+    assert _base_settings(public_read_project_slug="   ").public_read_project_slug is None
+    assert _base_settings(public_read_project_slug="  Demo-Project ").public_read_project_slug == (
+        "demo-project"
+    )
+
+
+@pytest.mark.parametrize(
+    "slug",
+    ["ab", "UPPER CASE", "bad_slug", "-leading", "trailing-", "a" * 61, "bad/slash", "em—dash"],
+)
+def test_public_read_slug_rejects_invalid_values(slug: str) -> None:
+    with pytest.raises(ValidationError, match=r"project slug|3-60"):
+        _base_settings(public_read_project_slug=slug)
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"public_read_rate_limit": 0},
+        {"public_read_rate_limit": 100001},
+        {"public_read_rate_window_seconds": 0},
+        {"public_read_rate_window_seconds": 3601},
+    ],
+)
+def test_public_read_limits_reject_out_of_range_values(overrides: dict[str, object]) -> None:
     with pytest.raises(ValidationError):
         _base_settings(**overrides)

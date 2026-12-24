@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from blackvariant.api.errors import ApiProblem
 from blackvariant.config import Settings
 from blackvariant.db import repositories, security_repositories
-from blackvariant.db.models import User, UserSession
+from blackvariant.db.models import Project, User, UserSession
 from blackvariant.security.keys import API_KEY_PREFIX
 from blackvariant.security.rate_limit import RateLimiter, SecurityStoreUnavailable
 from blackvariant.security.sessions import (
@@ -27,6 +27,8 @@ Role = Literal["viewer", "member", "owner"]
 UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _ROLE_RANK: dict[str, int] = {"viewer": 1, "member": 2, "owner": 3}
 _API_KEY_ROLE: Role = "member"
+# Guests have no user row; this id is a fixed nil UUID used only for attribution.
+_GUEST_ACTOR_ID = uuid.UUID(int=0)
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -39,7 +41,7 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 class AuthContext:
     project_id: uuid.UUID
     role: Role
-    actor_type: Literal["user", "api_key"]
+    actor_type: Literal["user", "api_key", "guest"]
     actor_id: uuid.UUID
     api_key_id: uuid.UUID | None = None
     user_id: uuid.UUID | None = None
@@ -236,6 +238,65 @@ async def _authenticate(request: Request, session: AsyncSession, *, min_role: Ro
     return context
 
 
+async def resolve_public_read_project(session: AsyncSession, settings: Settings) -> Project | None:
+    slug = settings.public_read_project_slug
+    if slug is None:
+        return None
+    return await repositories.get_project_by_slug(session, slug)
+
+
+async def _guest_reader(
+    request: Request, session: AsyncSession, settings: Settings
+) -> AuthContext | None:
+    project = await resolve_public_read_project(session, settings)
+    if project is None:
+        return None
+    raw = request.headers.get("x-bv-project-id")
+    if raw is not None and raw.strip():
+        try:
+            requested = uuid.UUID(raw.strip())
+        except ValueError as exc:
+            raise ApiProblem(
+                status=400,
+                title="Invalid Project Header",
+                detail="X-BV-Project-ID must be a UUID.",
+                type_slug="invalid-project-id",
+            ) from exc
+        if requested != project.id:
+            raise _forbidden(
+                "You do not have access to this project.", slug="project-access-denied"
+            )
+    await consume_login_limit(
+        request,
+        limit=settings.public_read_rate_limit,
+        window_seconds=settings.public_read_rate_window_seconds,
+        keys=[f"public-read:{client_ip(request, settings)}"],
+    )
+    return AuthContext(
+        project_id=project.id,
+        role="viewer",
+        actor_type="guest",
+        actor_id=_GUEST_ACTOR_ID,
+    )
+
+
+async def require_reader(
+    request: Request, session: AsyncSession = Depends(get_session)
+) -> AuthContext:
+    """Authenticated viewer access, or read-only guest access when public read is configured.
+
+    Any presented credential (API key header or session cookie) takes the strict
+    path, so invalid credentials are rejected with 401 instead of falling back
+    to guest access.
+    """
+    if request.headers.get("authorization") is not None or SESSION_COOKIE_NAME in request.cookies:
+        return await _authenticate(request, session, min_role="viewer")
+    guest = await _guest_reader(request, session, _settings(request))
+    if guest is None:
+        raise _unauthorized("Missing authentication. Provide an API key or sign in to the console.")
+    return guest
+
+
 async def require_viewer(
     request: Request, session: AsyncSession = Depends(get_session)
 ) -> AuthContext:
@@ -270,5 +331,7 @@ __all__ = [
     "require_csrf",
     "require_member",
     "require_owner",
+    "require_reader",
     "require_viewer",
+    "resolve_public_read_project",
 ]

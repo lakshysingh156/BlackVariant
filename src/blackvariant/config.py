@@ -2,6 +2,7 @@
 
 import base64
 import binascii
+import re
 from functools import lru_cache
 from typing import Literal
 
@@ -52,6 +53,12 @@ class Settings(BaseSettings):
     default_retention_days: int = Field(default=30, ge=1, le=3650)
     audit_retention_days: int = Field(default=365, ge=1, le=3650)
     max_concurrent_runs: int = Field(default=8, ge=1, le=1000)
+    # When set to an existing project slug, anonymous visitors may read that
+    # project's runs, scenarios and trends without signing in. Writes and
+    # sensitive endpoints (keys, traces, settings, audit) always require auth.
+    public_read_project_slug: str | None = None
+    public_read_rate_limit: int = Field(default=300, ge=1, le=100000)
+    public_read_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
 
     @field_validator("database_url")
     @classmethod
@@ -91,6 +98,20 @@ class Settings(BaseSettings):
                 raise ValueError(f"origin {origin!r} is missing a host")
             validated.append(cleaned)
         return tuple(dict.fromkeys(validated))
+
+    @field_validator("public_read_project_slug", mode="before")
+    @classmethod
+    def _validate_public_read_slug(cls, value: object) -> object:
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("must be a project slug string")
+        cleaned = value.strip().lower()
+        if not cleaned:
+            return None
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,58}[a-z0-9]", cleaned):
+            raise ValueError("must be 3-60 lowercase letters, digits or hyphens")
+        return cleaned
 
     @property
     def secure_cookies(self) -> bool:

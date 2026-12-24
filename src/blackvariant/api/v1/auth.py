@@ -13,6 +13,7 @@ from blackvariant.api.deps import (
     consume_login_limit,
     get_session,
     require_csrf,
+    resolve_public_read_project,
 )
 from blackvariant.api.errors import ApiProblem
 from blackvariant.api.v1.schemas import (
@@ -20,6 +21,7 @@ from blackvariant.api.v1.schemas import (
     LoginRequest,
     LogoutResponse,
     ProjectAccessOut,
+    PublicContextResponse,
     RoleOut,
 )
 from blackvariant.config import Settings
@@ -126,6 +128,29 @@ def _requested_project(request: Request) -> uuid.UUID | None:
             detail="X-BV-Project-ID must be a UUID.",
             type_slug="invalid-project-id",
         ) from exc
+
+
+@router.get(
+    "/public",
+    response_model=PublicContextResponse,
+    summary="Public read-only project context",
+)
+async def public_context(
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> PublicContextResponse:
+    """Describe the project anonymous visitors may read, if public read is enabled."""
+    settings: Settings = request.app.state.settings
+    project = await resolve_public_read_project(session, settings)
+    if project is None:
+        return PublicContextResponse(enabled=False, project=None, role="viewer")
+    return PublicContextResponse(
+        enabled=True,
+        project=ProjectAccessOut(
+            project_id=project.id, name=project.name, slug=project.slug, role="viewer"
+        ),
+        role="viewer",
+    )
 
 
 @router.post("/login", response_model=AuthMeResponse, summary="Sign in to the console")

@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from blackvariant.api.audit import record_audit
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
-from blackvariant.api.deps import AuthContext, get_session, require_member, require_viewer
+from blackvariant.api.deps import AuthContext, get_session, require_member, require_reader
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.v1.schemas import (
     ScenarioDetail,
@@ -279,7 +279,7 @@ async def list_scenarios(
     cursor: str | None = Query(default=None, max_length=512),
     tag: str | None = Query(default=None, min_length=1, max_length=40),
     order: Literal["newest", "oldest"] = Query(default="newest"),
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioListResponse | JSONResponse:
     decoded: tuple[Any, uuid.UUID] | None = None
@@ -314,7 +314,7 @@ async def list_scenarios(
 async def get_scenario(
     request: Request,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioDetail | JSONResponse:
     row = await repositories.get_scenario(
@@ -379,7 +379,7 @@ async def add_scenario_version(
 async def list_scenario_versions(
     request: Request,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioVersionListResponse | JSONResponse:
     existing = await repositories.get_scenario(
@@ -404,7 +404,7 @@ async def get_scenario_version(
     request: Request,
     scenario_id: uuid.UUID,
     version: int = Path(ge=1),
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioVersionDetail | JSONResponse:
     existing = await repositories.get_scenario(

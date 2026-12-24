@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from blackvariant.api.audit import record_audit
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
-from blackvariant.api.deps import AuthContext, get_session, require_member, require_viewer
+from blackvariant.api.deps import AuthContext, get_session, require_member, require_reader
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, ApiProblem, problem_response
 from blackvariant.api.middleware import BodyTooLargeError, read_body_limited
 from blackvariant.api.v1.schemas import (
@@ -315,7 +315,7 @@ async def list_runs(
     cursor: str | None = Query(default=None, max_length=512),
     verdict: Literal["pass", "regression", "flaky", "improved"] | None = Query(default=None),
     order: Literal["newest", "oldest"] = Query(default="newest"),
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> RunListResponse | JSONResponse:
     decoded: tuple[datetime, uuid.UUID] | None = None
@@ -356,7 +356,7 @@ async def get_run_scenario_comparison(
     request: Request,
     run_id: uuid.UUID,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> RunScenarioComparison | JSONResponse:
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
@@ -394,7 +394,7 @@ async def get_run_scenario_comparison(
 async def export_run_csv(
     request: Request,
     run_id: uuid.UUID,
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
@@ -446,7 +446,7 @@ async def export_run_csv(
 async def get_run(
     request: Request,
     run_id: uuid.UUID,
-    auth: AuthContext = Depends(require_viewer),
+    auth: AuthContext = Depends(require_reader),
     session: AsyncSession = Depends(get_session),
 ) -> RunDetail | JSONResponse:
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
