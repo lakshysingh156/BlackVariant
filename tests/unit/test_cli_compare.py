@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
+from xml.etree import ElementTree as ET
 
 import httpx
 import pytest
@@ -243,6 +244,102 @@ def test_compare_uploads_validated_run_payload(monkeypatch: pytest.MonkeyPatch) 
     output = json.loads(result.output)
     assert output["uploaded_run"]["id"] == "run-123"
     assert output["verdict"] == "pass"
+
+
+def test_compare_writes_markdown_and_junit_reports_with_upload_link(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    scenario_id = uuid.uuid4()
+
+    def fake_upload(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        return {"id": "run-456", "verdict": "pass"}
+
+    monkeypatch.setattr(cli_module, "upload_run", fake_upload)
+    markdown_path = tmp_path / "compare.md"
+    junit_path = tmp_path / "compare.xml"
+    result = runner.invoke(
+        app,
+        _base_args(
+            "--scenario-id",
+            str(scenario_id),
+            "--scenario-version",
+            "2",
+            "--api-url",
+            "http://api.test",
+            "--api-key",
+            "bv_secret",
+            "--web-url",
+            "https://console.test/",
+            "--candidate-name",
+            "prompt-v2",
+            "--markdown",
+            str(markdown_path),
+            "--junit",
+            str(junit_path),
+        ),
+    )
+    assert result.exit_code == 0, _text(result)
+    markdown = markdown_path.read_text(encoding="utf-8")
+    assert "**Verdict: PASS** — 1 scenario: 1 pass." in markdown
+    assert "- **Candidate:** prompt-v2" in markdown
+    assert "- **Run link:** [Open run in Blackvariant](<https://console.test/runs/run-456>)" in (
+        markdown
+    )
+    assert "| Refund ORD-1001 | **PASS** | 2/2 | 2/2 | 0.00 |" in markdown
+    root = ET.fromstring(junit_path.read_text(encoding="utf-8"))  # noqa: S314
+    assert root.attrib["tests"] == "1"
+    assert root.attrib["failures"] == "0"
+    case = root.find("./testsuite/testcase")
+    assert case is not None
+    assert case.attrib["name"] == "Refund ORD-1001"
+    props = {
+        prop.attrib["name"]: prop.attrib["value"]
+        for prop in root.findall("./testsuite/properties/property")
+    }
+    assert props["run_url"] == "https://console.test/runs/run-456"
+    assert props["candidate"] == "prompt-v2"
+
+
+def test_compare_upload_failure_writes_reports_and_exits_one(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    def fake_upload_problem(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise UploadError(409, "Key reused", {"title": "Idempotency Conflict"})
+
+    monkeypatch.setattr(cli_module, "upload_run", fake_upload_problem)
+    markdown_path = tmp_path / "compare.md"
+    junit_path = tmp_path / "compare.xml"
+    result = runner.invoke(
+        app,
+        _base_args(
+            "--scenario-id",
+            str(uuid.uuid4()),
+            "--api-url",
+            "http://api.test",
+            "--api-key",
+            "bv_secret",
+            "--markdown",
+            str(markdown_path),
+            "--junit",
+            str(junit_path),
+        ),
+    )
+    assert result.exit_code == 1, _text(result)
+    assert "upload failed (HTTP 409)" in _text(result)
+    markdown = markdown_path.read_text(encoding="utf-8")
+    assert "- **Upload failed:** upload failed (HTTP 409): Key reused" in markdown
+    root = ET.fromstring(junit_path.read_text(encoding="utf-8"))  # noqa: S314
+    props = {
+        prop.attrib["name"]: prop.attrib["value"]
+        for prop in root.findall("./testsuite/properties/property")
+    }
+    assert props["upload_error"] == "upload failed (HTTP 409): Key reused"
+
+
+def test_compare_rejects_invalid_web_url() -> None:
+    result = runner.invoke(app, _base_args("--web-url", "ftp://console.test"))
+    assert result.exit_code == 2, _text(result)
+    assert "--web-url must be an http(s) URL" in _text(result)
 
 
 def test_compare_upload_human_output_and_upload_failures(

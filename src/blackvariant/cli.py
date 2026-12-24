@@ -8,8 +8,10 @@ on the server.
 import asyncio
 import json
 import os
+import re
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import NoReturn, cast
@@ -33,8 +35,29 @@ from blackvariant.replay import (
     load_callable,
     run_scenario,
 )
+from blackvariant.reporting import (
+    GitHubCommentError,
+    PostedComment,
+    ReportContext,
+    ScenarioReport,
+    SuiteReport,
+    build_run_payload,
+    describe_counts,
+    normalize_http_url,
+    render_junit,
+    render_markdown,
+    upsert_pr_comment,
+    validate_github_api_url,
+    validate_pr_comment_target,
+)
 from blackvariant.scenarios import ScenarioParseError, parse_scenario_yaml
-from blackvariant.schemas.run import DEFAULT_REPEATS, MAX_RUN_REPEATS, RunCreate
+from blackvariant.schemas.run import (
+    DEFAULT_REPEATS,
+    MAX_RUN_REPEATS,
+    MAX_RUN_SCENARIOS,
+    RunCreate,
+)
+from blackvariant.schemas.scenario import ScenarioDocument
 from blackvariant.sdk import UploadError, upload_run
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Blackvariant CLI.")
@@ -244,8 +267,125 @@ def replay_command(
         raise typer.Exit(1)
 
 
+def _normalize_url(value: str, option: str) -> str:
+    try:
+        return normalize_http_url(value)
+    except ValueError as exc:
+        _fail(f"{option} {exc}", code=2)
+
+
+def _write_report(path: Path, content: str) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+    except OSError as exc:
+        _fail(f"cannot write report {path}: {exc}", code=2)
+
+
+def _uploaded_run_url(base_url: str | None, uploaded: Mapping[str, object] | None) -> str | None:
+    if base_url is None or uploaded is None:
+        return None
+    raw_id = uploaded.get("id")
+    if isinstance(raw_id, int) and not isinstance(raw_id, bool):
+        raw_id = str(raw_id)
+    if not isinstance(raw_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", raw_id):
+        return None
+    return f"{base_url}/runs/{raw_id}"
+
+
+def _read_scenario(path: Path) -> ScenarioDocument:
+    try:
+        raw = path.read_bytes()
+    except OSError as exc:
+        _fail(f"cannot read scenario file {path}: {exc}", code=2)
+    try:
+        return parse_scenario_yaml(raw)
+    except ScenarioParseError as exc:
+        _fail(f"invalid scenario {path} ({exc.kind}): {exc.message}", code=2)
+
+
+def _load_entrypoints(
+    baseline_agent: str,
+    baseline_fakes: str | None,
+    candidate_agent: str,
+    candidate_fakes: str | None,
+) -> tuple[ReplayAgent, FakesFactory | None, ReplayAgent, FakesFactory | None]:
+    try:
+        baseline_fn = cast("ReplayAgent", load_callable(baseline_agent))
+        candidate_fn = cast("ReplayAgent", load_callable(candidate_agent))
+        baseline_factory = (
+            cast("FakesFactory", load_callable(baseline_fakes))
+            if baseline_fakes is not None
+            else None
+        )
+        candidate_factory = (
+            cast("FakesFactory", load_callable(candidate_fakes))
+            if candidate_fakes is not None
+            else None
+        )
+    except ReplayConfigError as exc:
+        _fail(str(exc), code=2)
+    return baseline_fn, baseline_factory, candidate_fn, candidate_factory
+
+
+@dataclass(frozen=True, slots=True)
+class _CiScenario:
+    path: Path
+    scenario_id: uuid.UUID | None = None
+    scenario_version: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class _PrCommentConfig:
+    token: str
+    repository: str
+    pull_number: int
+    comment_author: str
+    api_url: str | None
+
+
+def _parse_ci_scenario(raw: str) -> _CiScenario:
+    text = raw.strip()
+    if not text:
+        _fail("scenario spec cannot be empty.", code=2)
+    path_text, separator, target_text = text.rpartition("=")
+    if not separator:
+        return _CiScenario(path=Path(text))
+    path_text = path_text.strip()
+    target_text = target_text.strip()
+    if not path_text or not target_text:
+        _fail(
+            f"invalid scenario spec {raw!r}; expected PATH or PATH=SCENARIO_ID[@VERSION].",
+            code=2,
+        )
+    id_text, version_separator, version_text = target_text.rpartition("@")
+    scenario_version: int | None = None
+    if version_separator:
+        if not id_text or not version_text.isdigit():
+            _fail(
+                f"invalid scenario spec {raw!r}; expected PATH or PATH=SCENARIO_ID[@VERSION].",
+                code=2,
+            )
+        scenario_version = int(version_text)
+        if scenario_version < 1:
+            _fail("scenario version must be at least 1.", code=2)
+    else:
+        id_text = target_text
+    try:
+        scenario_id = uuid.UUID(id_text)
+    except ValueError:
+        _fail(f"scenario id in spec {raw!r} is not a valid UUID.", code=2)
+    return _CiScenario(
+        path=Path(path_text),
+        scenario_id=scenario_id,
+        scenario_version=scenario_version,
+    )
+
+
 def _print_comparison(
-    comparison: ScenarioComparisonResult, uploaded: dict[str, object] | None
+    comparison: ScenarioComparisonResult,
+    uploaded: dict[str, object] | None,
+    run_url: str | None = None,
 ) -> None:
     verdict = comparison.verdict
     typer.echo(f"{verdict.verdict.upper()}  {comparison.scenario_name}")
@@ -257,7 +397,38 @@ def _print_comparison(
         typer.echo("quarantined: true")
     typer.echo(f"reason: {verdict.reason}")
     if uploaded is not None:
-        typer.echo(f"run: {uploaded.get('id')} ({uploaded.get('verdict', 'unknown')})")
+        line = f"run: {uploaded.get('id')} ({uploaded.get('verdict', 'unknown')})"
+        if run_url is not None:
+            line += f" — {run_url}"
+        typer.echo(line)
+
+
+def _print_suite(
+    suite: SuiteReport,
+    uploaded: dict[str, object] | None,
+    comment: PostedComment | None,
+) -> None:
+    typer.echo(f"{suite.verdict.upper()}  {describe_counts(suite.counts)}")
+    for report in suite.scenarios:
+        verdict = report.comparison.verdict
+        typer.echo(f"{verdict.verdict.upper()}  {report.comparison.scenario_name}")
+        typer.echo(f"  baseline: {verdict.baseline_passed}/{verdict.baseline_repeats} passes")
+        typer.echo(f"  candidate: {verdict.candidate_passed}/{verdict.candidate_repeats} passes")
+        typer.echo(f"  flakiness: {verdict.flakiness_score:.2f}")
+        if verdict.quarantined:
+            typer.echo("  quarantined: true")
+        typer.echo(f"  reason: {verdict.reason}")
+    if uploaded is not None:
+        line = f"run: {uploaded.get('id')} ({uploaded.get('verdict', 'unknown')})"
+        if suite.context.run_url is not None:
+            line += f" — {suite.context.run_url}"
+        typer.echo(line)
+    if comment is not None:
+        action = "updated" if comment.updated else "posted"
+        line = f"pr comment: {action} #{comment.comment_id}"
+        if comment.url is not None:
+            line += f" — {comment.url}"
+        typer.echo(line)
 
 
 @app.command("compare")
@@ -296,6 +467,16 @@ def compare_command(
         "--json",
         help="Print the complete comparison as JSON instead of a summary.",
     ),
+    markdown_report: Path | None = typer.Option(
+        None,
+        "--markdown",
+        help="Write a Markdown report to this path.",
+    ),
+    junit_report: Path | None = typer.Option(
+        None,
+        "--junit",
+        help="Write a JUnit XML report to this path.",
+    ),
     api_url: str | None = typer.Option(
         None,
         "--api-url",
@@ -307,6 +488,12 @@ def compare_command(
         "--api-key",
         envvar="BV_API_KEY",
         help="Project API key for uploading the run (requires --scenario-id).",
+    ),
+    web_url: str | None = typer.Option(
+        None,
+        "--web-url",
+        envvar="BV_WEB_URL",
+        help="Console base URL for run permalinks (defaults to --api-url when uploading).",
     ),
     scenario_id: str | None = typer.Option(
         None,
@@ -341,6 +528,8 @@ def compare_command(
         _fail("--scenario-version requires --scenario-id.", code=2)
     if scenario_version is not None and scenario_version < 1:
         _fail("scenario version must be at least 1.", code=2)
+    normalized_web = _normalize_url(web_url, "--web-url") if web_url else None
+    parsed_scenario_id: uuid.UUID | None = None
     upload_target: tuple[uuid.UUID, str, str] | None = None
     if scenario_id is not None:
         parsed_scenario_id = _parse_uuid(scenario_id, "scenario id")
@@ -349,30 +538,14 @@ def compare_command(
                 "--scenario-id requires --api-url and --api-key (or BV_API_URL/BV_API_KEY).",
                 code=2,
             )
-        upload_target = (parsed_scenario_id, api_url, api_key)
-    try:
-        raw = scenario_file.read_bytes()
-    except OSError as exc:
-        _fail(f"cannot read scenario file: {exc}", code=2)
-    try:
-        scenario = parse_scenario_yaml(raw)
-    except ScenarioParseError as exc:
-        _fail(f"invalid scenario ({exc.kind}): {exc.message}", code=2)
-    try:
-        baseline_fn = cast("ReplayAgent", load_callable(baseline_agent))
-        candidate_fn = cast("ReplayAgent", load_callable(candidate_agent))
-        baseline_factory = (
-            cast("FakesFactory", load_callable(baseline_fakes))
-            if baseline_fakes is not None
-            else None
-        )
-        candidate_factory = (
-            cast("FakesFactory", load_callable(candidate_fakes))
-            if candidate_fakes is not None
-            else None
-        )
-    except ReplayConfigError as exc:
-        _fail(str(exc), code=2)
+        upload_target = (parsed_scenario_id, _normalize_url(api_url, "--api-url"), api_key)
+    scenario = _read_scenario(scenario_file)
+    baseline_fn, baseline_factory, candidate_fn, candidate_factory = _load_entrypoints(
+        baseline_agent,
+        baseline_fakes,
+        candidate_agent,
+        candidate_fakes,
+    )
     try:
         comparison = compare_scenario(
             scenario,
@@ -388,6 +561,8 @@ def compare_command(
         _fail(str(exc), code=2)
 
     uploaded: dict[str, object] | None = None
+    upload_error: str | None = None
+    run_link: str | None = None
     if upload_target is not None:
         target_scenario_id, target_url, target_key = upload_target
         payload = comparison.to_run_payload(
@@ -411,18 +586,339 @@ def compare_command(
                 idempotency_key=str(uuid7()),
             )
         except UploadError as exc:
-            _fail(f"upload failed (HTTP {exc.status_code}): {exc}", code=1)
+            upload_error = f"upload failed (HTTP {exc.status_code}): {exc}"
         except httpx.HTTPError as exc:
-            _fail(f"upload failed: {exc}", code=1)
+            upload_error = f"upload failed: {exc}"
+        if uploaded is not None:
+            run_link = _uploaded_run_url(normalized_web or target_url, uploaded)
 
+    suite = SuiteReport(
+        scenarios=(
+            ScenarioReport(
+                comparison=comparison,
+                scenario_id=parsed_scenario_id,
+                scenario_version=scenario_version,
+            ),
+        ),
+        context=ReportContext(
+            candidate_name=candidate_name,
+            run_name=run_name or scenario.name,
+            run_url=run_link,
+            upload_error=upload_error,
+            uploaded=uploaded is not None,
+        ),
+    )
+    if markdown_report is not None:
+        _write_report(markdown_report, render_markdown(suite))
+    if junit_report is not None:
+        _write_report(junit_report, render_junit(suite))
     if json_output:
         data = comparison.to_dict()
         if uploaded is not None:
             data["uploaded_run"] = uploaded
+        if run_link is not None:
+            data["run_url"] = run_link
         typer.echo(json.dumps(data, indent=2, sort_keys=True))
     else:
-        _print_comparison(comparison, uploaded)
+        _print_comparison(comparison, uploaded, run_link)
+    if upload_error is not None:
+        _fail(upload_error, code=1)
     if comparison.verdict.blocks_release:
+        raise typer.Exit(1)
+
+
+@app.command("ci")
+def ci_command(
+    scenario_specs: list[str] = typer.Argument(
+        ...,
+        help="Scenario specs: PATH for local runs or PATH=SCENARIO_UUID[@VERSION] to upload.",
+    ),
+    baseline_agent: str = typer.Option(
+        ...,
+        help="Baseline agent entry point 'package.module:function'.",
+    ),
+    candidate_agent: str = typer.Option(
+        ...,
+        help="Candidate agent entry point 'package.module:function'.",
+    ),
+    baseline_fakes: str | None = typer.Option(
+        None,
+        help="Baseline fakes factory entry point returning a StatefulFake.",
+    ),
+    candidate_fakes: str | None = typer.Option(
+        None,
+        help="Candidate fakes factory entry point returning a StatefulFake.",
+    ),
+    repeats: int = typer.Option(
+        DEFAULT_REPEATS,
+        min=1,
+        max=MAX_RUN_REPEATS,
+        help="Repeats per variant for every scenario.",
+    ),
+    markdown_report: Path | None = typer.Option(
+        None,
+        "--markdown",
+        help="Write a Markdown report to this path.",
+    ),
+    junit_report: Path | None = typer.Option(
+        None,
+        "--junit",
+        help="Write a JUnit XML report to this path.",
+    ),
+    json_output: bool = typer.Option(
+        False,
+        "--json",
+        help="Print the complete suite report as JSON instead of a summary.",
+    ),
+    api_url: str | None = typer.Option(
+        None,
+        "--api-url",
+        envvar="BV_API_URL",
+        help="API base URL for uploading the combined run (when scenario ids are present).",
+    ),
+    api_key: str | None = typer.Option(
+        None,
+        "--api-key",
+        envvar="BV_API_KEY",
+        help="Project API key for uploading the combined run (when scenario ids are present).",
+    ),
+    web_url: str | None = typer.Option(
+        None,
+        "--web-url",
+        envvar="BV_WEB_URL",
+        help="Console base URL for run permalinks (defaults to --api-url when uploading).",
+    ),
+    candidate_name: str = typer.Option(
+        "local candidate",
+        "--candidate-name",
+        help="Candidate label recorded with the uploaded run.",
+    ),
+    candidate_description: str | None = typer.Option(
+        None,
+        "--candidate-description",
+        help="Candidate description recorded with the uploaded run.",
+    ),
+    run_name: str | None = typer.Option(
+        None,
+        "--run-name",
+        help="Run name (defaults to 'Blackvariant CI').",
+    ),
+    post_pr_comment: bool = typer.Option(
+        False,
+        "--post-pr-comment",
+        help="Create or update a GitHub pull-request comment with the Markdown report.",
+    ),
+    github_token: str | None = typer.Option(
+        None,
+        "--github-token",
+        envvar="GITHUB_TOKEN",
+        help="GitHub token for the PR comment. Prefer the GITHUB_TOKEN environment variable.",
+    ),
+    github_repository: str | None = typer.Option(
+        None,
+        "--github-repository",
+        envvar="GITHUB_REPOSITORY",
+        help="GitHub repository 'owner/name' for the PR comment.",
+    ),
+    pr_number: int | None = typer.Option(
+        None,
+        "--pr-number",
+        envvar="BV_PR_NUMBER",
+        help="Pull request number for the PR comment.",
+    ),
+    github_api_url: str | None = typer.Option(
+        None,
+        "--github-api-url",
+        envvar="GITHUB_API_URL",
+        help="GitHub REST API base URL (defaults to GITHUB_API_URL or api.github.com).",
+    ),
+    github_comment_author: str = typer.Option(
+        "github-actions[bot]",
+        "--github-comment-author",
+        envvar="BV_GITHUB_COMMENT_AUTHOR",
+        help="GitHub login whose marked comment may be updated.",
+    ),
+) -> None:
+    """Replay many scenarios, upload one combined run and write CI reports."""
+    if not scenario_specs:
+        _fail("at least one scenario spec is required.", code=2)
+    if len(scenario_specs) > MAX_RUN_SCENARIOS:
+        _fail(f"at most {MAX_RUN_SCENARIOS} scenarios are allowed per run.", code=2)
+    parsed_specs = [_parse_ci_scenario(raw) for raw in scenario_specs]
+    scenario_ids = [spec.scenario_id for spec in parsed_specs if spec.scenario_id is not None]
+    if scenario_ids and len(scenario_ids) != len(parsed_specs):
+        _fail("either every scenario spec or none must include a scenario id.", code=2)
+    seen_ids: set[uuid.UUID] = set()
+    for scenario_id in scenario_ids:
+        if scenario_id in seen_ids:
+            _fail(f"duplicate scenario id in specs: {scenario_id}", code=2)
+        seen_ids.add(scenario_id)
+    upload_mode = bool(scenario_ids)
+    api_base: str | None = None
+    upload_key: str | None = None
+    if upload_mode:
+        if not api_url or not api_key:
+            _fail(
+                "uploading scenarios requires --api-url and --api-key (or BV_API_URL/BV_API_KEY).",
+                code=2,
+            )
+        api_base = _normalize_url(api_url, "--api-url")
+        upload_key = api_key
+    web_base = _normalize_url(web_url, "--web-url") if web_url else None
+    if pr_number is not None and pr_number < 1:
+        _fail("--pr-number must be at least 1.", code=2)
+    pr_config: _PrCommentConfig | None = None
+    if post_pr_comment:
+        if not github_token or not github_token.strip():
+            _fail("--post-pr-comment requires --github-token or GITHUB_TOKEN.", code=2)
+        if not github_repository:
+            _fail(
+                "--post-pr-comment requires --github-repository or GITHUB_REPOSITORY.",
+                code=2,
+            )
+        if pr_number is None:
+            _fail("--post-pr-comment requires --pr-number or BV_PR_NUMBER.", code=2)
+        try:
+            cleaned_token, cleaned_repository, cleaned_author = validate_pr_comment_target(
+                token=github_token,
+                repository=github_repository,
+                pull_number=pr_number,
+                comment_author=github_comment_author,
+            )
+        except ValueError as exc:
+            _fail(str(exc), code=2)
+        try:
+            github_api = validate_github_api_url(github_api_url) if github_api_url else None
+        except ValueError as exc:
+            _fail(f"--github-api-url {exc}", code=2)
+        pr_config = _PrCommentConfig(
+            token=cleaned_token,
+            repository=cleaned_repository,
+            pull_number=pr_number,
+            comment_author=cleaned_author,
+            api_url=github_api,
+        )
+
+    loaded: list[tuple[_CiScenario, ScenarioDocument]] = []
+    for spec in parsed_specs:
+        loaded.append((spec, _read_scenario(spec.path)))
+    baseline_fn, baseline_factory, candidate_fn, candidate_factory = _load_entrypoints(
+        baseline_agent,
+        baseline_fakes,
+        candidate_agent,
+        candidate_fakes,
+    )
+    reports: list[ScenarioReport] = []
+    for spec, scenario in loaded:
+        try:
+            comparison = compare_scenario(
+                scenario,
+                baseline_agent=baseline_fn,
+                candidate_agent=candidate_fn,
+                baseline_fakes_factory=baseline_factory,
+                candidate_fakes_factory=candidate_factory,
+                repeats=repeats,
+            )
+        except ReplayConfigError as exc:
+            _fail(f"{spec.path}: {exc}", code=2)
+        except ValueError as exc:
+            _fail(f"{spec.path}: {exc}", code=2)
+        reports.append(
+            ScenarioReport(
+                comparison=comparison,
+                scenario_id=spec.scenario_id,
+                scenario_version=spec.scenario_version,
+            )
+        )
+
+    resolved_run_name = run_name or "Blackvariant CI"
+    base_suite = SuiteReport(
+        scenarios=tuple(reports),
+        context=ReportContext(candidate_name=candidate_name, run_name=resolved_run_name),
+    )
+    uploaded: dict[str, object] | None = None
+    upload_error: str | None = None
+    run_link: str | None = None
+    if upload_mode and api_base is not None and upload_key is not None:
+        try:
+            payload = build_run_payload(
+                base_suite,
+                name=resolved_run_name,
+                candidate_description=candidate_description,
+            )
+            validated = RunCreate.model_validate(payload)
+        except ValidationError as exc:
+            first = exc.errors()[0]
+            _fail(f"run payload failed validation: {first.get('msg', 'invalid')}", code=2)
+        except ValueError as exc:
+            _fail(str(exc), code=2)
+        wire = validated.model_dump(mode="json", exclude_none=True)
+        try:
+            uploaded = upload_run(
+                api_base,
+                upload_key,
+                wire,
+                idempotency_key=str(uuid7()),
+            )
+        except UploadError as exc:
+            upload_error = f"upload failed (HTTP {exc.status_code}): {exc}"
+        except httpx.HTTPError as exc:
+            upload_error = f"upload failed: {exc}"
+        if uploaded is not None:
+            run_link = _uploaded_run_url(web_base or api_base, uploaded)
+
+    suite = SuiteReport(
+        scenarios=tuple(reports),
+        context=ReportContext(
+            candidate_name=candidate_name,
+            run_name=resolved_run_name,
+            run_url=run_link,
+            upload_error=upload_error,
+            uploaded=uploaded is not None,
+        ),
+    )
+    markdown_text = render_markdown(suite)
+    if markdown_report is not None:
+        _write_report(markdown_report, markdown_text)
+    if junit_report is not None:
+        _write_report(junit_report, render_junit(suite))
+
+    comment_result: PostedComment | None = None
+    comment_error: str | None = None
+    if pr_config is not None:
+        try:
+            comment_result = upsert_pr_comment(
+                token=pr_config.token,
+                repository=pr_config.repository,
+                pull_number=pr_config.pull_number,
+                body=markdown_text,
+                api_url=pr_config.api_url,
+                comment_author=pr_config.comment_author,
+            )
+        except (GitHubCommentError, httpx.HTTPError, ValueError) as exc:
+            comment_error = str(exc)
+
+    if json_output:
+        data = suite.to_dict()
+        if uploaded is not None:
+            data["uploaded_run"] = uploaded
+        if pr_config is not None:
+            if comment_result is not None:
+                data["pr_comment"] = {
+                    "status": "updated" if comment_result.updated else "posted",
+                    "id": comment_result.comment_id,
+                    "url": comment_result.url,
+                }
+            else:
+                data["pr_comment"] = {"status": "failed", "error": comment_error}
+        typer.echo(json.dumps(data, indent=2, sort_keys=True))
+    else:
+        _print_suite(suite, uploaded, comment_result)
+    if comment_error is not None:
+        typer.echo(f"warning: PR comment failed: {comment_error}", err=True)
+    if upload_error is not None:
+        _fail(upload_error, code=1)
+    if suite.blocks_release:
         raise typer.Exit(1)
 
 
