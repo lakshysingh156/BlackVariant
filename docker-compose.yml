@@ -57,6 +57,8 @@ services:
       BV_LOG_LEVEL: info
       BV_DATABASE_URL: postgresql://blackvariant:blackvariant@postgres:5432/blackvariant
       BV_REDIS_URL: redis://redis:6379/0
+      # Caddy overwrites X-Real-IP before forwarding to the API.
+      BV_TRUST_PROXY_HEADERS: "true"
     ports:
       - "8000:8000"
     depends_on:

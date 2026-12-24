@@ -1,0 +1,287 @@
+# Operations runbook
+
+How to deploy, bootstrap, back up, restore and maintain a Blackvariant
+installation. Commands assume the repository root. Everything here uses the
+same code paths and environment variables as local development.
+
+## Production topology
+
+`deploy/compose.production.yml` runs four services on one host:
+
+- `web` — Caddy serving the built console on ports 80/443 (automatic HTTPS for
+  `BV_DOMAIN`, HSTS, baseline headers, CSP on console routes) and proxying
+  `/v1/*`, `/healthz`, `/readyz` to the API. It is the only service with
+  published ports.
+- `api` — the FastAPI process in a read-only, non-root container. Its entry
+  command runs `alembic upgrade head` before starting Uvicorn.
+- `postgres` — PostgreSQL 16 with a persistent volume, internal network only.
+- `redis` — Redis 8 with append-only persistence and a password, internal
+  network only. It holds login/write rate-limit counters and run-concurrency
+  leases.
+
+The server still never executes user agent code; replay happens in the user's
+process or CI runner.
+
+## First production deploy
+
+1. Point the DNS A/AAAA record for your console hostname at the server and open
+   inbound TCP 80/443 (and UDP 443 for HTTP/3).
+2. Create the production environment file (it is gitignored):
+
+   ```bash
+   cp deploy/env.production.example deploy/env.production
+   openssl rand -hex 32   # POSTGRES_PASSWORD and REDIS_PASSWORD (run twice)
+   python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"
+   ```
+
+   Put those values and your domain/email in `deploy/env.production`. Passwords
+   must be URL-safe because Compose embeds them in container URLs. Leave
+   `BV_TRUST_PROXY_HEADERS=true` and `BV_COOKIE_SECURE=true`; Caddy overwrites
+   `X-Real-IP` and terminates TLS.
+3. Validate and start:
+
+   ```bash
+   make prod-config
+   make prod-up
+   make prod-logs
+   ```
+
+4. Verify from the host:
+
+   ```bash
+   curl -fsS https://YOUR_DOMAIN/healthz
+   curl -fsS https://YOUR_DOMAIN/readyz
+   ```
+
+   `readyz` checks PostgreSQL and Redis. Both endpoints are public and expose
+   only readiness metadata.
+
+## First account and project
+
+There is no public signup. An operator creates the first account and grants a
+project membership with the CLI inside the running API container.
+
+```bash
+COMPOSE="docker compose --env-file deploy/env.production -f deploy/compose.production.yml"
+
+# Interactive hidden-password prompt:
+$COMPOSE exec api bv users create --email owner@example.com --name "Initial Owner"
+
+# Non-interactive, password on the first line of stdin:
+printf '%s\n' "$BV_OWNER_PASSWORD" | $COMPOSE exec -T api bv users create \
+  --email owner@example.com --name "Initial Owner" --password-stdin
+
+$COMPOSE exec api bv projects create "My Project" --slug my-project
+$COMPOSE exec api bv members add PROJECT_UUID --email owner@example.com --role owner
+```
+
+Passwords are never accepted as command-line arguments. Passwords must be at
+least 12 characters and are stored as argon2id hashes. Roles are `owner`,
+`member` and `viewer`; only `owner` can change project settings, manage members
+or store provider secrets. API keys created with `bv keys create` continue to
+authenticate CI as `member`.
+
+To add more people: create the user, add the membership, then they sign in at
+the console. To revoke access to a project, remove the membership. To force a
+new password and invalidate every active browser session for a user:
+
+```bash
+printf '%s\n' "$NEW_PASSWORD" | $COMPOSE exec -T api bv users set-password \
+  --email owner@example.com --password-stdin
+```
+
+`users list` and `members list PROJECT_UUID` show metadata only.
+
+## Synthetic live demo
+
+`bv demo seed` creates a deterministic demo project through the real
+repositories: one owner account, four scenarios derived from the example
+refund/calendar YAML files, two synthetic traces and three runs (a passing
+baseline, a candidate with one refund regression, and a recovered candidate)
+spread over the last eight days. It is safe to re-run.
+
+```bash
+printf '%s\n' "$DEMO_PASSWORD" | $COMPOSE exec -T api bv demo seed \
+  --email demo@example.com --password-stdin
+```
+
+The first run prints the project id and created counts; later runs report zeros
+and `demo already seeded; nothing changed`. Use the printed email and chosen
+password to sign in. If you want a second demo project, pass a different
+`--slug` (and matching `--project-name`, optionally `--email`); the CLI will
+tell you what already exists. There is no one-command reset: to start clean,
+restore a backup or remove the demo project through a database maintenance
+window.
+
+## Backups
+
+Backups use PostgreSQL custom format and always write a SHA-256 sidecar. Run a
+backup before upgrades, restores, manual data changes and on a schedule.
+
+Production (Compose `postgres` service, no host PostgreSQL tools required):
+
+```bash
+mkdir -p backups
+BV_BACKUP_MODE=docker \
+COMPOSE_FILE=deploy/compose.production.yml \
+COMPOSE_ENV_FILE=deploy/env.production \
+./scripts/backup-postgres.sh backups
+```
+
+Development stack:
+
+```bash
+BV_BACKUP_MODE=docker make backup
+```
+
+Local PostgreSQL with `pg_dump`/`pg_restore` installed (`BV_BACKUP_MODE=local`
+is the default):
+
+```bash
+BV_DATABASE_URL=postgresql://user:pass@host:5432/blackvariant make backup
+```
+
+The output is `backups/blackvariant-<UTC timestamp>.dump` plus `.sha256`. Copy
+both files off the host. The backup contains database rows and encrypted
+provider-secret ciphertext, so keep it private; it does not contain
+`BV_ENCRYPTION_KEY`. Store that key separately in your secret manager, otherwise
+stored provider secrets cannot be decrypted after a disaster.
+
+## Restore
+
+Restores replace database objects with `pg_restore --clean --if-exists` inside
+one transaction. The script refuses non-dumps (checks the `PGDMP` header),
+verifies the sidecar checksum when present, requires interactive confirmation
+(typing `restore`) and refuses non-interactive runs without `--yes`.
+
+Production procedure:
+
+```bash
+COMPOSE="docker compose --env-file deploy/env.production -f deploy/compose.production.yml"
+
+# 1. Take a fresh backup of the current state and copy it off-host.
+# 2. Stop writers so no connections interfere with DROP/restore.
+$COMPOSE stop web api
+
+# 3. Restore into the running postgres service.
+BV_BACKUP_MODE=docker \
+COMPOSE_FILE=deploy/compose.production.yml \
+COMPOSE_ENV_FILE=deploy/env.production \
+./scripts/restore-postgres.sh backups/blackvariant-YYYYMMDDTHHMMSSZ.dump
+
+# 4. Start the stack again (API applies any newer migrations on start).
+make prod-up
+curl -fsS https://YOUR_DOMAIN/readyz
+```
+
+If the whole stack is down, bring up only PostgreSQL first with
+`$COMPOSE up -d postgres`, wait for health, then restore. Development:
+`BV_BACKUP_MODE=docker make restore FILE=backups/<name>.dump` (defaults to local
+PostgreSQL client mode without `BV_BACKUP_MODE=docker`). There is no
+point-in-time recovery or WAL archiving in this repository; RPO is the age of
+the latest dump and RTO includes the restore time.
+
+## Retention
+
+`bv retention purge` deletes expired rows in bounded batches: traces, runs
+(with verdicts/steps/items) and idempotency keys older than each project's
+`retention_days` (falling back to `BV_DEFAULT_RETENTION_DAYS`, default 30), plus
+old audit events after `BV_AUDIT_RETENTION_DAYS` (default 365) and expired or
+revoked sessions in global runs. Scenarios, memberships, projects and provider
+secrets are kept. Each scoped or global run records `retention.purged` audit
+events with counts only.
+
+Schedule it daily from the host (owner credentials are not needed; the CLI
+talks to PostgreSQL directly):
+
+```bash
+# Example crontab entry — 03:15 every day, inside the API container
+15 3 * * * cd /srv/blackvariant && docker compose --env-file deploy/env.production -f deploy/compose.production.yml exec -T api bv retention purge >> /var/log/blackvariant-retention.log 2>&1
+```
+
+Use `--project PROJECT_UUID` to purge one project. The command prints a JSON
+report with `projects_scanned`, `traces_deleted`, `runs_deleted`,
+`idempotency_keys_deleted`, `audit_events_deleted` and `sessions_deleted`.
+
+## Spend controls, kill switch and provider secrets
+
+Owners manage these per project from the console Settings screen (or the
+owner-only API):
+
+- `kill_switch` — rejects new run uploads with 403 `run-policy-violation`
+  (`kill_switch`) while leaving existing runs readable. Turn it off to resume.
+  The switch is checked under a project row lock with idempotency handling, so
+  a retried upload cannot bypass it.
+- `max_cost_per_run_usd` — rejects a run upload whose reported replay cost
+  exceeds the limit with 402; `monthly_budget_usd` rejects a run that would push
+  month-to-date spend over budget. Spend is the sum of stored run-item costs,
+  not a provider invoice.
+- `max_concurrent_runs` — optional per-project Redis lease cap; exceeded uploads
+  get 429 `run-concurrency-limit` with `Retry-After`. When unset, the global
+  `BV_MAX_CONCURRENT_RUNS` applies.
+- `retention_days` — per-project retention used by the purge command.
+- Provider secrets (`anthropic`, `openai`) are stored AES-256-GCM encrypted with
+  `BV_ENCRYPTION_KEY` and project/provider AAD. The API never returns nonce,
+  ciphertext or plaintext; if `BV_ENCRYPTION_KEY` is unset the endpoint answers
+  503 `encryption-not-configured`. Changing the key makes existing ciphertexts
+  unreadable; rotate by updating the key and re-entering each provider secret.
+  There is no automatic re-encryption CLI.
+
+## Audit log
+
+Security-relevant actions are recorded as `audit_events`: global auth events
+(`auth.login`, `auth.logout` with project id null) and project events
+(`trace.uploaded`, `scenario.created`, `scenario.version_added`,
+`run.uploaded`, `api_key.revoked`, `project.settings_updated`,
+`project.member_added`, `project.member_role_changed`,
+`project.member_removed`, `provider_secret.configured`,
+`provider_secret.deleted`, `retention.purged`). API key creation happens only in
+the CLI and is not an API audit event. Events carry actor, action, target ids
+and small JSON metadata; they never contain passwords, secrets, raw traces or
+run payloads. Owners read the project log from Settings or
+`GET /v1/project/audit` with cursor pagination and an optional action filter.
+
+## Security operations notes
+
+- Never publish the API, PostgreSQL or Redis ports in production. The
+  production Compose file publishes only Caddy. `BV_TRUST_PROXY_HEADERS=true` is
+  safe because Caddy overwrites `X-Real-IP`; it is not safe if clients can reach
+  the API directly.
+- Development Compose publishes API port 8000 and sets
+  `BV_TRUST_PROXY_HEADERS=true` for browser work through Caddy. Treat that port
+  as local-only and do not expose it on a network.
+- Sessions are HttpOnly, `SameSite=Lax`, `Path=/` cookies, `Secure` by default
+  in production, with a per-session CSRF token required on unsafe methods for
+  cookie-authenticated requests. `BV_SESSION_TTL_HOURS` bounds session lifetime.
+  Password reset revokes all sessions; API keys remain active until revoked.
+- CORS is denied unless `BV_CORS_ORIGINS` lists exact `http(s)` origins (no
+  wildcards or paths). Same-origin console deployments need no CORS entry. The
+  console uses same-origin `/v1` through Caddy or the Vite proxy.
+- Security headers: the API sends baseline headers, a deny-all CSP for API
+  responses and `Cache-Control: no-store` for `/v1/*`; Caddy adds HSTS and a
+  restrictive console CSP only on SPA responses. API docs routes use a relaxed
+  Swagger CSP.
+- Structured logs go to stdout (`BV_LOG_LEVEL`); they contain request ids,
+  paths, status and durations, never raw trace/scenario/run payloads or
+  credentials. Inspect with `make prod-logs`.
+- There is no user-disable endpoint. Removing project memberships removes
+  access to that project; password reset revokes browser sessions. API keys
+  are revocable per key.
+
+## Not automated in this repository
+
+- Hosted demo provisioning (DNS, server firewall, TLS certificate issuance) is
+  operator work; `deploy/compose.production.yml` produces the deployable stack
+  but nothing is live until you run it on a host.
+- No backup scheduler, offsite replication, WAL archive or tested disaster
+  recovery drill; add host cron/systemd timers around the backup script and copy
+  dumps off-host.
+- No zero-downtime deploys, multiple API replicas or HA PostgreSQL in the
+  provided Compose file; migrations run on API container start.
+- No automatic encryption-key rotation/re-encryption.
+- No S3/MinIO payload offload: trace, scenario and run payloads are stored in
+  PostgreSQL (bounded by validation limits). The development Compose MinIO
+  service is not wired into the API path.
+- Provider adapters and LLM judges are not implemented; provider secrets are
+  stored ready for the provider interface, but replay remains local against
+  recorded calls and fake tools and the server makes no LLM calls.

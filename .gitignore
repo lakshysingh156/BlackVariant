@@ -16,6 +16,8 @@ build/
 .env
 .env.*
 !.env.example
+deploy/env.production
+backups/
 
 # Web
 web/node_modules/

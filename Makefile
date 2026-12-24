@@ -1,9 +1,12 @@
 UV ?= uv
 NPM ?= npm
 PYTEST ?= $(UV) run pytest
+PROD_COMPOSE ?= docker compose --env-file deploy/env.production -f deploy/compose.production.yml
+BACKUP_DIR ?= backups
 
 .PHONY: setup backend-setup web-setup lint typecheck test test-cov test-integration \
-	test-e2e migrate replay benchmark check build up down clean
+	test-e2e migrate replay benchmark check build up down clean backup restore retention \
+	demo-seed prod-config prod-up prod-down prod-logs
 
 setup: backend-setup web-setup
 
@@ -65,3 +68,28 @@ down:
 
 clean:
 	docker compose down -v
+
+backup:
+	./scripts/backup-postgres.sh "$(BACKUP_DIR)"
+
+restore:
+	@test -n "$(FILE)" || (echo "usage: make restore FILE=backups/<name>.dump" >&2; exit 2)
+	./scripts/restore-postgres.sh "$(FILE)"
+
+retention:
+	$(UV) run bv retention purge
+
+demo-seed:
+	$(UV) run bv demo seed
+
+prod-config:
+	$(PROD_COMPOSE) config --quiet
+
+prod-up:
+	$(PROD_COMPOSE) up -d --build
+
+prod-down:
+	$(PROD_COMPOSE) down
+
+prod-logs:
+	$(PROD_COMPOSE) logs -f --tail=200
