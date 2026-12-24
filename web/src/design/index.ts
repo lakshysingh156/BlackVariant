@@ -24,4 +24,25 @@ export {
 export { Tabs, TabsContent, TabsList, TabsTrigger } from "./Tabs";
 export { ThemeToggle } from "./ThemeToggle";
 export { Tooltip, type TooltipProps } from "./Tooltip";
-export { CheckIcon, ChevronDownIcon, CloseIcon, MoonIcon, SunIcon } from "./icons";
+export {
+  ActivityIcon,
+  AlertTriangleIcon,
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ClockIcon,
+  CloseIcon,
+  FolderIcon,
+  LayersIcon,
+  LogOutIcon,
+  MoonIcon,
+  PlusIcon,
+  RefreshIcon,
+  ShieldIcon,
+  SlidersIcon,
+  SunIcon,
+  TerminalIcon,
+  TrendingUpIcon,
+} from "./icons";

@@ -148,6 +148,7 @@ export default function ScenarioTrendsPage() {
       </nav>
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>Verdict history</p>
           <div className={shared.titleRow}>
             <h1 className={shared.title}>{scenario.name}</h1>
             <Badge tone="neutral" mono>

@@ -1,8 +1,15 @@
 .page {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 100vh;
   background: var(--bv-bg);
+}
+
+.header,
+.main {
+  position: relative;
+  z-index: 1;
 }
 
 .header {
@@ -17,39 +24,179 @@
 .main {
   flex: 1;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: center;
-  padding: var(--bv-space-16) var(--bv-space-6) var(--bv-space-10);
+  padding: var(--bv-space-10) var(--bv-space-6) var(--bv-space-16);
 }
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: clamp(var(--bv-space-8), 6vw, var(--bv-space-20));
+  width: 100%;
+  max-width: 1080px;
+}
+
+/* Brand pitch */
+
+.pitch {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  max-width: 520px;
+  animation: bv-login-rise var(--bv-duration-slow) var(--bv-ease-out);
+}
+
+.pitchEyebrow {
+  margin: 0 0 var(--bv-space-4);
+  color: var(--bv-accent);
+  font-family: var(--bv-font-mono);
+  font-size: var(--bv-text-2xs);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pitchTitle {
+  margin: 0 0 var(--bv-space-4);
+  color: var(--bv-fg);
+  font-size: clamp(28px, 3.4vw, 42px);
+  font-weight: var(--bv-weight-semibold);
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.pitchCopy {
+  margin: 0 0 var(--bv-space-6);
+  max-width: 46ch;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-md);
+  line-height: var(--bv-leading-relaxed);
+}
+
+.points {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-3);
+  margin: 0 0 var(--bv-space-8);
+  padding: 0;
+  list-style: none;
+}
+
+.point {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-sm);
+  line-height: var(--bv-leading-normal);
+}
+
+.pointMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: var(--bv-radius-full);
+  background: var(--bv-success-soft);
+  color: var(--bv-success);
+}
+
+.terminal {
+  width: 100%;
+  max-width: 440px;
+  overflow: hidden;
+  border: var(--bv-border-width) solid var(--bv-border-strong);
+  border-radius: var(--bv-radius-xl);
+  background: var(--bv-surface);
+}
+
+.terminalBar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+  background: var(--bv-surface-2);
+}
+
+.terminalDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--bv-radius-full);
+  background: var(--bv-border-strong);
+}
+
+.terminalTitle {
+  margin-left: 6px;
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.terminalBody {
+  margin: 0;
+  padding: var(--bv-space-4);
+  overflow-x: auto;
+  color: var(--bv-muted);
+  font-family: var(--bv-font-mono);
+  font-size: var(--bv-text-xs);
+  line-height: 1.75;
+}
+
+.prompt {
+  color: var(--bv-subtle);
+}
+
+.verdict {
+  color: var(--bv-danger);
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--bv-subtle);
+}
+
+/* Sign-in panel */
 
 .panel {
   width: 100%;
   max-width: 420px;
-  padding: var(--bv-space-6);
+  justify-self: end;
+  padding: var(--bv-space-8);
   border: var(--bv-border-width) solid var(--bv-border);
-  border-radius: var(--bv-radius-xl);
+  border-top-color: var(--bv-border-strong);
+  border-radius: var(--bv-radius-2xl);
   background: var(--bv-surface);
+  animation: bv-login-rise var(--bv-duration-slow) var(--bv-ease-out) 60ms both;
 }
 
 .eyebrow {
   margin: 0 0 var(--bv-space-2);
   color: var(--bv-subtle);
-  font-size: var(--bv-text-2xs);
-  font-weight: var(--bv-weight-medium);
-  letter-spacing: 0.08em;
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
 }
 
 .title {
   margin: 0 0 var(--bv-space-2);
-  font-size: var(--bv-text-xl);
+  font-size: var(--bv-text-2xl);
   font-weight: var(--bv-weight-semibold);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--bv-fg);
 }
 
 .copy {
-  margin: 0 0 var(--bv-space-5);
+  margin: 0 0 var(--bv-space-6);
   font-size: var(--bv-text-sm);
   line-height: var(--bv-leading-relaxed);
   color: var(--bv-muted);
@@ -57,8 +204,8 @@
 
 .notice {
   margin: 0 0 var(--bv-space-4);
-  padding: var(--bv-space-3);
-  border: var(--bv-border-width) solid var(--bv-border);
+  padding: 10px var(--bv-space-3);
+  border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
   color: var(--bv-muted);
@@ -72,7 +219,7 @@
   justify-content: space-between;
   gap: var(--bv-space-3);
   margin: 0 0 var(--bv-space-4);
-  padding: var(--bv-space-3);
+  padding: 10px var(--bv-space-3);
   border: var(--bv-border-width) solid var(--bv-danger-soft);
   border-radius: var(--bv-radius-md);
   background: var(--bv-danger-soft);
@@ -108,7 +255,7 @@
 }
 
 .footnote {
-  margin: var(--bv-space-5) 0 0;
+  margin: var(--bv-space-6) 0 0;
   padding-top: var(--bv-space-4);
   border-top: var(--bv-border-width) solid var(--bv-border);
   color: var(--bv-subtle);
@@ -116,16 +263,70 @@
   line-height: var(--bv-leading-relaxed);
 }
 
+@keyframes bv-login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pitch,
+  .panel {
+    animation: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .main {
+    align-items: flex-start;
+    padding: var(--bv-space-8) var(--bv-space-4) var(--bv-space-10);
+  }
+
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+    gap: var(--bv-space-8);
+    max-width: 460px;
+  }
+
+  .panel {
+    order: 1;
+    justify-self: center;
+    max-width: 460px;
+  }
+
+  .pitch {
+    order: 2;
+    max-width: 460px;
+  }
+
+  .terminal {
+    display: none;
+  }
+
+  .pitchTitle {
+    font-size: 28px;
+  }
+}
+
 @media (max-width: 720px) {
   .header {
     padding: var(--bv-space-3) var(--bv-space-4);
   }
 
-  .main {
-    padding: var(--bv-space-8) var(--bv-space-4) var(--bv-space-6);
+  .panel {
+    padding: var(--bv-space-6);
   }
+}
 
+@media (max-width: 420px) {
   .panel {
     padding: var(--bv-space-5);
+    border-radius: var(--bv-radius-xl);
   }
 }

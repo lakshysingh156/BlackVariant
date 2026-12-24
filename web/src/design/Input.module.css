@@ -17,7 +17,7 @@
 }
 
 .input:hover:not(:disabled):not([aria-invalid="true"]) {
-  border-color: var(--bv-muted);
+  border-color: var(--bv-subtle);
 }
 
 .input:focus-visible {
@@ -40,6 +40,7 @@
   height: var(--bv-control-lg);
   font-size: var(--bv-text-md);
   padding: 0 var(--bv-space-3);
+  border-radius: 7px;
 }
 
 .sm {
@@ -69,7 +70,7 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 7px;
 }
 
 .label {

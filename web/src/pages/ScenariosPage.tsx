@@ -62,6 +62,17 @@ export default function ScenariosPage() {
     if (tag) found.add(tag);
     return Array.from(found).sort((left, right) => left.localeCompare(right));
   }, [scenarios, tag]);
+  const totals = useMemo(() => {
+    let tagged = 0;
+    let latestVersion = 0;
+    const names = new Set<string>();
+    for (const scenario of scenarios) {
+      if (scenario.tags.length > 0) tagged += 1;
+      for (const name of scenario.tags) names.add(name);
+      latestVersion = Math.max(latestVersion, scenario.latest_version);
+    }
+    return { uniqueTags: names.size, tagged, latestVersion };
+  }, [scenarios]);
 
   const error = query.error;
   const sortLabel = order === "newest" ? "Newest first" : "Oldest first";
@@ -71,6 +82,7 @@ export default function ScenariosPage() {
     <div className={shared.page}>
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>Regression suite</p>
           <h1 className={shared.title}>Scenarios</h1>
           <p className={shared.subtitle}>
             Versioned regression scenarios. Edit the YAML and every save creates an immutable
@@ -199,6 +211,24 @@ export default function ScenariosPage() {
           </div>
         ) : (
           <>
+            <div className={shared.statGrid} role="group" aria-label="Loaded scenario totals">
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Scenarios loaded</span>
+                <span className={shared.statValue}>{scenarios.length}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Unique tags</span>
+                <span className={shared.statValue}>{totals.uniqueTags}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Tagged</span>
+                <span className={shared.statValue}>{totals.tagged}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Latest version</span>
+                <span className={shared.statValue}>v{totals.latestVersion}</span>
+              </div>
+            </div>
             <p className={shared.tableMeta} aria-live="polite">
               <span>
                 {pluralize(scenarios.length, "scenario")} loaded

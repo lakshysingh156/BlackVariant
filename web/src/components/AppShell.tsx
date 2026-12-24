@@ -2,10 +2,25 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 
 import type { ProjectAccess, Role } from "../api/types";
-import { Badge, Button, DropdownMenu, DropdownTrigger, ThemeToggle, Wordmark } from "../design";
+import {
+  ActivityIcon,
+  Badge,
+  BookOpenIcon,
+  Button,
+  DropdownMenu,
+  DropdownTrigger,
+  LayersIcon,
+  LogOutIcon,
+  SlidersIcon,
+  ThemeToggle,
+  TrendingUpIcon,
+  Wordmark,
+} from "../design";
 import { useAuth } from "../lib/auth";
+import { cx } from "../lib/cx";
 import shared from "../styles/console.module.css";
 import styles from "./AppShell.module.css";
+import { ConsoleBackdrop } from "./ConsoleBackdrop";
 import { LoginScreen } from "./LoginScreen";
 
 const ROLE_LABELS: Record<Role, string> = {
@@ -31,9 +46,14 @@ function initials(name: string): string {
   return `${first}${last}`.toUpperCase();
 }
 
+function navClass({ isActive }: { isActive: boolean }): string {
+  return cx(styles.navItem, isActive && styles.navItemActive);
+}
+
 function SessionLoading() {
   return (
     <div className={styles.gatePage}>
+      <ConsoleBackdrop />
       <header className={styles.gateHeader}>
         <Wordmark />
         <ThemeToggle />
@@ -59,12 +79,14 @@ function NoProjectScreen() {
 
   return (
     <div className={styles.gatePage}>
+      <ConsoleBackdrop />
       <header className={styles.gateHeader}>
         <Wordmark />
         <ThemeToggle />
       </header>
       <main className={styles.gateMain}>
         <section className={styles.gatePanel} aria-labelledby="no-project-title">
+          <span className={styles.gateEyebrow}>Workspace</span>
           <h1 id="no-project-title" className={styles.gateTitle}>
             No project access yet
           </h1>
@@ -99,7 +121,7 @@ function ProjectSwitcher({
 }) {
   const role = activeProject.role;
   return (
-    <div className={styles.projectBlock}>
+    <div className={styles.projectCard}>
       <div className={styles.projectMeta}>
         <span className={styles.projectLabel}>Project</span>
         <Badge tone={roleTone(role)}>{ROLE_LABELS[role]}</Badge>
@@ -170,6 +192,7 @@ export function AppShell() {
 
   return (
     <div className={styles.shell}>
+      <ConsoleBackdrop />
       <a href="#main-content" className={styles.skipLink}>
         Skip to content
       </a>
@@ -188,39 +211,27 @@ export function AppShell() {
         />
 
         <nav className={styles.nav} aria-label="Project">
-          <NavLink
-            to="/runs"
-            className={({ isActive }) =>
-              isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
-            }
-          >
-            Runs
+          <span className={styles.navGroupLabel}>Monitor</span>
+          <NavLink to="/runs" className={navClass}>
+            <ActivityIcon className={styles.navIcon} />
+            <span>Runs</span>
           </NavLink>
-          <NavLink
-            to="/scenarios"
-            className={({ isActive }) =>
-              isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
-            }
-          >
-            Scenarios
+          <NavLink to="/scenarios" className={navClass}>
+            <LayersIcon className={styles.navIcon} />
+            <span>Scenarios</span>
           </NavLink>
-          <NavLink
-            to="/trends"
-            className={({ isActive }) =>
-              isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
-            }
-          >
-            Trends
+          <NavLink to="/trends" className={navClass}>
+            <TrendingUpIcon className={styles.navIcon} />
+            <span>Trends</span>
           </NavLink>
           {isOwner ? (
-            <NavLink
-              to="/settings"
-              className={({ isActive }) =>
-                isActive ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
-              }
-            >
-              Settings
-            </NavLink>
+            <>
+              <span className={styles.navGroupLabel}>Workspace</span>
+              <NavLink to="/settings" className={navClass}>
+                <SlidersIcon className={styles.navIcon} />
+                <span>Settings</span>
+              </NavLink>
+            </>
           ) : null}
         </nav>
 
@@ -241,20 +252,24 @@ export function AppShell() {
             loading={signingOut}
             onClick={() => void handleSignOut()}
           >
+            <LogOutIcon className={styles.signOutIcon} />
             Sign out
           </Button>
           <Link to="/__design" className={styles.designLink}>
+            <BookOpenIcon className={styles.designIcon} />
             Design language
           </Link>
         </div>
       </aside>
-      <main id="main-content" ref={mainRef} tabIndex={-1} className={styles.main}>
-        <div className={styles.content} key={activeProjectId ?? "no-project"}>
-          <Suspense fallback={<div className={shared.pageFallback}>Loading page…</div>}>
-            <Outlet />
-          </Suspense>
-        </div>
-      </main>
+      <div className={styles.main}>
+        <main id="main-content" ref={mainRef} tabIndex={-1} className={styles.mainInner}>
+          <div className={styles.content} key={activeProjectId ?? "no-project"}>
+            <Suspense fallback={<div className={shared.pageFallback}>Loading page…</div>}>
+              <Outlet />
+            </Suspense>
+          </div>
+        </main>
+      </div>
     </div>
   );
 }

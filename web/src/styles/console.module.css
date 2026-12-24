@@ -20,6 +20,17 @@
   min-width: 0;
 }
 
+.eyebrow {
+  margin: 0 0 2px;
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.15em;
+  line-height: 1.4;
+  text-transform: uppercase;
+}
+
 .titleRow {
   display: flex;
   align-items: center;
@@ -29,17 +40,19 @@
 
 .title {
   margin: 0;
-  font-size: var(--bv-text-2xl);
+  font-size: 28px;
   font-weight: var(--bv-weight-semibold);
   line-height: var(--bv-leading-tight);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   color: var(--bv-fg);
   overflow-wrap: anywhere;
 }
 
 .subtitle {
   margin: 0;
+  max-width: 70ch;
   font-size: var(--bv-text-sm);
+  line-height: var(--bv-leading-normal);
   color: var(--bv-muted);
 }
 
@@ -69,17 +82,17 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   background: var(--bv-surface);
   border: var(--bv-border-width) solid var(--bv-border);
-  border-radius: var(--bv-radius-md);
+  border-radius: var(--bv-radius-lg);
 }
 
 .filterButton {
-  height: var(--bv-control-sm);
+  height: 26px;
   padding: 0 10px;
   border: 0;
-  border-radius: var(--bv-radius-sm);
+  border-radius: var(--bv-radius-md);
   background: transparent;
   color: var(--bv-muted);
   font-family: inherit;
@@ -96,9 +109,68 @@
   color: var(--bv-fg);
 }
 
+.filterButton:focus-visible {
+  outline: 2px solid var(--bv-focus-ring);
+  outline-offset: -2px;
+}
+
 .filterButton[aria-pressed="true"] {
   background: var(--bv-surface-3);
   color: var(--bv-fg);
+}
+
+.statGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  gap: var(--bv-space-3);
+}
+
+.statCard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px var(--bv-space-4);
+  border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
+  border-radius: var(--bv-radius-lg);
+  background: var(--bv-surface);
+}
+
+.statLabel {
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.statValue {
+  color: var(--bv-fg);
+  font-size: 24px;
+  font-weight: var(--bv-weight-semibold);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+}
+
+.statDanger {
+  color: var(--bv-danger);
+}
+
+.statWarning {
+  color: var(--bv-warning);
+}
+
+.statAccent {
+  color: var(--bv-accent);
+}
+
+.statHint {
+  color: var(--bv-subtle);
+  font-size: var(--bv-text-2xs);
+  line-height: 1.4;
 }
 
 .tableMeta {
@@ -136,7 +208,7 @@
   margin: 0;
   font-size: var(--bv-text-lg);
   font-weight: var(--bv-weight-semibold);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
   color: var(--bv-fg);
 }
 
@@ -147,21 +219,36 @@
 }
 
 .statePanel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--bv-space-2);
-  padding: var(--bv-space-10) var(--bv-space-6);
+  padding: var(--bv-space-12) var(--bv-space-6);
+  overflow: hidden;
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
   background: var(--bv-surface);
   text-align: center;
 }
 
+.statePanel::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 40px;
+  height: 2px;
+  transform: translateX(-50%);
+  background: var(--bv-accent);
+}
+
 .stateTitle {
   margin: 0;
-  font-size: var(--bv-text-md);
+  font-size: var(--bv-text-lg);
   font-weight: var(--bv-weight-semibold);
+  letter-spacing: -0.015em;
   color: var(--bv-fg);
 }
 
@@ -185,8 +272,8 @@
 .codeBlock {
   max-width: 100%;
   margin: var(--bv-space-2) 0 0;
-  padding: 10px 12px;
-  border: var(--bv-border-width) solid var(--bv-border);
+  padding: 12px 14px;
+  border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
   color: var(--bv-fg);
@@ -318,7 +405,7 @@
   display: flex;
   align-items: center;
   gap: var(--bv-space-4);
-  height: 44px;
+  height: 48px;
   padding: 0 var(--bv-space-4);
   border-bottom: var(--bv-border-width) solid var(--bv-border);
 }

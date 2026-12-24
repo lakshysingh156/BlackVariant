@@ -177,6 +177,7 @@ export default function RunDetailPage() {
 
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>Run report</p>
           <div className={shared.titleRow}>
             <h1 className={shared.title}>{run.name}</h1>
             <VerdictBadge verdict={run.verdict} />

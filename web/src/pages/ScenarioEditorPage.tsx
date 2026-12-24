@@ -341,6 +341,7 @@ function ScenarioEditor({
 
         <header className={shared.pageHeader}>
           <div className={shared.titleGroup}>
+            <p className={shared.eyebrow}>Scenario editor</p>
             <div className={shared.titleRow}>
               <h1 className={shared.title}>{displayName}</h1>
               {mode === "edit" && scenario ? (

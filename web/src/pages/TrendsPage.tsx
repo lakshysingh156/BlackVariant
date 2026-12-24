@@ -1,4 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
+import { useMemo } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { ApiError } from "../api/client";
@@ -46,13 +47,25 @@ export default function TrendsPage() {
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
 
-  const items = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const items = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const totals = useMemo(() => {
+    const sums = { verdicts: 0, pass: 0, regression: 0, flaky: 0, improved: 0 };
+    for (const entry of items) {
+      sums.verdicts += entry.total;
+      sums.pass += entry.totals.pass_count;
+      sums.regression += entry.totals.regression_count;
+      sums.flaky += entry.totals.flaky_count;
+      sums.improved += entry.totals.improved_count;
+    }
+    return sums;
+  }, [items]);
   const error = query.error;
 
   return (
     <div className={shared.page}>
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>History</p>
           <h1 className={shared.title}>Trends</h1>
           <p className={shared.subtitle}>
             Verdict history per scenario across runs, newest activity first. Open a scenario to see
@@ -126,6 +139,54 @@ export default function TrendsPage() {
           </div>
         ) : (
           <>
+            <div className={shared.statGrid} role="group" aria-label="Loaded trend totals">
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Tracked scenarios</span>
+                <span className={shared.statValue}>{items.length}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Total verdicts</span>
+                <span className={shared.statValue}>{totals.verdicts}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Passed</span>
+                <span className={shared.statValue}>{totals.pass}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Regressions</span>
+                <span
+                  className={
+                    totals.regression > 0
+                      ? cx(shared.statValue, shared.countDanger)
+                      : shared.statValue
+                  }
+                >
+                  {totals.regression}
+                </span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Flaky</span>
+                <span
+                  className={
+                    totals.flaky > 0 ? cx(shared.statValue, shared.countWarning) : shared.statValue
+                  }
+                >
+                  {totals.flaky}
+                </span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Improved</span>
+                <span
+                  className={
+                    totals.improved > 0
+                      ? cx(shared.statValue, shared.countAccent)
+                      : shared.statValue
+                  }
+                >
+                  {totals.improved}
+                </span>
+              </div>
+            </div>
             <p className={shared.tableMeta} aria-live="polite">
               <span>
                 {pluralize(items.length, "scenario")} tracked

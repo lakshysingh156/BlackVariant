@@ -16,7 +16,7 @@
 }
 
 .trigger:hover {
-  border-color: var(--bv-muted);
+  border-color: var(--bv-subtle);
 }
 
 .trigger:focus-visible {
@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   gap: var(--bv-space-2);
-  height: 30px;
+  height: 32px;
   padding: 0 var(--bv-space-2);
   border-radius: var(--bv-radius-sm);
   font-size: var(--bv-text-sm);
@@ -104,10 +104,10 @@
 @keyframes bv-menu-in {
   from {
     opacity: 0;
-    transform: translateY(-2px);
+    transform: translateY(-3px) scale(0.985);
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
 }

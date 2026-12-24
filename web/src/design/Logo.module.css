@@ -1,17 +1,17 @@
 .mark {
   display: inline-flex;
   flex: none;
-  color: var(--bv-fg);
+  color: var(--bv-accent);
 }
 
 .wordmark {
   display: inline-flex;
   align-items: center;
-  gap: var(--bv-space-2);
+  gap: 9px;
   color: var(--bv-fg);
   font-size: var(--bv-text-md);
   font-weight: var(--bv-weight-semibold);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   line-height: 1;
 }
 

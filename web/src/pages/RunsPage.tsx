@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ApiError } from "../api/client";
@@ -63,7 +63,18 @@ export default function RunsPage() {
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
   });
 
-  const runs = query.data?.pages.flatMap((page) => page.items) ?? [];
+  const runs = useMemo(() => query.data?.pages.flatMap((page) => page.items) ?? [], [query.data]);
+  const totals = useMemo(() => {
+    const sums = { scenarios: 0, pass: 0, regression: 0, flaky: 0, improved: 0 };
+    for (const run of runs) {
+      sums.scenarios += run.scenario_count;
+      sums.pass += run.pass_count;
+      sums.regression += run.regression_count;
+      sums.flaky += run.flaky_count;
+      sums.improved += run.improved_count;
+    }
+    return sums;
+  }, [runs]);
   const error = query.error;
   const sortLabel = order === "newest" ? "Newest first" : "Oldest first";
 
@@ -71,6 +82,7 @@ export default function RunsPage() {
     <div className={shared.page}>
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>Replays</p>
           <h1 className={shared.title}>Runs</h1>
           <p className={shared.subtitle}>
             Replay runs uploaded from the CLI. Open a run to inspect scenario verdicts.
@@ -177,6 +189,54 @@ export default function RunsPage() {
           </div>
         ) : (
           <>
+            <div className={shared.statGrid} role="group" aria-label="Loaded run totals">
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Runs loaded</span>
+                <span className={shared.statValue}>{runs.length}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Scenarios</span>
+                <span className={shared.statValue}>{totals.scenarios}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Passed</span>
+                <span className={shared.statValue}>{totals.pass}</span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Regressions</span>
+                <span
+                  className={
+                    totals.regression > 0
+                      ? cx(shared.statValue, shared.countDanger)
+                      : shared.statValue
+                  }
+                >
+                  {totals.regression}
+                </span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Flaky</span>
+                <span
+                  className={
+                    totals.flaky > 0 ? cx(shared.statValue, shared.countWarning) : shared.statValue
+                  }
+                >
+                  {totals.flaky}
+                </span>
+              </div>
+              <div className={shared.statCard}>
+                <span className={shared.statLabel}>Improved</span>
+                <span
+                  className={
+                    totals.improved > 0
+                      ? cx(shared.statValue, shared.countAccent)
+                      : shared.statValue
+                  }
+                >
+                  {totals.improved}
+                </span>
+              </div>
+            </div>
             <p className={shared.tableMeta} aria-live="polite">
               <span>
                 {pluralize(runs.length, "run")} loaded

@@ -2,6 +2,7 @@
   width: 100%;
   overflow-x: auto;
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
   background: var(--bv-surface);
 }
@@ -22,22 +23,24 @@
   position: sticky;
   top: 0;
   z-index: var(--bv-z-sticky);
-  height: 36px;
+  height: 38px;
   padding: 0 var(--bv-space-4);
   background: var(--bv-surface-2);
-  color: var(--bv-muted);
-  font-size: var(--bv-text-xs);
+  color: var(--bv-subtle);
+  font-size: var(--bv-text-2xs);
   font-weight: var(--bv-weight-medium);
+  letter-spacing: 0.04em;
   border-bottom: var(--bv-border-width) solid var(--bv-border);
   white-space: nowrap;
 }
 
 .table td {
-  height: 40px;
+  height: 48px;
   padding: 0 var(--bv-space-4);
   border-bottom: var(--bv-border-width) solid var(--bv-border);
   color: var(--bv-fg);
   vertical-align: middle;
+  transition: background-color var(--bv-duration-fast) var(--bv-ease);
 }
 
 .table tbody tr:last-child td {
@@ -45,11 +48,33 @@
 }
 
 .interactive tbody tr {
+  position: relative;
   transition: background-color var(--bv-duration-fast) var(--bv-ease);
 }
 
 .interactive tbody tr:hover {
   background: var(--bv-surface-hover);
+}
+
+.interactive tbody td:first-child {
+  position: relative;
+}
+
+.interactive tbody td:first-child::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--bv-accent);
+  opacity: 0;
+  transition: opacity var(--bv-duration-fast) var(--bv-ease);
+}
+
+.interactive tbody tr:hover td:first-child::before {
+  opacity: 1;
 }
 
 .mono {

@@ -32,11 +32,23 @@ const SWATCH_GROUPS: { label: string; tokens: string[] }[] = [
     label: "Surfaces",
     tokens: ["--bv-bg", "--bv-surface", "--bv-surface-2", "--bv-surface-3", "--bv-surface-hover"],
   },
-  { label: "Ink", tokens: ["--bv-fg", "--bv-muted", "--bv-subtle", "--bv-disabled"] },
-  { label: "Lines", tokens: ["--bv-border", "--bv-border-strong"] },
+  {
+    label: "Ink",
+    tokens: ["--bv-fg", "--bv-muted", "--bv-subtle", "--bv-disabled"],
+  },
+  {
+    label: "Lines and atmosphere",
+    tokens: ["--bv-border", "--bv-border-strong", "--bv-highlight", "--bv-grid-dot"],
+  },
   {
     label: "Accent",
-    tokens: ["--bv-accent", "--bv-accent-hover", "--bv-accent-soft", "--bv-accent-ink"],
+    tokens: [
+      "--bv-accent",
+      "--bv-accent-hover",
+      "--bv-accent-soft",
+      "--bv-accent-glow",
+      "--bv-accent-ink",
+    ],
   },
   {
     label: "Semantic",
@@ -47,13 +59,16 @@ const SWATCH_GROUPS: { label: string; tokens: string[] }[] = [
       "--bv-warning-soft",
       "--bv-danger",
       "--bv-danger-hover",
+      "--bv-danger-ink",
       "--bv-danger-soft",
+      "--bv-neutral-soft",
     ],
   },
   {
     label: "Action and focus",
     tokens: [
       "--bv-primary-bg",
+      "--bv-primary-bg-hover",
       "--bv-primary-fg",
       "--bv-focus-ring",
       "--bv-selection",
@@ -66,31 +81,31 @@ const ALL_TOKENS = SWATCH_GROUPS.flatMap((group) => group.tokens);
 
 const PRINCIPLES = [
   {
-    title: "Dense over decorated",
-    copy: "Tables, rows and hairlines carry the page. No cards floating on cards.",
+    title: "Layered near-black surfaces",
+    copy: "Cool charcoal layers separated by hairline borders. Structure comes from a top-edge highlight, not from shadows.",
   },
   {
-    title: "Neutral surfaces, one accent",
-    copy: "Near-black layers do the work. Accent marks selection, links and information only.",
+    title: "One cobalt accent",
+    copy: "Filled actions and active states use cobalt; text accent marks links and selection. Semantic colour stays on verdicts and stats.",
   },
   {
-    title: "Natural-case labels",
-    copy: "No uppercase monospace chrome. Weight, size and colour set hierarchy.",
+    title: "Tracked mono for meta only",
+    copy: "Eyebrows, stat labels and sidebar group labels use 10px uppercase mono with wide tracking. Everything else is natural-case Inter.",
   },
   {
-    title: "Motion explains, never performs",
-    copy: "Short fades and small offsets under 200ms. Reduced-motion turns it all off.",
+    title: "Atmosphere without noise",
+    copy: "A dot matrix and a soft radial glow sit behind the shell as inline SVG. Motion is short fades and 6px lifts; reduced-motion turns it off.",
   },
 ];
 
 const TYPE_SCALE = [
   {
-    spec: "32px / 600 / -0.025em",
+    spec: "34px / 600 / -0.025em",
     sample: "Know what your agent will break",
     size: "--bv-text-3xl",
   },
   {
-    spec: "24px / 600 / -0.02em",
+    spec: "26px / 600 / -0.02em",
     sample: "Replay runs against a change",
     size: "--bv-text-2xl",
     weight: 600,

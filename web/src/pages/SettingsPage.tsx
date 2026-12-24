@@ -1416,6 +1416,7 @@ export default function SettingsPage() {
     <div className={shared.page}>
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>Workspace</p>
           <h1 className={shared.title}>Settings</h1>
           <p className={shared.subtitle}>
             {activeProject

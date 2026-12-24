@@ -12,7 +12,7 @@
 }
 
 .candidateDescription {
-  margin: 0;
+  margin: var(--bv-space-1) 0 0;
   max-width: 72ch;
   font-size: var(--bv-text-sm);
   line-height: var(--bv-leading-normal);
@@ -20,31 +20,37 @@
 }
 
 .summaryStrip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--bv-space-6);
-  padding: var(--bv-space-4);
-  border: var(--bv-border-width) solid var(--bv-border);
-  border-radius: var(--bv-radius-xl);
-  background: var(--bv-surface);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: var(--bv-space-3);
 }
 
 .stat {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  min-width: 72px;
+  gap: 6px;
+  min-width: 0;
+  padding: 14px var(--bv-space-4);
+  border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
+  border-radius: var(--bv-radius-lg);
+  background: var(--bv-surface);
 }
 
 .statLabel {
-  font-size: var(--bv-text-2xs);
   color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
 }
 
 .statValue {
-  font-size: var(--bv-text-xl);
+  font-size: 26px;
   font-weight: var(--bv-weight-semibold);
-  line-height: var(--bv-leading-tight);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
   color: var(--bv-fg);
   font-variant-numeric: tabular-nums;
 }
@@ -62,10 +68,15 @@
 }
 
 .releaseNote {
-  margin: calc(var(--bv-space-2) * -1) 0 0;
-  padding: 0 2px;
+  margin: var(--bv-space-3) 0 0;
+  padding: 10px 14px;
+  border: var(--bv-border-width) solid var(--bv-border);
+  border-left: 2px solid var(--bv-accent);
+  border-radius: 0 var(--bv-radius-md) var(--bv-radius-md) 0;
+  background: var(--bv-surface-2);
   font-size: var(--bv-text-xs);
-  color: var(--bv-muted);
+  line-height: var(--bv-leading-normal);
+  color: var(--bv-fg);
 }
 
 .exportError {
@@ -86,6 +97,7 @@
   max-width: 380px;
   padding: 8px 0;
   color: var(--bv-muted);
+  font-size: var(--bv-text-xs);
   line-height: var(--bv-leading-normal);
 }
 
@@ -97,14 +109,15 @@
   display: inline-flex;
   align-items: center;
   min-height: 24px;
-  color: var(--bv-muted);
+  color: var(--bv-accent);
   font-size: var(--bv-text-xs);
+  font-weight: var(--bv-weight-medium);
   text-decoration: none;
   white-space: nowrap;
 }
 
 .scenarioLink:hover {
-  color: var(--bv-fg);
+  color: var(--bv-accent-hover);
   text-decoration: underline;
 }
 

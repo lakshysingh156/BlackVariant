@@ -31,6 +31,7 @@
   min-width: 0;
   padding: var(--bv-space-5);
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
   background: var(--bv-surface);
 }
@@ -49,9 +50,9 @@
 
 .cardTitle {
   margin: 0;
-  font-size: var(--bv-text-md);
+  font-size: 15px;
   font-weight: var(--bv-weight-semibold);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.018em;
   color: var(--bv-fg);
 }
 
@@ -78,8 +79,12 @@
 }
 
 .fact dt {
-  font-size: var(--bv-text-2xs);
   color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .fact dd {
@@ -98,23 +103,29 @@
 .statCard {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   min-width: 0;
-  padding: var(--bv-space-4);
+  padding: 14px var(--bv-space-4);
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
-  background: var(--bv-surface-2);
+  background: var(--bv-surface);
 }
 
 .statLabel {
-  font-size: var(--bv-text-2xs);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   color: var(--bv-subtle);
 }
 
 .statValue {
-  font-size: var(--bv-text-xl);
+  font-size: 24px;
   font-weight: var(--bv-weight-semibold);
-  line-height: var(--bv-leading-tight);
+  line-height: 1.1;
+  letter-spacing: -0.025em;
   color: var(--bv-fg);
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -197,15 +208,19 @@
 .reportBox {
   padding: var(--bv-space-4);
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
   background: var(--bv-surface-2);
 }
 
 .reportTitle {
   margin: 0 0 var(--bv-space-3);
-  font-size: var(--bv-text-xs);
-  font-weight: var(--bv-weight-semibold);
-  color: var(--bv-fg);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--bv-subtle);
 }
 
 .reportGrid {

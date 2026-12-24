@@ -32,39 +32,46 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
 
 ## Tokens
 
-- **Surfaces:** `--bv-bg`, `--bv-surface`, `--bv-surface-2`,
-  `--bv-surface-3`, `--bv-surface-hover`. Near-black layers, lowest to
+- **Surfaces:** `--bv-bg` (`#101012`), `--bv-surface`, `--bv-surface-2`,
+  `--bv-surface-3`, `--bv-surface-hover`. Cool charcoal layers, lowest to
   highest.
 - **Ink:** `--bv-fg`, `--bv-muted`, `--bv-subtle`, `--bv-disabled`.
-- **Lines:** `--bv-border`, `--bv-border-strong` (hairlines, 1px).
-- **Accent:** `--bv-accent`, `--bv-accent-hover`, `--bv-accent-ink`,
-  `--bv-accent-soft`. Reserved for selection, links and information.
-  Primary actions use neutral `--bv-primary-bg` / `--bv-primary-fg`.
+- **Lines and atmosphere:** `--bv-border`, `--bv-border-strong` (1px
+  hairlines), `--bv-highlight`, `--bv-grid-dot`.
+- **Accent:** `--bv-accent` (cobalt ink), `--bv-accent-hover`,
+  `--bv-accent-ink`, `--bv-accent-soft`, `--bv-accent-glow`. Reserved for
+  selection, links and information. Filled primary actions use
+  `--bv-primary-bg` (cobalt) / `--bv-primary-bg-hover` / `--bv-primary-fg`.
 - **Semantic:** `--bv-success`, `--bv-warning`, `--bv-danger` with `-soft`
-  fills and hover/ink pairs. Verdict mapping: pass → success,
-  regression → danger, flaky → warning, improved → accent.
-- **Radius:** `xs` 2, `sm` 4, `md` 6, `lg` 8, `xl` 12, `2xl` 14,
-  `full`. Controls and inputs never exceed 6px. Tiles, dialogs and the table
-  frame use 12–14px.
-
-  Deviation from the product spec's "radius 6px or less" for containers:
-  tiles and overlays use Superlog's 12–14px container radius to match the
-  reference look. Controls, inputs, badges and tabs stay at or below 6px.
-  Reverting is a one-token change (`--bv-radius-xl`, `--bv-radius-2xl`).
-
+  fills and hover/ink pairs, plus `--bv-neutral-soft`. Verdict mapping: pass
+  → success, regression → danger, flaky → warning, improved → accent.
+- **Radius:** `xs` 3, `sm` 4, `md` 6, `lg` 10, `xl` 14, `2xl` 18, `full`.
+  Controls, inputs, badges and tabs stay at or below 6px. Tiles, cards and
+  overlays use 10–18px.
 - **Spacing:** 4px grid (`--bv-space-1` … `--bv-space-24`).
 - **Type:** Inter for every interface text. Geist Mono only for ids, tool
-  arguments, code, diffs and genuinely tabular values (`.bv-mono`).
-- **Controls:** heights 28 / 32 / 40 (`--bv-control-sm|md|lg`).
-- **Motion:** 110ms / 180ms, `cubic-bezier(0.2, 0, 0, 1)`. All animations
-  collapse under `prefers-reduced-motion: reduce`.
+  arguments, code, diffs, tabular values and small tracked meta labels.
+- **Controls:** heights 28 / 32 / 42 (`--bv-control-sm|md|lg`).
+- **Motion:** 120ms / 200ms / 420ms, `cubic-bezier(0.2, 0, 0, 1)` and
+  `cubic-bezier(0.16, 1, 0.3, 1)`. All animations collapse under
+  `prefers-reduced-motion: reduce`.
 
 ## Typography
 
 - Base size is 13px; secondary UI text is 12px, badges 11px.
-- Natural-case labels only. **Never uppercase + tracked monospace chrome.**
-  Quiet labels use size, weight and colour (`--bv-muted` / `--bv-subtle`).
+- Tracked mono is reserved for meta: page eyebrows, stat tile labels, sidebar
+  group labels, form/section labels and the editor panel label (10–11px
+  uppercase with 0.1–0.15em tracking). Everything else — titles, rows,
+  buttons, nav items, copy — stays natural-case Inter.
 - Use `tabular-nums` (`.bv-tnum`) for aligned numeric columns.
+
+## Surface treatment
+
+- Pages sit on `--bv-bg` with a fixed `ConsoleBackdrop` behind the shell: an
+  inline SVG dot matrix and radial accent glow (no CSS gradients or shadows).
+- Stat tiles, cards and panels use `--bv-surface` with a 1px `--bv-border`
+  and a `--bv-border-strong` top edge.
+- Verdicts are pills: full-radius soft-fill badges with an optional 6px dot.
 
 ## Canonical components (`src/design/`)
 
@@ -75,15 +82,18 @@ and document it below.
   sizes `sm`, `md`, `lg`; `loading` shows a CSS spinner and sets `aria-busy`;
   defaults to `type="button"`.
 - **Badge** — tones `neutral`, `accent`, `success`, `warning`, `danger`;
-  `dot` mode drops the fill for live state; `mono` for model and id values.
+  pill shape; `dot` adds a 6px live-state marker; `mono` for model and id
+  values.
 - **Input**, **Field** — label wiring through `htmlFor`, hint and error ids
   through `aria-describedby`, error rendered with `role="alert"` and
   `aria-invalid`. `Input` supports `leading` adornment and `inputSize`.
-- **Table**, `THead`, `TBody`, `Tr`, `Th`, `Td` — bordered frame, sticky
-  header, hairline rows, hover highlight when `interactive`, `mono` and
-  `numeric` cell options, required accessible `label`.
-- **Tabs** — Radix tabs. No track, no shadow. Active is `--bv-surface-3`
-  with `--bv-fg`; inactive is muted. Arrow keys move between triggers.
+- **Table**, `THead`, `TBody`, `Tr`, `Th`, `Td` — rounded bordered frame,
+  sticky header, hairline rows, hover highlight with a 2px accent bar when
+  `interactive`, `mono` and `numeric` cell options, required accessible
+  `label`.
+- **Tabs** — Radix tabs. Segmented pill track (`--bv-surface` with 3px
+  padding). Active is `--bv-surface-3` with `--bv-fg`; inactive is muted.
+  Arrow keys move between triggers.
 - **Tooltip** — Radix tooltip on `--bv-surface-3`, no arrow, 300ms default
   delay (tests pass `delayDuration={0}`).
 - **Dialog** — Radix dialog with overlay, centred panel, labelled close
@@ -91,14 +101,16 @@ and document it below.
 - **DropdownMenu** + **DropdownTrigger** — Radix dropdown menu with optional
   label, separators, shortcuts, danger and disabled items, selected marker.
 - **Kbd**, **LogoMark**, **Wordmark**, **ThemeToggle** — lower-level chrome.
-  ThemeToggle's accessible name describes the action ("Switch to light
-  theme").
+  LogoMark is two overlapping tiles in the accent colour. ThemeToggle's
+  accessible name describes the action ("Switch to light theme").
 
 ## Rules
 
-- No gradients, box shadows, backdrop filters, text shadows or blur. Guarded
-  by `src/styles/guard.test.ts`, which fails on any occurrence in source CSS
-  or TSX.
+- No CSS gradients, box shadows, backdrop filters, text shadows or blur.
+  Guarded by `src/styles/guard.test.ts`, which fails on any occurrence in
+  source CSS or TSX. Inline SVG fills/paints (for example the dot matrix and
+  radial glow in `ConsoleBackdrop.tsx`) are the only sanctioned way to add
+  atmosphere.
 - No emoji, stock illustrations, hero sections, icon feature-card grids or
   placeholder copy in product surfaces.
 - Colour contrast is enforced by `src/styles/tokens.test.ts`: text pairs meet

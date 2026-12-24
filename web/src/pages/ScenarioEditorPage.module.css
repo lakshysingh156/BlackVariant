@@ -3,6 +3,7 @@
   align-items: center;
   gap: var(--bv-space-2);
   min-width: 0;
+  margin-bottom: calc(var(--bv-space-3) * -1);
   color: var(--bv-subtle);
   font-size: var(--bv-text-xs);
 }
@@ -19,8 +20,8 @@
   display: inline-flex;
   align-items: center;
   height: var(--bv-control-sm);
-  padding: 0 var(--bv-space-2);
-  border: var(--bv-border-width) solid var(--bv-border);
+  padding: 0 var(--bv-space-3);
+  border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
   color: var(--bv-fg);
@@ -128,6 +129,7 @@
   min-width: 0;
   overflow: hidden;
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
   background: var(--bv-surface);
 }
@@ -143,9 +145,12 @@
 }
 
 .panelTitle {
-  color: var(--bv-muted);
-  font-size: var(--bv-text-xs);
-  font-weight: var(--bv-weight-medium);
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .byteCount {
@@ -163,14 +168,14 @@
 .textarea {
   display: block;
   width: 100%;
-  min-height: 560px;
-  padding: var(--bv-space-4);
+  min-height: 580px;
+  padding: var(--bv-space-4) 18px;
   border: 0;
   background: var(--bv-surface);
   color: var(--bv-fg);
   font-family: var(--bv-font-mono);
   font-size: var(--bv-text-xs);
-  line-height: 1.65;
+  line-height: 1.7;
   resize: vertical;
   tab-size: 2;
   white-space: pre;
@@ -228,6 +233,7 @@
   min-width: 0;
   padding: var(--bv-space-4);
   border: var(--bv-border-width) solid var(--bv-border);
+  border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
   background: var(--bv-surface);
 }
@@ -337,8 +343,8 @@
 .summaryStat {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  padding: 8px;
+  gap: 2px;
+  padding: 9px 10px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
@@ -346,7 +352,9 @@
 
 .summaryLabel {
   color: var(--bv-subtle);
-  font-size: var(--bv-text-2xs);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
 }
 
 .summaryValue {

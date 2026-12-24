@@ -2,20 +2,22 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   flex: none;
-  border: 0;
+  border: var(--bv-border-width) solid transparent;
   border-radius: var(--bv-radius-md);
   background: transparent;
   color: var(--bv-muted);
   transition:
     background-color var(--bv-duration-fast) var(--bv-ease),
+    border-color var(--bv-duration-fast) var(--bv-ease),
     color var(--bv-duration-fast) var(--bv-ease);
 }
 
 .toggle:hover {
   background: var(--bv-surface-2);
+  border-color: var(--bv-border);
   color: var(--bv-fg);
 }
 

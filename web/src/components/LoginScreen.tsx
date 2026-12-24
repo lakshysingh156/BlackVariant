@@ -1,8 +1,9 @@
 import { useId, useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
-import { Button, Field, Input, ThemeToggle, Wordmark } from "../design";
+import { Button, CheckIcon, Field, Input, ThemeToggle, Wordmark } from "../design";
 import { useAuth } from "../lib/auth";
+import { ConsoleBackdrop } from "./ConsoleBackdrop";
 import styles from "./LoginScreen.module.css";
 
 function loginErrorMessage(error: unknown): string {
@@ -14,6 +15,12 @@ function loginErrorMessage(error: unknown): string {
   }
   return "Could not sign in. Try again.";
 }
+
+const PITCH_POINTS = [
+  "Replay recorded runs with fake tools, so write-classified calls never reach real systems.",
+  "Repeat each scenario for a statistical verdict: pass, regression, flaky or improved.",
+  "Gate pull requests on behaviour, with reports in markdown, JSON, JUnit XML and CSV.",
+];
 
 export function LoginScreen() {
   const { signIn, sessionExpired, bootstrapError, retryBootstrap } = useAuth();
@@ -38,87 +45,128 @@ export function LoginScreen() {
 
   return (
     <div className={styles.page}>
+      <ConsoleBackdrop />
       <header className={styles.header}>
         <Wordmark />
         <ThemeToggle />
       </header>
       <main className={styles.main}>
-        <section className={styles.panel} aria-labelledby="login-title">
-          <p className={styles.eyebrow}>Console</p>
-          <h1 id="login-title" className={styles.title}>
-            Sign in to Blackvariant
-          </h1>
-          <p className={styles.copy}>
-            Review replay runs, scenario history and release verdicts for your project.
-          </p>
-
-          {sessionExpired ? (
-            <p className={styles.notice} role="status">
-              Your session ended. Sign in again to continue.
+        <div className={styles.layout}>
+          <section className={styles.pitch} aria-label="About Blackvariant">
+            <p className={styles.pitchEyebrow}>Regression testing for AI agents</p>
+            <p className={styles.pitchTitle}>
+              Know what your agent will break before you ship the change.
             </p>
-          ) : null}
-
-          {bootstrapError ? (
-            <div className={styles.bootstrapError} role="alert">
-              <p>{bootstrapError}</p>
-              <Button size="sm" variant="secondary" onClick={retryBootstrap}>
-                Try again
-              </Button>
+            <p className={styles.pitchCopy}>
+              Replay real runs against a prompt, model or tool change and block the pull request
+              when behaviour breaks.
+            </p>
+            <ul className={styles.points}>
+              {PITCH_POINTS.map((point) => (
+                <li key={point} className={styles.point}>
+                  <span className={styles.pointMark} aria-hidden="true">
+                    <CheckIcon width={12} height={12} />
+                  </span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+            <div className={styles.terminal} aria-hidden="true">
+              <div className={styles.terminalBar}>
+                <span className={styles.terminalDot} />
+                <span className={styles.terminalDot} />
+                <span className={styles.terminalDot} />
+                <span className={styles.terminalTitle}>replay · compare</span>
+              </div>
+              <pre className={styles.terminalBody}>
+                <span className={styles.prompt}>$</span> bv compare scenario.yaml \{"\n"}
+                {"  "}--baseline-agent pkg:baseline \{"\n"}
+                {"  "}--candidate-agent pkg:candidate{"\n\n"}
+                <span className={styles.verdict}>REGRESSION</span> refund_duplicate_guard{"\n"}
+                <span className={styles.muted}>3/5 baseline pass → 1/5 candidate pass</span>
+              </pre>
             </div>
-          ) : null}
+          </section>
 
-          <form className={styles.form} onSubmit={(event) => void handleSubmit(event)} noValidate>
-            <Field label="Email">
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  type="email"
-                  value={email}
-                  onChange={(event) => {
-                    setEmail(event.target.value);
-                    if (error !== null) setError(null);
-                  }}
-                  placeholder="you@company.com"
-                  autoComplete="username"
-                  autoFocus
-                  aria-describedby={error ? formErrorId : describedBy}
-                  aria-invalid={invalid || undefined}
-                />
-              )}
-            </Field>
-            <Field label="Password">
-              {({ id, describedBy, invalid }) => (
-                <Input
-                  id={id}
-                  type="password"
-                  value={password}
-                  onChange={(event) => {
-                    setPassword(event.target.value);
-                    if (error !== null) setError(null);
-                  }}
-                  autoComplete="current-password"
-                  aria-describedby={error ? formErrorId : describedBy}
-                  aria-invalid={invalid || undefined}
-                />
-              )}
-            </Field>
-            {error ? (
-              <p id={formErrorId} className={styles.formError} role="alert">
-                {error}
+          <section className={styles.panel} aria-labelledby="login-title">
+            <p className={styles.eyebrow}>Console</p>
+            <h1 id="login-title" className={styles.title}>
+              Sign in to Blackvariant
+            </h1>
+            <p className={styles.copy}>
+              Review replay runs, scenario history and release verdicts for your project.
+            </p>
+
+            {sessionExpired ? (
+              <p className={styles.notice} role="status">
+                Your session ended. Sign in again to continue.
               </p>
             ) : null}
-            <div className={styles.actions}>
-              <Button type="submit" variant="primary" size="lg" loading={busy}>
-                {busy ? "Signing in" : "Sign in"}
-              </Button>
-            </div>
-          </form>
 
-          <p className={styles.footnote}>
-            Agents and CI use project API keys with the CLI, not this screen. Console sessions are
-            kept in an HttpOnly cookie, never in browser storage.
-          </p>
-        </section>
+            {bootstrapError ? (
+              <div className={styles.bootstrapError} role="alert">
+                <p>{bootstrapError}</p>
+                <Button size="sm" variant="secondary" onClick={retryBootstrap}>
+                  Try again
+                </Button>
+              </div>
+            ) : null}
+
+            <form className={styles.form} onSubmit={(event) => void handleSubmit(event)} noValidate>
+              <Field label="Email">
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    inputSize="lg"
+                    type="email"
+                    value={email}
+                    onChange={(event) => {
+                      setEmail(event.target.value);
+                      if (error !== null) setError(null);
+                    }}
+                    placeholder="you@company.com"
+                    autoComplete="username"
+                    autoFocus
+                    aria-describedby={error ? formErrorId : describedBy}
+                    aria-invalid={invalid || undefined}
+                  />
+                )}
+              </Field>
+              <Field label="Password">
+                {({ id, describedBy, invalid }) => (
+                  <Input
+                    id={id}
+                    inputSize="lg"
+                    type="password"
+                    value={password}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                      if (error !== null) setError(null);
+                    }}
+                    autoComplete="current-password"
+                    aria-describedby={error ? formErrorId : describedBy}
+                    aria-invalid={invalid || undefined}
+                  />
+                )}
+              </Field>
+              {error ? (
+                <p id={formErrorId} className={styles.formError} role="alert">
+                  {error}
+                </p>
+              ) : null}
+              <div className={styles.actions}>
+                <Button type="submit" variant="primary" size="lg" loading={busy}>
+                  {busy ? "Signing in" : "Sign in"}
+                </Button>
+              </div>
+            </form>
+
+            <p className={styles.footnote}>
+              Agents and CI use project API keys with the CLI, not this screen. Console sessions are
+              kept in an HttpOnly cookie, never in browser storage.
+            </p>
+          </section>
+        </div>
       </main>
     </div>
   );

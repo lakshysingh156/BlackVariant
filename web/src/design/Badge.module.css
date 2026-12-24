@@ -2,11 +2,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 20px;
+  height: 21px;
   padding: 0 var(--bv-space-2);
-  border-radius: var(--bv-radius-sm);
+  border-radius: var(--bv-radius-full);
   font-size: var(--bv-text-2xs);
   font-weight: var(--bv-weight-medium);
+  letter-spacing: 0.005em;
   line-height: 1;
   white-space: nowrap;
   vertical-align: middle;
@@ -22,6 +23,7 @@
 .mono {
   font-family: var(--bv-font-mono);
   font-size: var(--bv-text-2xs);
+  letter-spacing: 0;
 }
 
 .neutral {

@@ -449,6 +449,7 @@ function CompareView({
 
       <header className={shared.pageHeader}>
         <div className={shared.titleGroup}>
+          <p className={shared.eyebrow}>Scenario comparison</p>
           <div className={shared.titleRow}>
             <h1 className={shared.title}>{verdict.scenario_name}</h1>
             <VerdictBadge verdict={verdict.verdict} />
