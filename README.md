@@ -17,6 +17,7 @@
   <a href="docs/ci-and-reports.md">CI &amp; reports</a> ·
   <a href="docs/benchmark.md">Benchmark</a> ·
   <a href="docs/operations.md">Operations</a> ·
+  <a href="docs/deploy-render.md">Deploy on Render</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="docs/adr">ADRs</a>
 </p>
@@ -66,6 +67,20 @@ in your process or CI job; the server only accepts validated data and evidence.
 Requirements: Docker. For local CLI or web development: Python 3.12 (managed
 by uv) and Node 24.
 
+### One-click cloud demo (free)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/lakshaysingh156/BlackVariant)
+
+The button opens a Render Blueprint that provisions a real Docker web service
+serving the console + API on one origin, a PostgreSQL 16 database and a Render
+Key Value (Valkey/Redis-compatible) instance on free plans, runs migrations and
+seeds the synthetic demo. Sign in with `demo@example.com` /
+`blackvariant-readonly-demo` (read-only viewer). Free-plan caveats (spin-down,
+30-day database expiry, in-memory Key Value) and private-owner instructions are
+in [docs/deploy-render.md](docs/deploy-render.md).
+
+### Local
+
 ```bash
 git clone https://github.com/lakshysingh156/BlackVariant.git && cd BlackVariant
 cp .env.example .env
@@ -97,6 +112,7 @@ through the real repositories, then sign in at http://localhost:8080:
 export BV_DATABASE_URL=postgresql://blackvariant:blackvariant@localhost:5432/blackvariant
 uv run bv demo seed --email demo@example.com
 # Prompts for a hidden password (12+ characters), or pass --password-stdin.
+# Add --role viewer for a read-only demo account.
 ```
 
 For CI or API access, create a project and an API key and provide the key to
@@ -184,8 +200,10 @@ Milestones 0 (foundations), 1 (trace capture and ingest), 2 (scenarios,
 simulated tools and local replay), 3 (repeats, verdicts, run uploads and the
 runs console), 4 (scenario editor, compare evidence and trends), 5 (CI
 command, reports, PR comments and GitHub Action), 6 (planted-regression
-benchmark) and 7 (security hardening, spend controls, retention, audit log,
-backups, deploy configuration and synthetic demo seed) are complete.
+benchmark), 7 (security hardening, spend controls, retention, audit log,
+backups, deploy configuration and synthetic demo seed) and 8 (final UI
+accessibility polish, docs, one-click Render Blueprint and LICENSE) are
+complete. The demo video script is deferred for now.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -197,7 +215,7 @@ backups, deploy configuration and synthetic demo seed) are complete.
 | 5 | CLI polish, GitHub Action, PR comments, Markdown, JUnit, CSV and JSON reports | Done |
 | 6 | Planted-regression benchmark | Done |
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Done (deployable stack and demo seed; no public demo host provisioned from this repo) |
-| 8 | Final UI polish, accessibility audit, docs, demo video script, LICENSE | Not started |
+| 8 | Final UI polish, accessibility audit, docs, one-click Render Blueprint, LICENSE | Done (demo video deferred) |
 
 ## Benchmark
 
@@ -269,12 +287,16 @@ definitions and honest limits.
   itself.
 - Redis powers login and write rate limits and run-concurrency leases (failing
   closed if unavailable); MinIO is still not on the active request path. The
-  production Compose stack and CSP are validated by config/tests, not deployed
-  to a public host from this repository; back up/restore scripts are tested for
-  syntax and safety guards, not against a live production database. The synthetic
-  demo is seeded locally or on your own host with `bv demo seed`.
-- Milestone 8 polish (accessibility audit, demo video script and LICENSE) is not
-  complete yet; the repository currently has no `LICENSE` file.
+  production Compose stack and CSP are validated by config/tests; back up/restore
+  scripts are tested for syntax and safety guards, not against a live production
+  database. The Render Blueprint and its Docker image are schema-validated and
+  smoke-tested locally against Postgres and Key Value-style Redis, but a live
+  Render service has not been provisioned from this workspace (clicking Deploy
+  to Render requires your Render account). Render's free Postgres expires 30
+  days after creation and free Key Value is in-memory; see
+  [docs/deploy-render.md](docs/deploy-render.md).
+- The demo video script is deferred for now; everything else in Milestone 8
+  (accessibility polish, docs, Render Blueprint and `LICENSE`) is included.
 
 ## Documentation
 
@@ -290,6 +312,8 @@ definitions and honest limits.
   cases, one-command metrics and captured results.
 - [Operations](docs/operations.md) — production deploy, first account, demo
   seed, backups, restore, retention, spend controls and audit log.
+- [Deploy on Render](docs/deploy-render.md) — one-click free Blueprint,
+  demo viewer login, free-tier caveats and local image reproduction.
 - [Security](SECURITY.md) — threat model and the real status of each control.
 - [ADRs](docs/adr) — decisions behind the single package, local replay, design
   system, schemas, idempotency, simulation, verdicts and security controls
@@ -312,4 +336,4 @@ npm run test && npm run build && npm run test:e2e
 
 ## License
 
-Apache-2.0, added in Milestone 8.
+Apache-2.0; see [LICENSE](LICENSE).

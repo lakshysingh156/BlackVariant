@@ -1,0 +1,55 @@
+services:
+  - type: web
+    name: blackvariant
+    runtime: docker
+    dockerfilePath: ./deploy/Dockerfile.render
+    dockerContext: .
+    plan: free
+    region: oregon
+    healthCheckPath: /healthz
+    autoDeployTrigger: commit
+    envVars:
+      - key: BV_ENVIRONMENT
+        value: production
+      - key: BV_LOG_LEVEL
+        value: info
+      - key: BV_WEB_DIR
+        value: /app/web
+      - key: BV_TRUST_PROXY_HEADERS
+        value: "true"
+      - key: BV_COOKIE_SECURE
+        value: "true"
+      - key: BV_DATABASE_URL
+        fromDatabase:
+          name: blackvariant-db
+          property: connectionString
+      - key: BV_REDIS_URL
+        fromService:
+          type: keyvalue
+          name: blackvariant-kv
+          property: connectionString
+      - key: BV_ENCRYPTION_KEY
+        generateValue: true
+      # Public read-only synthetic demo login. Override or unset in the Render
+      # dashboard to disable automatic seeding.
+      - key: BV_DEMO_EMAIL
+        value: demo@example.com
+      - key: BV_DEMO_PASSWORD
+        value: blackvariant-readonly-demo
+      - key: BV_DEMO_ROLE
+        value: viewer
+
+  - type: keyvalue
+    name: blackvariant-kv
+    plan: free
+    region: oregon
+    ipAllowList: []
+    maxmemoryPolicy: noeviction
+
+databases:
+  - name: blackvariant-db
+    plan: free
+    region: oregon
+    postgresMajorVersion: "16"
+    databaseName: blackvariant
+    user: blackvariant

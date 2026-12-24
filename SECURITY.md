@@ -364,8 +364,13 @@ of those landed in Milestone 7 below.
   img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none';
   base-uri 'none'; frame-ancestors 'none'; form-action 'self'`) and baseline
   security headers. The production Caddyfile terminates TLS with automatic
-  certificates and adds HSTS. `style-src 'unsafe-inline'` is required for
-  inline style attributes used by the UI; there is no unsafe script or eval.
+  certificates and adds HSTS. When the API serves the built console directly
+  (`BV_WEB_DIR`, used by the Render image), it sends the same console CSP on
+  non-API routes and keeps the strict API CSP on `/v1`, `/healthz` and
+  `/readyz`. The theme pre-paint script is the external same-origin
+  `/theme-boot.js`, so no inline script is needed. `style-src 'unsafe-inline'`
+  is required for inline style attributes used by the UI; there is no unsafe
+  script or eval.
 - Console auth: after login the browser stores only the selected project id in
   `localStorage` (`bv-active-project`). Session and CSRF tokens remain in
   HttpOnly cookies and API responses; they are not written to

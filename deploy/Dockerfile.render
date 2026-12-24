@@ -1,0 +1,49 @@
+FROM node:24-alpine AS web-builder
+
+WORKDIR /web
+
+COPY web/package.json web/package-lock.json ./
+RUN npm ci
+
+COPY web/ ./
+RUN npm run build
+
+FROM python:3.12.16-bookworm AS api-builder
+
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /uvx /bin/
+
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
+
+WORKDIR /app
+
+COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY src ./src
+
+RUN uv sync --frozen --no-dev --no-editable
+
+FROM python:3.12.16-bookworm AS runtime
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH" \
+    BV_WEB_DIR=/app/web
+
+RUN groupadd --system --gid 10001 app \
+    && useradd --system --uid 10001 --gid app --home-dir /app --shell /usr/sbin/nologin app
+
+WORKDIR /app
+
+COPY --from=api-builder --chown=app:app /app/.venv /app/.venv
+COPY --chown=app:app alembic.ini ./
+COPY --chown=app:app migrations ./migrations
+COPY --from=web-builder --chown=app:app /web/dist /app/web
+COPY --chown=app:app scripts/render-start.sh /app/render-start.sh
+RUN chmod +x /app/render-start.sh
+
+USER 10001:10001
+
+EXPOSE 10000
+
+CMD ["/app/render-start.sh"]

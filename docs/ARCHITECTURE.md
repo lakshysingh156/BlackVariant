@@ -670,10 +670,12 @@ project control columns (`kill_switch`, budget/retention/concurrency values).
   settings mutations with CSRF/project headers, mobile layout and the viewer
   gate.
 - **Operations:** `deploy/compose.production.yml`, `deploy/Caddyfile.prod`,
-  `deploy/env.production.example`, `scripts/backup-postgres.sh` and
-  `scripts/restore-postgres.sh`; `bv demo seed` for synthetic demo data.
-  Compose/scripts are config/guard tested, not deployed to a public host from
-  this repository.
+  `deploy/env.production.example`, `deploy/Dockerfile.render`, `render.yaml`,
+  `scripts/render-start.sh`, `scripts/backup-postgres.sh` and
+  `scripts/restore-postgres.sh`; `bv demo seed` (with `--role viewer` for
+  read-only demos) for synthetic demo data. Compose/scripts are config/guard
+  tested; the Render image and Blueprint are schema-validated and smoke-tested
+  locally, not deployed to a public host from this repository.
 
 ## Local runtime
 
@@ -689,11 +691,19 @@ web with only Caddy publishing 80/443; `deploy/Caddyfile.prod` terminates TLS
 and adds HSTS. The API runs read-only with all capabilities dropped. Secrets
 and operator steps are documented in [docs/operations.md](operations.md).
 
+For a one-click free demo, `render.yaml` builds `deploy/Dockerfile.render`
+(Node-built console in `/app/web` plus the API image) and provisions Render
+Postgres 16 and Key Value. `scripts/render-start.sh` runs migrations, seeds a
+read-only viewer demo when `BV_DEMO_PASSWORD` is set, and starts Uvicorn. With
+`BV_WEB_DIR` set, `blackvariant.api.web` serves the built SPA on the same
+origin as `/v1` with the console CSP; see
+[docs/deploy-render.md](deploy-render.md).
+
 ## Not implemented yet
 
-Everything beyond Milestone 7: final accessibility audit, remaining
-documentation/demo-video script and LICENSE (Milestone 8). No public hosted
-demo has been deployed from this repository.
+Milestone 8 is complete except the demo video script, which is deferred. No
+public hosted demo has been deployed from this repository; the Render Blueprint
+is ready for the one-click deploy flow.
 
 Also not implemented yet:
 

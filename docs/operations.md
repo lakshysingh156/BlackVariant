@@ -22,6 +22,17 @@ same code paths and environment variables as local development.
 The server still never executes user agent code; replay happens in the user's
 process or CI runner.
 
+## Free one-click Render Blueprint
+
+For a public demo without a server, click **Deploy to Render** in
+[docs/deploy-render.md](deploy-render.md). `render.yaml` provisions the Docker
+image from `deploy/Dockerfile.render` plus free PostgreSQL 16 and Key Value in
+one region, runs Alembic migrations at start and seeds a read-only viewer demo
+account. The single container serves both the built console (`BV_WEB_DIR`) and
+`/v1` on the same HTTPS origin. Render free services spin down after 15 idle
+minutes, free Postgres expires 30 days after creation and free Key Value is
+in-memory; use the topology below or managed databases for durable production.
+
 ## First production deploy
 
 1. Point the DNS A/AAAA record for your console hostname at the server and open
@@ -95,14 +106,15 @@ printf '%s\n' "$NEW_PASSWORD" | $COMPOSE exec -T api bv users set-password \
 ## Synthetic live demo
 
 `bv demo seed` creates a deterministic demo project through the real
-repositories: one owner account, four scenarios derived from the example
+repositories: one account, four scenarios derived from the example
 refund/calendar YAML files, two synthetic traces and three runs (a passing
 baseline, a candidate with one refund regression, and a recovered candidate)
-spread over the last eight days. It is safe to re-run.
+spread over the last eight days. It is safe to re-run. The account membership
+defaults to `owner`; pass `--role viewer` for a read-only public demo login.
 
 ```bash
 printf '%s\n' "$DEMO_PASSWORD" | $COMPOSE exec -T api bv demo seed \
-  --email demo@example.com --password-stdin
+  --email demo@example.com --role viewer --password-stdin
 ```
 
 The first run prints the project id and created counts; later runs report zeros
@@ -259,8 +271,12 @@ run payloads. Owners read the project log from Settings or
   console uses same-origin `/v1` through Caddy or the Vite proxy.
 - Security headers: the API sends baseline headers, a deny-all CSP for API
   responses and `Cache-Control: no-store` for `/v1/*`; Caddy adds HSTS and a
-  restrictive console CSP only on SPA responses. API docs routes use a relaxed
-  Swagger CSP.
+  restrictive console CSP only on SPA responses. In single-container mode
+  (`BV_WEB_DIR`, used by the Render image) the API serves the built console and
+  sends the same console CSP on non-API routes while keeping the API CSP on
+  `/v1`, `/healthz`, `/readyz` and problem+json errors. API docs routes use a
+  relaxed Swagger CSP. The theme pre-paint script is the external same-origin
+  `/theme-boot.js`, so the console CSP needs no inline script.
 - Structured logs go to stdout (`BV_LOG_LEVEL`); they contain request ids,
   paths, status and durations, never raw trace/scenario/run payloads or
   credentials. Inspect with `make prod-logs`.
@@ -272,7 +288,9 @@ run payloads. Owners read the project log from Settings or
 
 - Hosted demo provisioning (DNS, server firewall, TLS certificate issuance) is
   operator work; `deploy/compose.production.yml` produces the deployable stack
-  but nothing is live until you run it on a host.
+  but nothing is live until you run it on a host. `render.yaml` automates the
+  Render Blueprint path on Render's free plans, but clicking deploy still
+  requires your Render account; no public host was provisioned from this repo.
 - No backup scheduler, offsite replication, WAL archive or tested disaster
   recovery drill; add host cron/systemd timers around the backup script and copy
   dumps off-host.

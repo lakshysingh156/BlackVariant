@@ -316,3 +316,67 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
         "regression",
         "pass",
     ]
+
+
+def test_demo_seed_cli_can_seed_a_read_only_viewer(
+    clean_database: str,
+    client_factory: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BV_DATABASE_URL", clean_database)
+
+    rejected = runner.invoke(
+        app,
+        [
+            "demo",
+            "seed",
+            "--email",
+            "viewer@example.com",
+            "--role",
+            "admin",
+            "--password-stdin",
+        ],
+        input=f"{PASSWORD}\n",
+    )
+    assert rejected.exit_code == 2
+    assert "role must be one of" in _text(rejected)
+
+    seeded = runner.invoke(
+        app,
+        [
+            "demo",
+            "seed",
+            "--email",
+            "viewer@example.com",
+            "--role",
+            "viewer",
+            "--password-stdin",
+        ],
+        input=f"{PASSWORD}\n",
+    )
+    assert seeded.exit_code == 0, _text(seeded)
+    assert "role=viewer" in _text(seeded)
+
+    counts = asyncio.run(_demo_counts(clean_database))
+    assert [row["role"] for row in counts["members"]] == ["viewer"]
+
+    client = client_factory()
+    login = client.post(
+        "/v1/auth/login", json={"email": "viewer@example.com", "password": PASSWORD}
+    )
+    assert login.status_code == 200, login.text
+    me = login.json()
+    assert me["role"] == "viewer"
+    project_id = me["active_project_id"]
+    assert project_id is not None
+
+    runs = client.get("/v1/runs")
+    assert runs.status_code == 200, runs.text
+    assert len(runs.json()["items"]) == 3
+
+    denied = client.patch(
+        "/v1/project/settings",
+        json={"kill_switch": True},
+        headers={"X-BV-Project-ID": project_id, "X-CSRF-Token": me["csrf_token"]},
+    )
+    assert denied.status_code == 403, denied.text

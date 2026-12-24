@@ -478,13 +478,16 @@ def demo_seed_command(
         "Blackvariant Demo", "--project-name", help="Demo project name."
     ),
     slug: str = typer.Option("demo", "--slug", help="Demo project slug."),
+    role: str = typer.Option(
+        "owner", "--role", help="Role for the demo login: owner, member or viewer."
+    ),
     password_stdin: bool = typer.Option(
         False,
         "--password-stdin",
         help="Read a new owner password from stdin if the user must be created.",
     ),
 ) -> None:
-    """Create or top up the synthetic demo project, owner login and sample data."""
+    """Create or top up the synthetic demo project, demo login and sample data."""
     normalized = security_repositories.normalize_email(email)
     if len(normalized) < 3:
         _fail("email must be at least 3 characters.", code=2)
@@ -492,6 +495,7 @@ def demo_seed_command(
         _fail("owner name must not be empty.", code=2)
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,58}[a-z0-9]", slug):
         _fail("slug must be 3-60 lowercase letters, digits or hyphens.", code=2)
+    resolved_role = _parse_role(role)
 
     async def lookup(session: AsyncSession) -> User | None:
         return await demo_seed.get_demo_user(session, email=normalized)
@@ -524,7 +528,11 @@ def demo_seed_command(
         if current is None:
             raise LookupError(f"user {owner.id} no longer exists")
         return await demo_seed.seed_demo(
-            session, slug=slug, project_name=project_name, owner=current
+            session,
+            slug=slug,
+            project_name=project_name,
+            owner=current,
+            membership_role=resolved_role,
         )
 
     try:
@@ -541,7 +549,7 @@ def demo_seed_command(
         _fail(str(exc))
 
     typer.echo(f"project: {report.project_id}  {report.project_slug}")
-    typer.echo(f"owner:   {report.user_email}  ({report.user_id})")
+    typer.echo(f"login:   {report.user_email}  ({report.user_id})  role={resolved_role}")
     typer.echo(
         f"created: project={int(report.project_created)} "
         f"membership={int(report.membership_created)} "

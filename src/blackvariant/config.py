@@ -37,6 +37,7 @@ class Settings(BaseSettings):
 
     database_url: str = Field(min_length=1)
     redis_url: str = Field(min_length=1)
+    web_dir: str | None = None
 
     # Security controls. Optional values fall back to safe defaults per environment.
     encryption_key: SecretStr | None = None

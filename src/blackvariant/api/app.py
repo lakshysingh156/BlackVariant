@@ -16,6 +16,7 @@ from blackvariant.api.errors import register_error_handlers
 from blackvariant.api.health import router as health_router
 from blackvariant.api.middleware import RequestBodyLimitMiddleware, RequestContextMiddleware
 from blackvariant.api.v1 import v1_router
+from blackvariant.api.web import register_web_console
 from blackvariant.config import Settings, get_settings
 from blackvariant.db.session import create_engine, create_session_factory
 from blackvariant.logging import configure_logging, get_logger
@@ -77,8 +78,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             ],
             max_age=600,
         )
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, serve_console=resolved.web_dir is not None)
     register_error_handlers(app)
     app.include_router(health_router)
     app.include_router(v1_router)
+    if resolved.web_dir is not None:
+        register_web_console(app, resolved.web_dir)
     return app

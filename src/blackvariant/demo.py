@@ -118,6 +118,7 @@ async def seed_demo(
     slug: str,
     project_name: str,
     owner: User,
+    membership_role: str = "owner",
 ) -> DemoSeedReport:
     project = await repositories.get_project_by_slug(session, slug)
     project_created = False
@@ -141,10 +142,10 @@ async def seed_demo(
     )
     if membership is None:
         await security_repositories.add_project_member(
-            session, project_id=project_id, user_id=owner_id, role="owner"
+            session, project_id=project_id, user_id=owner_id, role=membership_role
         )
         membership_created = True
-    elif membership.role != "owner":
+    elif membership_role == "owner" and membership.role != "owner":
         await security_repositories.update_member_role(
             session, project_id=project_id, user_id=owner_id, role="owner"
         )

@@ -32,6 +32,11 @@ _SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
 )
 
 _API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_CONSOLE_CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+    "img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; "
+    "base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+)
 _DOCS_CSP = (
     "default-src 'self'; "
     "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
@@ -103,9 +108,14 @@ class RequestBodyLimitMiddleware:
         await response(scope, receive, send)
 
 
+def _is_api_path(path: str) -> bool:
+    return path == "/v1" or path.startswith("/v1/") or path in ("/healthz", "/readyz")
+
+
 class RequestContextMiddleware:
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, *, serve_console: bool = False) -> None:
         self.app = app
+        self.serve_console = serve_console
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -121,7 +131,12 @@ class RequestContextMiddleware:
         started = time.perf_counter()
         path = scope.get("path", "")
         is_docs = path.startswith("/v1/docs")
-        csp = _DOCS_CSP if is_docs else _API_CSP
+        if is_docs:
+            csp = _DOCS_CSP
+        elif self.serve_console and not _is_api_path(path):
+            csp = _CONSOLE_CSP
+        else:
+            csp = _API_CSP
 
         async def send_with_context(message: Message) -> None:
             nonlocal status_code, response_started
@@ -132,7 +147,11 @@ class RequestContextMiddleware:
                 response_headers["X-Request-ID"] = request_id
                 for name, value in _SECURITY_HEADERS:
                     response_headers.setdefault(name, value)
-                response_headers.setdefault("Content-Security-Policy", csp)
+                content_type = response_headers.get("content-type", "")
+                response_headers.setdefault(
+                    "Content-Security-Policy",
+                    _API_CSP if content_type.startswith("application/problem+json") else csp,
+                )
                 if path.startswith("/v1/") and not is_docs:
                     response_headers.setdefault("Cache-Control", "no-store")
             await send(message)
