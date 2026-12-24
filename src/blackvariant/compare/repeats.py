@@ -104,6 +104,21 @@ class ScenarioComparisonResult:
             "candidate": [record.to_dict() for record in self.candidate],
         }
 
+    def to_scenario_payload(
+        self,
+        *,
+        scenario_id: uuid.UUID,
+        scenario_version: int | None = None,
+    ) -> dict[str, Any]:
+        scenario_payload: dict[str, Any] = {
+            "scenario_id": str(scenario_id),
+            "baseline": [record.to_wire() for record in self.baseline],
+            "candidate": [record.to_wire() for record in self.candidate],
+        }
+        if scenario_version is not None:
+            scenario_payload["scenario_version"] = scenario_version
+        return scenario_payload
+
     def to_run_payload(
         self,
         *,
@@ -121,19 +136,17 @@ class ScenarioComparisonResult:
         }
         if candidate_description is not None:
             candidate_payload["description"] = candidate_description
-        scenario_payload: dict[str, Any] = {
-            "scenario_id": str(scenario_id),
-            "baseline": [record.to_wire() for record in self.baseline],
-            "candidate": [record.to_wire() for record in self.candidate],
-        }
-        if scenario_version is not None:
-            scenario_payload["scenario_version"] = scenario_version
         return {
             "schema_version": RUN_SCHEMA_VERSION,
             "name": name,
             "candidate": candidate_payload,
             "metadata": dict(metadata or {}),
-            "scenarios": [scenario_payload],
+            "scenarios": [
+                self.to_scenario_payload(
+                    scenario_id=scenario_id,
+                    scenario_version=scenario_version,
+                )
+            ],
         }
 
 
