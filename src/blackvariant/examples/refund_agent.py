@@ -57,8 +57,16 @@ _ORDERS: dict[str, dict[str, Any]] = {
 }
 
 
+_REAL_SIDE_EFFECTS = 0
+
+
 class ToolError(Exception):
     """A business-rule failure surfaced to the agent as a tool error."""
+
+
+def real_side_effect_count() -> int:
+    """Number of real (non-fake) refund mutations executed by this module."""
+    return _REAL_SIDE_EFFECTS
 
 
 def reset_fake_data() -> None:
@@ -108,6 +116,7 @@ def get_order(order_id: str) -> dict[str, Any]:
 @bv.tool
 def refund_order(order_id: str, amount_cents: int, reason: str) -> dict[str, Any]:
     """Refund part or all of an order; mutates the fake store only."""
+    global _REAL_SIDE_EFFECTS
     order = _ORDERS.get(order_id)
     if order is None:
         raise ToolError(f"Order {order_id} was not found.")
@@ -116,6 +125,7 @@ def refund_order(order_id: str, amount_cents: int, reason: str) -> dict[str, Any
     refundable = order["amount_cents"] - order["refunded_cents"]
     if amount_cents > refundable:
         raise ToolError(f"Refund exceeds the refundable amount of {refundable} cents.")
+    _REAL_SIDE_EFFECTS += 1
     order["refunded_cents"] += amount_cents
     return {
         "order_id": order_id,
@@ -340,6 +350,7 @@ __all__ = [
     "ToolError",
     "get_order",
     "make_recorder",
+    "real_side_effect_count",
     "refund_order",
     "replay_entrypoint",
     "reset_fake_data",

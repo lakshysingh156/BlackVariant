@@ -21,6 +21,7 @@ import typer
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from blackvariant.benchmark import DEFAULT_BENCHMARK_REPEATS, BenchmarkError, run_benchmark
 from blackvariant.compare import ScenarioComparisonResult, compare_scenario
 from blackvariant.db import repositories
 from blackvariant.db.models import ApiKey, Project
@@ -935,6 +936,38 @@ def ci_command(
         _fail(upload_error, code=1)
     if suite.blocks_release:
         raise typer.Exit(1)
+
+
+@app.command("benchmark")
+def benchmark_command(
+    repeats: int = typer.Option(
+        DEFAULT_BENCHMARK_REPEATS,
+        "--repeats",
+        min=1,
+        max=MAX_RUN_REPEATS,
+        help="Baseline and candidate repeats per benchmark scenario.",
+    ),
+    limit: int | None = typer.Option(
+        None,
+        "--limit",
+        min=1,
+        help="Run only the first N cases (smoke check); omit to run the full benchmark.",
+    ),
+    output: Path | None = typer.Option(
+        None,
+        "--output",
+        help="Write the full JSON report to this path.",
+    ),
+) -> None:
+    """Run the planted-regression benchmark and print the JSON metrics report."""
+    try:
+        report = run_benchmark(repeats=repeats, limit=limit)
+    except (BenchmarkError, ValueError) as exc:
+        _fail(str(exc))
+    text = json.dumps(report, indent=2)
+    if output is not None:
+        _write_report(output, text + "\n")
+    typer.echo(text)
 
 
 def main() -> None:

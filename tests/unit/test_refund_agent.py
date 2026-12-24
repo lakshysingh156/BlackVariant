@@ -103,3 +103,9 @@ def test_reset_restores_fake_data() -> None:
     refund_order("ORD-1001", 4999, "test")
     reset_fake_data()
     assert get_order("ORD-1001")["refunded_cents"] == 0
+
+
+def test_real_side_effect_counter_counts_real_tool_mutations() -> None:
+    before = refund_agent.real_side_effect_count()
+    refund_order("ORD-1001", 100, "test")
+    assert refund_agent.real_side_effect_count() == before + 1
