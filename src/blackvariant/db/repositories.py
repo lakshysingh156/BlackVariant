@@ -89,6 +89,10 @@ async def get_project(session: AsyncSession, project_id: uuid.UUID) -> Project |
     return await session.get(Project, project_id)
 
 
+async def get_project_by_slug(session: AsyncSession, slug: str) -> Project | None:
+    return await session.scalar(select(Project).where(Project.slug == slug))
+
+
 async def create_api_key(
     session: AsyncSession, *, project_id: uuid.UUID, name: str
 ) -> tuple[ApiKey, str]:

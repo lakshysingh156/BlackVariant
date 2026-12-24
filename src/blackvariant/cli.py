@@ -9,6 +9,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
@@ -21,11 +22,18 @@ import typer
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from blackvariant import demo as demo_seed
 from blackvariant.benchmark import DEFAULT_BENCHMARK_REPEATS, BenchmarkError, run_benchmark
 from blackvariant.compare import ScenarioComparisonResult, compare_scenario
-from blackvariant.db import repositories
-from blackvariant.db.models import ApiKey, Project
-from blackvariant.db.repositories import SlugTakenError
+from blackvariant.db import repositories, security_repositories
+from blackvariant.db.models import ApiKey, Project, User
+from blackvariant.db.repositories import RunPolicyError, SlugTakenError
+from blackvariant.db.security_repositories import (
+    LastOwnerError,
+    MemberAlreadyExistsError,
+    MemberNotFoundError,
+    UserEmailTakenError,
+)
 from blackvariant.db.session import create_engine, create_session_factory
 from blackvariant.ids import uuid7
 from blackvariant.replay import (
@@ -58,15 +66,25 @@ from blackvariant.schemas.run import (
     MAX_RUN_REPEATS,
     MAX_RUN_SCENARIOS,
     RunCreate,
+    RunParseError,
 )
 from blackvariant.schemas.scenario import ScenarioDocument
+from blackvariant.schemas.trace import TraceParseError
 from blackvariant.sdk import UploadError, upload_run
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Blackvariant CLI.")
 projects_app = typer.Typer(no_args_is_help=True, help="Manage projects.")
 keys_app = typer.Typer(no_args_is_help=True, help="Manage API keys.")
+users_app = typer.Typer(no_args_is_help=True, help="Manage console users.")
+members_app = typer.Typer(no_args_is_help=True, help="Manage project memberships.")
+retention_app = typer.Typer(no_args_is_help=True, help="Run data retention cleanup.")
+demo_app = typer.Typer(no_args_is_help=True, help="Seed and manage the synthetic demo.")
 app.add_typer(projects_app, name="projects")
 app.add_typer(keys_app, name="keys")
+app.add_typer(users_app, name="users")
+app.add_typer(members_app, name="members")
+app.add_typer(retention_app, name="retention")
+app.add_typer(demo_app, name="demo")
 
 
 def _database_url() -> str:
@@ -196,6 +214,342 @@ def keys_revoke(
     if key is None:
         _fail(f"no API key {parsed_key} in project {parsed_project}")
     typer.echo(f"revoked {key.id}")
+
+
+def _print_user(user: User) -> None:
+    typer.echo(f"{user.id}  {user.email}  {user.name}  created {_format_time(user.created_at)}")
+
+
+def _read_password(*, confirm: bool, password_stdin: bool) -> str:
+    if password_stdin:
+        line = sys.stdin.readline()
+        if line == "":
+            _fail("no password was supplied on stdin.", code=2)
+        password = line.rstrip("\r\n")
+    else:
+        password = typer.prompt("Password", hide_input=True, confirmation_prompt=confirm)
+    if not password:
+        _fail("password must not be empty.", code=2)
+    return password
+
+
+def _parse_role(value: str) -> str:
+    if value not in security_repositories.ROLES:
+        _fail(
+            f"role must be one of: {', '.join(security_repositories.ROLES)}",
+            code=2,
+        )
+    return value
+
+
+def _env_days(name: str, default: int) -> int:
+    raw = os.environ.get(name, "").strip()
+    if not raw:
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        _fail(f"{name} must be an integer.", code=2)
+    if not 1 <= value <= 3650:
+        _fail(f"{name} must be between 1 and 3650.", code=2)
+    return value
+
+
+@users_app.command("create")
+def users_create(
+    email: str = typer.Option(..., "--email", help="Login email."),
+    name: str = typer.Option(..., "--name", help="Display name."),
+    password_stdin: bool = typer.Option(
+        False,
+        "--password-stdin",
+        help="Read the password from the first line of stdin instead of prompting.",
+    ),
+) -> None:
+    """Create a console user. The password is never accepted in argv."""
+    normalized = security_repositories.normalize_email(email)
+    if len(normalized) < 3:
+        _fail("email must be at least 3 characters.", code=2)
+    if not name.strip():
+        _fail("name must not be empty.", code=2)
+    password = _read_password(confirm=not password_stdin, password_stdin=password_stdin)
+
+    async def run(session: AsyncSession) -> User:
+        return await security_repositories.create_user(
+            session, email=normalized, name=name, password=password
+        )
+
+    try:
+        user = asyncio.run(_run_with_session(run))
+    except UserEmailTakenError as exc:
+        _fail(str(exc))
+    except ValueError as exc:
+        _fail(str(exc), code=2)
+    _print_user(user)
+
+
+@users_app.command("list")
+def users_list() -> None:
+    """List console users (metadata only; no credentials)."""
+
+    async def run(session: AsyncSession) -> list[User]:
+        return await security_repositories.list_users(session)
+
+    for user in asyncio.run(_run_with_session(run)):
+        _print_user(user)
+
+
+@users_app.command("set-password")
+def users_set_password(
+    email: str = typer.Option(..., "--email", help="Login email."),
+    password_stdin: bool = typer.Option(
+        False,
+        "--password-stdin",
+        help="Read the new password from the first line of stdin instead of prompting.",
+    ),
+) -> None:
+    """Set a new password and revoke every active session for the user."""
+    normalized = security_repositories.normalize_email(email)
+
+    async def lookup(session: AsyncSession) -> User | None:
+        return await security_repositories.get_user_by_email(session, normalized)
+
+    user = asyncio.run(_run_with_session(lookup))
+    if user is None:
+        _fail(f"no user with email {normalized}")
+    password = _read_password(confirm=not password_stdin, password_stdin=password_stdin)
+
+    async def update(session: AsyncSession) -> tuple[User | None, int]:
+        updated = await security_repositories.set_user_password(
+            session, user_id=user.id, password=password
+        )
+        revoked = await security_repositories.revoke_user_sessions(session, user_id=user.id)
+        return updated, revoked
+
+    try:
+        updated, revoked = asyncio.run(_run_with_session(update))
+    except ValueError as exc:
+        _fail(str(exc), code=2)
+    if updated is None:
+        _fail(f"no user with email {normalized}")
+    typer.echo(f"password updated for {updated.id} ({updated.email}); revoked {revoked} session(s)")
+
+
+@members_app.command("add")
+def members_add(
+    project_id: str = typer.Argument(..., help="Project UUID."),
+    email: str = typer.Option(..., "--email", help="Email of an existing user."),
+    role: str = typer.Option("member", "--role", help="owner, member or viewer."),
+) -> None:
+    """Add an existing user to a project."""
+    parsed_project = _parse_uuid(project_id, "project id")
+    resolved_role = _parse_role(role)
+    normalized = security_repositories.normalize_email(email)
+
+    async def run(session: AsyncSession) -> User:
+        project = await repositories.get_project(session, parsed_project)
+        if project is None:
+            raise LookupError(f"project {parsed_project} does not exist")
+        user = await security_repositories.get_user_by_email(session, normalized)
+        if user is None:
+            raise LookupError(f"no user with email {normalized}; create the account first")
+        await security_repositories.add_project_member(
+            session, project_id=parsed_project, user_id=user.id, role=resolved_role
+        )
+        return user
+
+    try:
+        user = asyncio.run(_run_with_session(run))
+    except (LookupError, MemberAlreadyExistsError) as exc:
+        _fail(str(exc))
+    typer.echo(f"added {user.email} to project {parsed_project} as {resolved_role}")
+
+
+@members_app.command("list")
+def members_list(project_id: str = typer.Argument(..., help="Project UUID.")) -> None:
+    """List a project's members."""
+    parsed_project = _parse_uuid(project_id, "project id")
+
+    async def run(
+        session: AsyncSession,
+    ) -> list[security_repositories.MemberRecord]:
+        project = await repositories.get_project(session, parsed_project)
+        if project is None:
+            raise LookupError(f"project {parsed_project} does not exist")
+        return await security_repositories.list_project_members(session, project_id=parsed_project)
+
+    try:
+        members = asyncio.run(_run_with_session(run))
+    except LookupError as exc:
+        _fail(str(exc))
+    for member in members:
+        typer.echo(f"{member.user_id}  {member.role:<6}  {member.email}  {member.name}")
+
+
+@members_app.command("set-role")
+def members_set_role(
+    project_id: str = typer.Argument(..., help="Project UUID."),
+    email: str = typer.Option(..., "--email", help="Member login email."),
+    role: str = typer.Option(..., "--role", help="owner, member or viewer."),
+) -> None:
+    """Change a project member role."""
+    parsed_project = _parse_uuid(project_id, "project id")
+    resolved_role = _parse_role(role)
+    normalized = security_repositories.normalize_email(email)
+
+    async def run(session: AsyncSession) -> User:
+        user = await security_repositories.get_user_by_email(session, normalized)
+        if user is None:
+            raise LookupError(f"no user with email {normalized}")
+        await security_repositories.update_member_role(
+            session, project_id=parsed_project, user_id=user.id, role=resolved_role
+        )
+        return user
+
+    try:
+        user = asyncio.run(_run_with_session(run))
+    except (LookupError, MemberNotFoundError, LastOwnerError) as exc:
+        _fail(str(exc))
+    typer.echo(f"set {user.email} to {resolved_role} in project {parsed_project}")
+
+
+@members_app.command("remove")
+def members_remove(
+    project_id: str = typer.Argument(..., help="Project UUID."),
+    email: str = typer.Option(..., "--email", help="Member login email."),
+) -> None:
+    """Remove a member from a project."""
+    parsed_project = _parse_uuid(project_id, "project id")
+    normalized = security_repositories.normalize_email(email)
+
+    async def run(session: AsyncSession) -> User | None:
+        user = await security_repositories.get_user_by_email(session, normalized)
+        if user is None:
+            return None
+        removed = await security_repositories.remove_project_member(
+            session, project_id=parsed_project, user_id=user.id
+        )
+        return user if removed else None
+
+    try:
+        user = asyncio.run(_run_with_session(run))
+    except LastOwnerError as exc:
+        _fail(str(exc))
+    if user is None:
+        _fail(f"{normalized} is not a member of project {parsed_project}")
+    typer.echo(f"removed {user.email} from project {parsed_project}")
+
+
+@retention_app.command("purge")
+def retention_purge(
+    project: str | None = typer.Option(
+        None, "--project", help="Limit the purge to one project UUID."
+    ),
+) -> None:
+    """Delete expired traces, runs, idempotency keys, audit events and sessions."""
+    parsed_project = _parse_uuid(project, "project id") if project is not None else None
+    default_days = _env_days("BV_DEFAULT_RETENTION_DAYS", 30)
+    audit_days = _env_days("BV_AUDIT_RETENTION_DAYS", 365)
+
+    async def run(session: AsyncSession) -> security_repositories.PurgeReport:
+        if (
+            parsed_project is not None
+            and await repositories.get_project(session, parsed_project) is None
+        ):
+            raise LookupError(f"project {parsed_project} does not exist")
+        return await security_repositories.purge_expired_data(
+            session,
+            default_retention_days=default_days,
+            audit_retention_days=audit_days,
+            project_id=parsed_project,
+        )
+
+    try:
+        report = asyncio.run(_run_with_session(run))
+    except LookupError as exc:
+        _fail(str(exc))
+    typer.echo(json.dumps(report.as_dict(), indent=2, sort_keys=True))
+
+
+@demo_app.command("seed")
+def demo_seed_command(
+    email: str = typer.Option("demo@blackvariant.local", "--email", help="Demo owner email."),
+    owner_name: str = typer.Option("Demo Owner", "--owner-name", help="Demo owner name."),
+    project_name: str = typer.Option(
+        "Blackvariant Demo", "--project-name", help="Demo project name."
+    ),
+    slug: str = typer.Option("demo", "--slug", help="Demo project slug."),
+    password_stdin: bool = typer.Option(
+        False,
+        "--password-stdin",
+        help="Read a new owner password from stdin if the user must be created.",
+    ),
+) -> None:
+    """Create or top up the synthetic demo project, owner login and sample data."""
+    normalized = security_repositories.normalize_email(email)
+    if len(normalized) < 3:
+        _fail("email must be at least 3 characters.", code=2)
+    if not owner_name.strip():
+        _fail("owner name must not be empty.", code=2)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,58}[a-z0-9]", slug):
+        _fail("slug must be 3-60 lowercase letters, digits or hyphens.", code=2)
+
+    async def lookup(session: AsyncSession) -> User | None:
+        return await demo_seed.get_demo_user(session, email=normalized)
+
+    existing = asyncio.run(_run_with_session(lookup))
+    user_created = False
+    if existing is None:
+        password = _read_password(confirm=not password_stdin, password_stdin=password_stdin)
+
+        async def create(session: AsyncSession) -> User:
+            return await security_repositories.create_user(
+                session, email=normalized, name=owner_name, password=password
+            )
+
+        try:
+            owner = asyncio.run(_run_with_session(create))
+            user_created = True
+        except UserEmailTakenError:
+            raced = asyncio.run(_run_with_session(lookup))
+            if raced is None:
+                _fail(f"could not create or load user {normalized}")
+            owner = raced
+        except ValueError as exc:
+            _fail(str(exc), code=2)
+    else:
+        owner = existing
+
+    async def seed(session: AsyncSession) -> demo_seed.DemoSeedReport:
+        current = await session.get(User, owner.id)
+        if current is None:
+            raise LookupError(f"user {owner.id} no longer exists")
+        return await demo_seed.seed_demo(
+            session, slug=slug, project_name=project_name, owner=current
+        )
+
+    try:
+        report = asyncio.run(_run_with_session(seed))
+    except (
+        ScenarioParseError,
+        RunParseError,
+        TraceParseError,
+        RunPolicyError,
+        SlugTakenError,
+        LookupError,
+        ValueError,
+    ) as exc:
+        _fail(str(exc))
+
+    typer.echo(f"project: {report.project_id}  {report.project_slug}")
+    typer.echo(f"owner:   {report.user_email}  ({report.user_id})")
+    typer.echo(
+        f"created: project={int(report.project_created)} "
+        f"membership={int(report.membership_created)} "
+        f"user={int(user_created)} scenarios={report.scenarios_created} "
+        f"traces={report.traces_created} runs={report.runs_created}"
+    )
+    if not report.seeded and not user_created:
+        typer.echo("demo already seeded; nothing changed")
 
 
 def _print_replay_result(result: ReplayResult) -> None:

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import delete, func, or_, select, tuple_
+from sqlalchemy import delete, func, or_, select, tuple_, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -282,6 +282,19 @@ async def revoke_session(session: AsyncSession, *, session_id: uuid.UUID) -> Non
         return
     row.revoked_at = datetime.now(UTC)
     await session.commit()
+
+
+async def revoke_user_sessions(session: AsyncSession, *, user_id: uuid.UUID) -> int:
+    """Revoke every active session for a user and return how many were revoked."""
+    rows = await session.scalars(
+        update(UserSession)
+        .where(UserSession.user_id == user_id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=datetime.now(UTC))
+        .returning(UserSession.id)
+    )
+    revoked = len(list(rows))
+    await session.commit()
+    return revoked
 
 
 async def record_audit_event(
