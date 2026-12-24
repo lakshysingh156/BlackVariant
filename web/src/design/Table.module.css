@@ -24,7 +24,7 @@
   top: 0;
   z-index: var(--bv-z-sticky);
   height: 38px;
-  padding: 0 var(--bv-space-4);
+  padding: 0 var(--bv-space-3);
   background: var(--bv-surface-2);
   color: var(--bv-subtle);
   font-size: var(--bv-text-2xs);
@@ -36,7 +36,7 @@
 
 .table td {
   height: 48px;
-  padding: 0 var(--bv-space-4);
+  padding: 0 var(--bv-space-3);
   border-bottom: var(--bv-border-width) solid var(--bv-border);
   color: var(--bv-fg);
   vertical-align: middle;
