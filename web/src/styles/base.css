@@ -46,7 +46,7 @@ h3,
 h4 {
   font-weight: var(--bv-weight-semibold);
   line-height: var(--bv-leading-tight);
-  letter-spacing: -0.022em;
+  letter-spacing: -0.028em;
   color: var(--bv-fg);
   text-wrap: balance;
 }
@@ -69,6 +69,7 @@ h4 {
 
 p {
   max-width: 68ch;
+  text-wrap: pretty;
 }
 
 a {
@@ -174,10 +175,10 @@ hr {
 
 .bv-eyebrow {
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: var(--bv-text-2xs);
   font-weight: 500;
-  letter-spacing: 0.15em;
-  line-height: 1.4;
+  letter-spacing: 0.13em;
+  line-height: 1.45;
   text-transform: uppercase;
   color: var(--bv-subtle);
 }

@@ -4,164 +4,151 @@
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  background: var(--bv-bg);
 }
 
 .heroBackdrop {
-  position: absolute;
-  inset: 68px 0 auto;
-  height: min(760px, calc(100vh - 68px));
+  position: fixed;
 }
 
-.glow,
-.dots,
-.signalField {
+.layer {
   position: absolute;
   inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
 }
 
-.glow {
-  animation: ambient-drift 16s ease-in-out infinite alternate;
+.grid {
+  opacity: 0.86;
 }
 
-.dots {
-  opacity: 0.6;
-  animation: dotfield-drift 54s ease-in-out infinite alternate;
+.aura {
+  opacity: 0.62;
+  mix-blend-mode: screen;
 }
 
-.signalField {
+.heroBackdrop .aura {
+  opacity: 0.82;
+}
+
+.terrain {
+  opacity: 0.8;
+}
+
+.heroBackdrop .terrain {
+  opacity: 0.98;
+}
+
+.shade {
+  opacity: 0.86;
+}
+
+.voidLayer {
+  opacity: 0.24;
+}
+
+.veilLayer {
+  opacity: 0.24;
+}
+
+.flameAmber,
+.flameEmerald,
+.flameCrimson,
+.flameAzure {
+  transform-box: fill-box;
+  transform-origin: 50% 62%;
+  animation: flame-breathe 14s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+.voidLayer ellipse,
+.veilLayer ellipse {
+  animation: shadow-drift 22s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.voidLayer ellipse:nth-child(2),
+.veilLayer ellipse:nth-child(2) {
+  animation-delay: -9s;
+  animation-duration: 27s;
+}
+
+.voidLayer ellipse:nth-child(3) {
+  animation-delay: -15s;
+}
+
+:global([data-theme="light"]) .aura {
+  opacity: 0.36;
+  mix-blend-mode: normal;
+}
+
+:global([data-theme="light"]) .terrain {
+  opacity: 0.8;
+}
+
+:global([data-theme="light"]) .voidLayer {
   opacity: 0.16;
 }
 
-.heroBackdrop .signalField {
-  opacity: 0.58;
+:global([data-theme="light"]) .veilLayer {
+  opacity: 0.34;
 }
 
-.logRow {
-  opacity: 0.26;
-  animation: log-flow 12s ease-in-out infinite alternate;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.logRowAlert {
-  opacity: 0.62;
-}
-
-.signalGraph {
-  opacity: 0.58;
-  animation: graph-breathe 8s ease-in-out infinite alternate;
-}
-
-.anomalyMark {
-  animation: anomaly-pulse 4.8s ease-in-out infinite;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.scanner {
-  opacity: 0;
-  animation: signal-sweep 16s ease-in-out infinite;
-}
-
-:global([data-theme="light"]) .signalField {
-  opacity: 0.08;
-}
-
-:global([data-theme="light"]) .heroBackdrop .signalField {
-  opacity: 0.3;
-}
-
-@keyframes ambient-drift {
-  from {
-    opacity: 0.65;
-    transform: translateY(-8px);
+@keyframes flame-breathe {
+  0% {
+    opacity: 0.58;
+    transform: translate3d(-8px, 10px, 0) scale(0.92, 1.04) rotate(-1.5deg);
   }
-  to {
+  38% {
+    opacity: 0.92;
+    transform: translate3d(6px, -8px, 0) scale(1.04, 0.96) rotate(1deg);
+  }
+  68% {
+    opacity: 0.72;
+    transform: translate3d(-3px, -14px, 0) scale(0.96, 1.07) rotate(-0.5deg);
+  }
+  100% {
     opacity: 1;
-    transform: translateY(8px);
+    transform: translate3d(9px, 4px, 0) scale(1.05, 1.02) rotate(1.4deg);
   }
 }
 
-@keyframes dotfield-drift {
+@keyframes shadow-drift {
   from {
-    transform: translate3d(-12px, -8px, 0);
-  }
-  to {
-    transform: translate3d(12px, 8px, 0);
-  }
-}
-
-@keyframes log-flow {
-  from {
-    transform: translate3d(8px, -2px, 0);
-    opacity: 0.13;
-  }
-  to {
-    transform: translate3d(-12px, 3px, 0);
-    opacity: 0.54;
-  }
-}
-
-@keyframes graph-breathe {
-  from {
-    opacity: 0.28;
-    transform: translateY(4px);
-  }
-  to {
     opacity: 0.7;
-    transform: translateY(-4px);
+    transform: translate3d(-14px, 6px, 0) scale(1);
   }
-}
-
-@keyframes anomaly-pulse {
-  0%,
-  100% {
-    opacity: 0.62;
-  }
-  50% {
+  to {
     opacity: 1;
-  }
-}
-
-@keyframes signal-sweep {
-  0%,
-  12% {
-    opacity: 0;
-    transform: translateX(-420px);
-  }
-  24% {
-    opacity: 0.42;
-  }
-  55%,
-  100% {
-    opacity: 0;
-    transform: translateX(420px);
+    transform: translate3d(14px, -10px, 0) scale(1.05);
   }
 }
 
 @media (max-width: 720px) {
-  .signalField {
-    opacity: 0.09;
+  .terrain,
+  .heroBackdrop .terrain {
+    opacity: 0.66;
   }
 
-  .heroBackdrop .signalField {
-    opacity: 0.34;
+  .aura,
+  .heroBackdrop .aura {
+    opacity: 0.46;
+  }
+
+  .heroBackdrop .aura {
+    opacity: 0.56;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .glow,
-  .dots,
-  .logRow,
-  .signalGraph,
-  .anomalyMark,
-  .scanner {
+  .flameAmber,
+  .flameEmerald,
+  .flameCrimson,
+  .flameAzure,
+  .voidLayer ellipse,
+  .veilLayer ellipse {
     animation: none;
-  }
-
-  .scanner {
-    display: none;
   }
 }

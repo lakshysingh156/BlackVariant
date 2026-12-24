@@ -17,8 +17,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bv-space-4);
-  width: min(100% - 48px, 1320px);
-  min-height: 60px;
+  width: min(100% - 64px, 1320px);
+  min-height: 72px;
   margin: 0 auto;
   padding: var(--bv-space-3) 0;
   border-bottom: var(--bv-border-width) solid var(--bv-border);
@@ -41,16 +41,16 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--bv-space-8) var(--bv-space-6) var(--bv-space-12);
+  padding: var(--bv-space-10) var(--bv-space-8) var(--bv-space-20);
 }
 
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.9fr);
   align-items: center;
-  gap: clamp(var(--bv-space-8), 6vw, var(--bv-space-16));
+  gap: clamp(var(--bv-space-10), 6vw, var(--bv-space-20));
   width: 100%;
-  max-width: 1080px;
+  max-width: 1160px;
 }
 
 /* Brand pitch */
@@ -59,43 +59,43 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  max-width: 520px;
+  max-width: 560px;
   animation: bv-login-rise var(--bv-duration-slow) var(--bv-ease-out);
 }
 
 .pitchEyebrow {
-  margin: 0 0 var(--bv-space-4);
+  margin: 0 0 var(--bv-space-5);
   color: var(--bv-accent);
   font-family: var(--bv-font-mono);
-  font-size: var(--bv-text-2xs);
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.15em;
   text-transform: uppercase;
 }
 
 .pitchTitle {
-  margin: 0 0 var(--bv-space-4);
+  margin: 0 0 var(--bv-space-5);
   color: var(--bv-fg);
-  font-size: clamp(28px, 3.4vw, 42px);
+  font-size: clamp(32px, 3.6vw, 48px);
   font-weight: var(--bv-weight-semibold);
-  line-height: 1.08;
-  letter-spacing: -0.035em;
+  line-height: 1.07;
+  letter-spacing: -0.04em;
   text-wrap: balance;
 }
 
 .pitchCopy {
-  margin: 0 0 var(--bv-space-6);
-  max-width: 46ch;
+  margin: 0 0 28px;
+  max-width: 48ch;
   color: var(--bv-muted);
-  font-size: var(--bv-text-md);
+  font-size: var(--bv-text-lg);
   line-height: var(--bv-leading-relaxed);
 }
 
 .points {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-3);
-  margin: 0 0 var(--bv-space-8);
+  gap: 14px;
+  margin: 0 0 34px;
   padding: 0;
   list-style: none;
 }
@@ -103,10 +103,10 @@
 .point {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 11px;
   color: var(--bv-muted);
-  font-size: var(--bv-text-sm);
-  line-height: var(--bv-leading-normal);
+  font-size: var(--bv-text-md);
+  line-height: var(--bv-leading-relaxed);
 }
 
 .pointMark {
@@ -114,9 +114,9 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-top: 1px;
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
   border-radius: var(--bv-radius-full);
   background: var(--bv-success-soft);
   color: var(--bv-success);
@@ -124,7 +124,7 @@
 
 .terminal {
   width: 100%;
-  max-width: 440px;
+  max-width: 480px;
   overflow: hidden;
   border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
@@ -134,8 +134,8 @@
 .terminalBar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 12px;
+  gap: 7px;
+  padding: 11px 14px;
   border-bottom: var(--bv-border-width) solid var(--bv-border);
   background: var(--bv-surface-2);
 }
@@ -151,7 +151,7 @@
   margin-left: 6px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.06em;
 }
 
@@ -163,13 +163,13 @@
 }
 
 .terminalTab {
-  padding: 2px 7px;
+  padding: 3px 9px;
   border: 0;
   border-radius: var(--bv-radius-sm);
   background: transparent;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   cursor: pointer;
   transition:
     background-color var(--bv-duration-fast) var(--bv-ease),
@@ -198,10 +198,11 @@
 .metricsStrip {
   display: flex;
   align-items: center;
-  gap: var(--bv-space-4);
+  gap: var(--bv-space-5);
   flex-wrap: wrap;
+  margin-top: var(--bv-space-5);
   font-family: var(--bv-font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--bv-subtle);
 }
 
@@ -212,12 +213,12 @@
 
 .terminalBody {
   margin: 0;
-  padding: var(--bv-space-4);
+  padding: 18px 20px;
   overflow-x: auto;
   color: var(--bv-muted);
   font-family: var(--bv-font-mono);
   font-size: var(--bv-text-xs);
-  line-height: 1.75;
+  line-height: 1.8;
 }
 
 .prompt {
@@ -237,9 +238,9 @@
 
 .panel {
   width: 100%;
-  max-width: 420px;
+  max-width: 452px;
   justify-self: end;
-  padding: var(--bv-space-6);
+  padding: var(--bv-space-8);
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-2xl);
@@ -248,33 +249,34 @@
 }
 
 .eyebrow {
-  margin: 0 0 var(--bv-space-2);
+  margin: 0 0 10px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.15em;
   text-transform: uppercase;
 }
 
 .title {
-  margin: 0 0 var(--bv-space-2);
-  font-size: var(--bv-text-2xl);
+  margin: 0 0 10px;
+  font-size: 30px;
   font-weight: var(--bv-weight-semibold);
+  line-height: 1.15;
   letter-spacing: -0.03em;
   color: var(--bv-fg);
 }
 
 .copy {
-  margin: 0 0 var(--bv-space-5);
-  font-size: var(--bv-text-sm);
+  margin: 0 0 var(--bv-space-6);
+  font-size: var(--bv-text-md);
   line-height: var(--bv-leading-relaxed);
   color: var(--bv-muted);
 }
 
 .notice {
-  margin: 0 0 var(--bv-space-4);
-  padding: 10px var(--bv-space-3);
+  margin: 0 0 18px;
+  padding: 12px 14px;
   border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
@@ -304,13 +306,13 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-3);
+  gap: 14px;
 }
 
 .providers {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--bv-space-2);
+  gap: 10px;
 }
 
 .providerButton {
@@ -319,14 +321,15 @@
   justify-content: center;
   gap: 8px;
   min-width: 0;
-  min-height: 38px;
-  padding: 0 8px;
+  min-height: 44px;
+  padding: 0 10px;
   border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface-2);
   color: var(--bv-muted);
-  font-size: var(--bv-text-2xs);
+  font-size: var(--bv-text-xs);
   font-weight: var(--bv-weight-medium);
+  white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
   transition:
@@ -356,19 +359,19 @@
 }
 
 .providerNotice {
-  margin: var(--bv-space-2) 0 0;
+  margin: 10px 0 0;
   color: var(--bv-subtle);
   font-size: var(--bv-text-2xs);
-  line-height: var(--bv-leading-normal);
+  line-height: 1.6;
 }
 
 .divider {
   display: flex;
   align-items: center;
   gap: var(--bv-space-3);
-  margin: var(--bv-space-4) 0;
+  margin: var(--bv-space-5) 0;
   color: var(--bv-subtle);
-  font-size: var(--bv-text-2xs);
+  font-size: var(--bv-text-xs);
 }
 
 .divider::before,
@@ -397,9 +400,9 @@
 }
 
 .accessPrompt {
-  margin: var(--bv-space-4) 0 0;
+  margin: var(--bv-space-5) 0 0;
   color: var(--bv-muted);
-  font-size: var(--bv-text-xs);
+  font-size: var(--bv-text-sm);
   text-align: center;
 }
 
@@ -431,8 +434,8 @@
 }
 
 .footnote {
-  margin: var(--bv-space-6) 0 0;
-  padding-top: var(--bv-space-4);
+  margin: 28px 0 0;
+  padding-top: var(--bv-space-5);
   border-top: var(--bv-border-width) solid var(--bv-border);
   color: var(--bv-subtle);
   font-size: var(--bv-text-2xs);
@@ -460,25 +463,25 @@
 @media (max-width: 900px) {
   .main {
     align-items: flex-start;
-    padding: var(--bv-space-8) var(--bv-space-4) var(--bv-space-10);
+    padding: var(--bv-space-10) var(--bv-space-5) var(--bv-space-12);
   }
 
   .layout {
     grid-template-columns: minmax(0, 1fr);
     justify-items: center;
-    gap: var(--bv-space-8);
-    max-width: 460px;
+    gap: var(--bv-space-10);
+    max-width: 500px;
   }
 
   .panel {
     order: 1;
     justify-self: center;
-    max-width: 460px;
+    max-width: 480px;
   }
 
   .pitch {
     order: 2;
-    max-width: 460px;
+    max-width: 480px;
   }
 
   .terminal {
@@ -486,17 +489,22 @@
   }
 
   .pitchTitle {
-    font-size: 28px;
+    font-size: 32px;
   }
 }
 
 @media (max-width: 720px) {
   .header {
     width: calc(100% - 32px);
+    min-height: 64px;
+  }
+
+  .main {
+    padding: var(--bv-space-8) var(--bv-space-4) var(--bv-space-12);
   }
 
   .panel {
-    padding: var(--bv-space-5);
+    padding: var(--bv-space-6);
   }
 }
 

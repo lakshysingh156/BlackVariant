@@ -25,6 +25,7 @@ import {
   type BadgeTone,
 } from "../design";
 import { useTheme } from "../lib/theme";
+import { ConsoleBackdrop } from "../components/ConsoleBackdrop";
 import styles from "./DesignLanguage.module.css";
 
 const SWATCH_GROUPS: { label: string; tokens: string[] }[] = [
@@ -195,6 +196,7 @@ export default function DesignLanguage() {
 
   return (
     <div className={styles.page} data-testid="design-sheet">
+      <ConsoleBackdrop />
       <header className={styles.topbar}>
         <div className={styles.topbarInner}>
           <div className={styles.topbarLeft}>

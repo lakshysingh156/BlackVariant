@@ -17,27 +17,27 @@
   margin: 0;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.14em;
-  line-height: 1.4;
+  letter-spacing: 0.13em;
+  line-height: 1.45;
   text-transform: uppercase;
 }
 
 .title {
   margin: 0;
   color: var(--bv-fg);
-  font-size: clamp(28px, 3vw, 36px);
+  font-size: clamp(32px, 3vw, 40px);
   font-weight: var(--bv-weight-semibold);
   line-height: 1.08;
   letter-spacing: -0.04em;
 }
 
 .subtitle {
-  margin: var(--bv-space-1) 0 0;
+  margin: 6px 0 0;
   color: var(--bv-muted);
-  font-size: var(--bv-text-sm);
-  line-height: var(--bv-leading-normal);
+  font-size: var(--bv-text-md);
+  line-height: var(--bv-leading-relaxed);
 }
 
 .headerActions {
@@ -95,10 +95,10 @@
 .signalPanel {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(240px, 0.8fr);
-  gap: var(--bv-space-6);
+  grid-template-columns: minmax(0, 1.2fr) minmax(260px, 0.8fr);
+  gap: 28px;
   overflow: hidden;
-  padding: clamp(var(--bv-space-5), 3vw, var(--bv-space-8));
+  padding: clamp(24px, 3vw, 36px);
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
@@ -139,9 +139,9 @@
   max-width: 26ch;
   margin: 0;
   color: var(--bv-fg);
-  font-size: clamp(21px, 2.4vw, 29px);
+  font-size: clamp(24px, 2.4vw, 32px);
   font-weight: var(--bv-weight-semibold);
-  line-height: 1.16;
+  line-height: 1.18;
   letter-spacing: -0.035em;
   text-wrap: balance;
 }
@@ -150,7 +150,7 @@
   max-width: 62ch;
   margin: 0;
   color: var(--bv-muted);
-  font-size: var(--bv-text-sm);
+  font-size: var(--bv-text-md);
   line-height: var(--bv-leading-relaxed);
 }
 
@@ -178,9 +178,9 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: var(--bv-space-4);
+  gap: 18px;
   min-width: 0;
-  padding: var(--bv-space-4);
+  padding: 20px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-radius: var(--bv-radius-lg);
   background: color-mix(in srgb, var(--bv-bg) 76%, transparent);
@@ -240,16 +240,16 @@
 .splitGrid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--bv-space-4);
+  gap: var(--bv-space-5);
 }
 
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-3);
+  gap: 14px;
   min-width: 0;
-  min-height: 256px;
-  padding: var(--bv-space-4);
+  min-height: 276px;
+  padding: 22px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
@@ -267,16 +267,16 @@
 .panelTitle {
   margin: 0;
   color: var(--bv-fg);
-  font-size: var(--bv-text-md);
+  font-size: 16px;
   font-weight: var(--bv-weight-semibold);
-  letter-spacing: -0.015em;
+  letter-spacing: -0.018em;
 }
 
 .panelSubtitle {
-  margin: 4px 0 0;
+  margin: 5px 0 0;
   color: var(--bv-subtle);
   font-size: var(--bv-text-2xs);
-  line-height: var(--bv-leading-normal);
+  line-height: 1.6;
 }
 
 .panelLink {
@@ -308,7 +308,7 @@
   align-items: center;
   gap: var(--bv-space-3);
   min-width: 0;
-  padding: 10px var(--bv-space-2);
+  padding: 12px 10px;
   border-radius: var(--bv-radius-md);
   color: var(--bv-fg);
   text-decoration: none;
@@ -353,7 +353,7 @@
   overflow: hidden;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -422,8 +422,8 @@
 .cliCard {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-4);
-  padding: var(--bv-space-4);
+  gap: 18px;
+  padding: 22px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);

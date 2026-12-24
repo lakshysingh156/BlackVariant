@@ -47,7 +47,7 @@
   display: flex;
   flex-direction: column;
   height: 100vh;
-  padding: var(--bv-space-4) var(--bv-space-3) var(--bv-space-3);
+  padding: 20px 14px 16px;
   border-right: var(--bv-border-width) solid var(--bv-border);
   background: var(--bv-surface);
 }
@@ -57,7 +57,7 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--bv-space-2);
-  padding: 0 4px var(--bv-space-4);
+  padding: 0 6px 20px;
 }
 
 .brandLink {
@@ -71,10 +71,10 @@
 .projectCard {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 5px;
   min-width: 0;
-  margin-bottom: var(--bv-space-5);
-  padding: var(--bv-space-3);
+  margin-bottom: var(--bv-space-6);
+  padding: 14px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
@@ -92,9 +92,9 @@
 .projectLabel {
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
@@ -146,9 +146,9 @@
   justify-content: space-between;
   gap: var(--bv-space-2);
   width: 100%;
-  height: 30px;
-  margin-bottom: var(--bv-space-4);
-  padding: 0 var(--bv-space-2);
+  height: 36px;
+  margin-bottom: 18px;
+  padding: 0 12px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-radius: var(--bv-radius-md);
   background: var(--bv-bg);
@@ -190,17 +190,17 @@
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 .navGroupLabel {
-  margin: var(--bv-space-4) 0 var(--bv-space-1);
-  padding: 0 10px;
+  margin: 20px 0 6px;
+  padding: 0 12px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   line-height: 1.6;
   text-transform: uppercase;
 }
@@ -213,9 +213,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 36px;
-  padding: 0 10px;
+  gap: 11px;
+  height: 38px;
+  padding: 0 12px;
   border-radius: var(--bv-radius-md);
   color: var(--bv-muted);
   font-size: var(--bv-text-sm);
@@ -256,7 +256,7 @@
 .navItemActive::before {
   content: "";
   position: absolute;
-  left: -12px;
+  left: -14px;
   top: 8px;
   bottom: 8px;
   width: 2px;
@@ -267,9 +267,9 @@
 .footer {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-2);
+  gap: 10px;
   margin-top: auto;
-  padding-top: var(--bv-space-4);
+  padding-top: 18px;
   border-top: var(--bv-border-width) solid var(--bv-border);
 }
 
@@ -286,8 +286,8 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
   border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-full);
   background: var(--bv-surface-2);
@@ -371,7 +371,7 @@
   width: 100%;
   max-width: var(--bv-content-max);
   margin: 0 auto;
-  padding: 40px var(--bv-space-8) var(--bv-space-16);
+  padding: 48px var(--bv-space-10) var(--bv-space-24);
   animation: bv-page-in var(--bv-duration-slow) var(--bv-ease-out);
 }
 
@@ -444,8 +444,8 @@
 
 .gatePanel {
   width: 100%;
-  max-width: 460px;
-  padding: var(--bv-space-6);
+  max-width: 480px;
+  padding: var(--bv-space-8);
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-xl);
@@ -454,24 +454,24 @@
 
 .gateEyebrow {
   display: block;
-  margin-bottom: var(--bv-space-2);
+  margin-bottom: 10px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 500;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.13em;
   text-transform: uppercase;
 }
 
 .gateTitle {
-  margin: 0 0 var(--bv-space-2);
+  margin: 0 0 10px;
   font-size: var(--bv-text-xl);
   font-weight: var(--bv-weight-semibold);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .gateCopy {
-  margin: 0 0 var(--bv-space-5);
+  margin: 0 0 var(--bv-space-6);
   color: var(--bv-muted);
   font-size: var(--bv-text-sm);
   line-height: var(--bv-leading-relaxed);
@@ -615,7 +615,7 @@
   }
 
   .content {
-    padding: var(--bv-space-6) var(--bv-space-4) var(--bv-space-12);
+    padding: var(--bv-space-8) var(--bv-space-6) var(--bv-space-16);
   }
 }
 
@@ -626,7 +626,7 @@
   }
 
   .content {
-    padding: var(--bv-space-5) var(--bv-space-3) var(--bv-space-10);
+    padding: var(--bv-space-6) var(--bv-space-4) var(--bv-space-12);
   }
 
   .gateHeader {

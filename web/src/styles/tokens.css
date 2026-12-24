@@ -51,6 +51,16 @@
   /* Neutral soft fill (badges) */
   --bv-neutral-soft: rgba(255, 255, 255, 0.06);
 
+  /* Atmosphere: living terrain field and spectral flame layers (decorative only) */
+  --bv-backdrop-ink: #f4f5f8;
+  --bv-backdrop-hot: #ff5266;
+  --bv-flame-amber: #ffb454;
+  --bv-flame-emerald: #36e39a;
+  --bv-flame-crimson: #ff4d6d;
+  --bv-flame-azure: #4aa8ff;
+  --bv-flame-veil: #ffffff;
+  --bv-flame-shadow: #000000;
+
   /* Primary action: bright neutral with dark ink */
   --bv-primary-bg: #f2f2f4;
   --bv-primary-bg-hover: #dedee2;
@@ -68,21 +78,21 @@
   --bv-font-mono:
     "Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
-  --bv-text-2xs: 11px;
-  --bv-text-xs: 12px;
-  --bv-text-sm: 13px;
-  --bv-text-md: 14px;
-  --bv-text-lg: 16px;
-  --bv-text-xl: 20px;
-  --bv-text-2xl: 26px;
-  --bv-text-3xl: 34px;
-  --bv-text-4xl: 46px;
-  --bv-text-5xl: 58px;
+  --bv-text-2xs: 12px;
+  --bv-text-xs: 13px;
+  --bv-text-sm: 14px;
+  --bv-text-md: 15px;
+  --bv-text-lg: 17px;
+  --bv-text-xl: 22px;
+  --bv-text-2xl: 28px;
+  --bv-text-3xl: 36px;
+  --bv-text-4xl: 48px;
+  --bv-text-5xl: 60px;
 
-  --bv-leading-tight: 1.15;
-  --bv-leading-snug: 1.35;
-  --bv-leading-normal: 1.5;
-  --bv-leading-relaxed: 1.65;
+  --bv-leading-tight: 1.16;
+  --bv-leading-snug: 1.4;
+  --bv-leading-normal: 1.58;
+  --bv-leading-relaxed: 1.72;
 
   --bv-weight-regular: 400;
   --bv-weight-medium: 500;
@@ -112,9 +122,9 @@
   --bv-radius-full: 9999px;
 
   /* Control heights */
-  --bv-control-sm: 28px;
-  --bv-control-md: 32px;
-  --bv-control-lg: 42px;
+  --bv-control-sm: 30px;
+  --bv-control-md: 34px;
+  --bv-control-lg: 44px;
 
   /* Borders */
   --bv-border-width: 1px;
@@ -134,9 +144,9 @@
   --bv-z-tooltip: 60;
 
   /* Layout */
-  --bv-content-max: 1240px;
-  --bv-sidebar-width: 248px;
-  --bv-topbar-height: 52px;
+  --bv-content-max: 1320px;
+  --bv-sidebar-width: 264px;
+  --bv-topbar-height: 56px;
 }
 
 :root[data-theme="light"] {
@@ -175,6 +185,15 @@
   --bv-danger-soft: rgba(192, 52, 62, 0.09);
 
   --bv-neutral-soft: rgba(18, 22, 34, 0.06);
+
+  --bv-backdrop-ink: #15171d;
+  --bv-backdrop-hot: #c0343e;
+  --bv-flame-amber: #e59718;
+  --bv-flame-emerald: #0e9a68;
+  --bv-flame-crimson: #d83a54;
+  --bv-flame-azure: #2f7fe0;
+  --bv-flame-veil: #ffffff;
+  --bv-flame-shadow: #0b0c10;
 
   --bv-primary-bg: #25252a;
   --bv-primary-bg-hover: #09090b;

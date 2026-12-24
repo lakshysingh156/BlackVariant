@@ -37,7 +37,7 @@ main,
 .engineering,
 .finalCta,
 .footer {
-  width: min(100% - 64px, 1180px);
+  width: min(100% - 72px, 1220px);
   margin-right: auto;
   margin-left: auto;
 }
@@ -46,7 +46,7 @@ main,
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 68px;
+  min-height: 76px;
   border-bottom: 1px solid var(--bv-border);
 }
 
@@ -78,7 +78,7 @@ main,
 .signInLink,
 .footerLinks a {
   color: var(--bv-muted);
-  font-size: var(--bv-text-xs);
+  font-size: var(--bv-text-sm);
   text-decoration: none;
   transition: color var(--bv-duration-fast) var(--bv-ease);
 }
@@ -91,7 +91,7 @@ main,
 }
 
 .headerActions {
-  gap: 16px;
+  gap: 18px;
 }
 
 .headerCta,
@@ -101,11 +101,11 @@ main,
   align-items: center;
   justify-content: center;
   gap: 10px;
-  min-height: 40px;
-  padding: 0 15px;
+  min-height: 42px;
+  padding: 0 17px;
   border: 1px solid var(--bv-border-strong);
   border-radius: var(--bv-radius-md);
-  font-size: var(--bv-text-xs);
+  font-size: var(--bv-text-sm);
   font-weight: var(--bv-weight-medium);
   text-decoration: none;
   transition:
@@ -142,29 +142,29 @@ main,
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 0.88fr) minmax(460px, 1.12fr);
+  grid-template-columns: minmax(0, 0.9fr) minmax(480px, 1.1fr);
   align-items: center;
-  gap: clamp(44px, 7vw, 100px);
-  min-height: 630px;
-  padding-top: 72px;
-  padding-bottom: 76px;
+  gap: clamp(48px, 7vw, 104px);
+  min-height: 680px;
+  padding-top: 88px;
+  padding-bottom: 96px;
 }
 
 .heroCopy {
-  max-width: 500px;
+  max-width: 540px;
 }
 
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 0 0 20px;
+  gap: 10px;
+  margin: 0 0 24px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: var(--bv-weight-medium);
-  letter-spacing: 0.12em;
-  line-height: 1.5;
+  letter-spacing: 0.13em;
+  line-height: 1.55;
   text-transform: uppercase;
 }
 
@@ -181,10 +181,10 @@ main,
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(42px, 5.2vw, 68px);
+  font-size: clamp(46px, 5.5vw, 76px);
   font-weight: var(--bv-weight-medium);
   line-height: 1.02;
-  letter-spacing: -0.06em;
+  letter-spacing: -0.055em;
 }
 
 .hero h1 span {
@@ -192,26 +192,26 @@ main,
 }
 
 .heroDescription {
-  max-width: 47ch;
-  margin: 24px 0 0;
+  max-width: 48ch;
+  margin: 28px 0 0;
   color: var(--bv-muted);
-  font-size: clamp(15px, 1.4vw, 17px);
-  line-height: 1.7;
+  font-size: clamp(16px, 1.4vw, 19px);
+  line-height: 1.72;
 }
 
 .heroActions,
 .finalActions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   flex-wrap: wrap;
-  margin-top: 28px;
+  margin-top: 32px;
 }
 
 .primaryButton,
 .secondaryButton {
-  min-height: 44px;
-  padding: 0 17px;
+  min-height: 46px;
+  padding: 0 20px;
   font-size: var(--bv-text-sm);
 }
 
@@ -219,10 +219,10 @@ main,
   display: flex;
   align-items: center;
   gap: 9px;
-  margin: 28px 0 0;
+  margin: 30px 0 0;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .preview {
@@ -236,8 +236,8 @@ main,
   display: flex;
   align-items: center;
   gap: 13px;
-  min-height: 48px;
-  padding: 0 16px;
+  min-height: 54px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--bv-border);
 }
 
@@ -265,22 +265,22 @@ main,
 
 .previewPath {
   color: var(--bv-subtle);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .exampleTag {
   margin-left: auto;
-  padding: 4px 7px;
+  padding: 4px 8px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-sm);
   color: var(--bv-subtle);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 .previewBody {
-  padding: clamp(18px, 2.2vw, 28px);
+  padding: clamp(22px, 2.4vw, 32px);
 }
 
 .previewHeading {
@@ -288,20 +288,20 @@ main,
   align-items: flex-end;
   justify-content: space-between;
   gap: 14px;
-  margin-bottom: 24px;
+  margin-bottom: 28px;
 }
 
 .previewEyebrow {
-  margin: 0 0 7px;
+  margin: 0 0 8px;
   color: var(--bv-subtle);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
 
 .previewHeading h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 21px;
   font-weight: var(--bv-weight-medium);
   letter-spacing: -0.03em;
 }
@@ -309,7 +309,7 @@ main,
 .repeatLabel {
   padding-bottom: 2px;
   color: var(--bv-subtle);
-  font-size: 9px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -326,14 +326,16 @@ main,
 
 .replayTable th,
 .replayTable td {
-  padding: 13px 10px;
+  padding: 15px 12px;
   border-bottom: 1px solid var(--bv-border);
 }
 
 .replayTable thead th {
   color: var(--bv-subtle);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: var(--bv-weight-regular);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .replayTable thead th:first-child,
@@ -344,14 +346,14 @@ main,
 .replayTable tbody th {
   color: var(--bv-fg);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: var(--bv-weight-regular);
   white-space: nowrap;
 }
 
 .replayTable tbody td {
   color: var(--bv-muted);
-  font-size: 10px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -381,9 +383,9 @@ main,
 .previewResult {
   display: flex;
   align-items: center;
-  gap: 11px;
-  margin-top: 22px;
-  padding: 14px;
+  gap: 12px;
+  margin-top: 24px;
+  padding: 16px;
   border: 1px solid var(--bv-danger-soft);
   border-radius: var(--bv-radius-md);
   background: var(--bv-bg);
@@ -393,34 +395,34 @@ main,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 23px;
-  height: 23px;
+  width: 26px;
+  height: 26px;
   flex: none;
   border-radius: var(--bv-radius-full);
   background: var(--bv-danger-soft);
   color: var(--bv-danger);
   font-family: var(--bv-font-mono);
-  font-size: 12px;
+  font-size: 13px;
 }
 
 .previewResult strong {
   color: var(--bv-fg);
-  font-size: 11px;
+  font-size: 13px;
   font-weight: var(--bv-weight-medium);
 }
 
 .previewResult p {
-  margin: 3px 0 0;
+  margin: 4px 0 0;
   color: var(--bv-subtle);
-  font-size: 10px;
-  line-height: 1.5;
+  font-size: 11px;
+  line-height: 1.55;
 }
 
 .blockedLabel {
   margin-left: auto;
   color: var(--bv-danger);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
   white-space: nowrap;
 }
 
@@ -428,18 +430,18 @@ main,
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 18px;
+  padding: 14px 20px;
   border-top: 1px solid var(--bv-border);
   color: var(--bv-subtle);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .stackBand {
   display: grid;
-  grid-template-columns: minmax(160px, 0.7fr) 2fr;
+  grid-template-columns: minmax(180px, 0.7fr) 2fr;
   align-items: center;
-  gap: 32px;
-  padding: 25px 0;
+  gap: 36px;
+  padding: 28px 0;
   border-top: 1px solid var(--bv-border);
   border-bottom: 1px solid var(--bv-border);
 }
@@ -448,9 +450,9 @@ main,
   margin: 0;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.08em;
-  line-height: 1.6;
+  line-height: 1.65;
   text-transform: uppercase;
 }
 
@@ -472,12 +474,12 @@ main,
 }
 
 .workflow {
-  padding-top: 128px;
-  padding-bottom: 130px;
+  padding-top: 140px;
+  padding-bottom: 140px;
 }
 
 .sectionIntro {
-  max-width: 660px;
+  max-width: 700px;
 }
 
 .sectionIntro h2,
@@ -494,16 +496,16 @@ main,
 .sectionIntro > p:last-child,
 .safetyCopy > p:not(.eyebrow),
 .finalCta > div > p:last-child {
-  margin: 18px 0 0;
+  margin: 20px 0 0;
   color: var(--bv-muted);
   font-size: var(--bv-text-md);
-  line-height: 1.7;
+  line-height: 1.75;
 }
 
 .workflowGrid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 54px;
+  margin-top: 60px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-lg);
 }
@@ -511,7 +513,7 @@ main,
 .workflowCard {
   position: relative;
   min-width: 0;
-  padding: 24px;
+  padding: 30px;
 }
 
 .workflowCard + .workflowCard {
@@ -522,7 +524,7 @@ main,
 .engineeringIndex {
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.09em;
   text-transform: uppercase;
 }
@@ -531,10 +533,10 @@ main,
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 9px;
-  min-height: 126px;
-  margin: 20px 0 25px;
-  padding: 16px;
+  gap: 10px;
+  min-height: 140px;
+  margin: 24px 0 28px;
+  padding: 18px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-md);
   background: var(--bv-surface);
@@ -544,10 +546,10 @@ main,
 .gateLine {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   color: var(--bv-muted);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .codeLine i,
@@ -572,27 +574,27 @@ main,
 
 .replayNode {
   width: fit-content;
-  padding: 7px 10px;
+  padding: 8px 11px;
   border: 1px solid var(--bv-border-strong);
   border-radius: var(--bv-radius-sm);
   color: var(--bv-fg);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .replayConnector {
   width: 1px;
-  height: 13px;
-  margin-left: 20px;
+  height: 14px;
+  margin-left: 22px;
   background: var(--bv-border-strong);
 }
 
 .repeatBadge {
   align-self: flex-end;
-  margin-top: -26px;
+  margin-top: -28px;
   color: var(--bv-accent);
   font-family: var(--bv-font-mono);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .workflowCard h3,
@@ -605,19 +607,19 @@ main,
 
 .workflowCard > p,
 .engineeringGrid p {
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   color: var(--bv-muted);
-  font-size: var(--bv-text-xs);
-  line-height: 1.7;
+  font-size: var(--bv-text-sm);
+  line-height: 1.75;
 }
 
 .sectionArrow {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
-  margin-top: 22px;
+  width: 30px;
+  height: 30px;
+  margin-top: 24px;
   border: 1px solid var(--bv-border-strong);
   border-radius: var(--bv-radius-full);
   color: var(--bv-subtle);
@@ -627,14 +629,14 @@ main,
   display: grid;
   grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
   align-items: center;
-  gap: clamp(44px, 8vw, 112px);
-  padding: 70px 0;
+  gap: clamp(48px, 8vw, 116px);
+  padding: 84px 0;
   border-top: 1px solid var(--bv-border);
   border-bottom: 1px solid var(--bv-border);
 }
 
 .safetyCopy {
-  max-width: 420px;
+  max-width: 450px;
 }
 
 .safetyCopy h2 {
@@ -645,9 +647,9 @@ main,
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  margin-top: 23px;
+  margin-top: 26px;
   color: var(--bv-fg);
-  font-size: var(--bv-text-xs);
+  font-size: var(--bv-text-sm);
 }
 
 .textLink:hover {
@@ -656,10 +658,10 @@ main,
 
 .boundary {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 94px minmax(0, 0.9fr);
+  grid-template-columns: minmax(0, 1fr) 100px minmax(0, 0.9fr);
   align-items: center;
-  min-height: 270px;
-  padding: 20px;
+  min-height: 304px;
+  padding: 24px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-lg);
   background: var(--bv-surface);
@@ -676,7 +678,7 @@ main,
   margin-bottom: 4px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -685,13 +687,13 @@ main,
 .serverNode {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 42px;
-  padding: 8px;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-sm);
   color: var(--bv-fg);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .serverNode {
@@ -701,7 +703,7 @@ main,
 .nodeSymbol {
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .boundaryNote {
@@ -711,7 +713,7 @@ main,
   margin-top: 4px;
   color: var(--bv-success);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .boundaryNote .safeDot {
@@ -726,7 +728,7 @@ main,
   gap: 8px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 8px;
+  font-size: 9px;
   text-align: center;
 }
 
@@ -737,19 +739,19 @@ main,
 }
 
 .serverNote {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   color: var(--bv-muted);
-  font-size: 9px;
-  line-height: 1.6;
+  font-size: 11px;
+  line-height: 1.65;
 }
 
 .engineering {
-  padding-top: 126px;
-  padding-bottom: 120px;
+  padding-top: 140px;
+  padding-bottom: 136px;
 }
 
 .engineeringHead {
-  margin-bottom: 42px;
+  margin-bottom: 48px;
 }
 
 .engineeringHead h2 {
@@ -764,55 +766,55 @@ main,
 }
 
 .engineeringGrid article {
-  padding: 23px 26px 26px 0;
+  padding: 28px 30px 32px 0;
 }
 
 .engineeringGrid article + article {
-  padding-left: 26px;
+  padding-left: 30px;
   border-left: 1px solid var(--bv-border);
 }
 
 .engineeringIndex {
   display: block;
-  margin-bottom: 21px;
+  margin-bottom: 24px;
 }
 
 .skillLine {
   display: flex;
   align-items: flex-start;
-  gap: 22px;
-  margin-top: 25px;
+  gap: 24px;
+  margin-top: 28px;
 }
 
 .skillLine > span {
   flex: none;
-  padding-top: 5px;
+  padding-top: 6px;
   color: var(--bv-subtle);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .skillLine ul {
-  gap: 7px;
+  gap: 8px;
 }
 
 .skillLine li {
-  padding: 5px 8px;
+  padding: 6px 10px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-sm);
   color: var(--bv-muted);
   font-family: var(--bv-font-mono);
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .finalCta {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 32px;
-  padding: 44px;
+  gap: 36px;
+  padding: 52px;
   border: 1px solid var(--bv-border);
   border-radius: var(--bv-radius-lg);
   background: var(--bv-surface);
@@ -840,16 +842,16 @@ main,
   display: grid;
   grid-template-columns: auto minmax(180px, 1fr) auto;
   align-items: center;
-  gap: 22px;
-  min-height: 104px;
-  margin-top: 60px;
+  gap: 24px;
+  min-height: 116px;
+  margin-top: 72px;
   border-top: 1px solid var(--bv-border);
 }
 
 .footer p {
   margin: 0;
   color: var(--bv-subtle);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .footerLinks {
@@ -888,7 +890,7 @@ main,
   }
 
   .header {
-    min-height: 62px;
+    min-height: 68px;
   }
 
   .nav {
@@ -902,10 +904,10 @@ main,
 
   .hero {
     grid-template-columns: 1fr;
-    gap: 48px;
+    gap: 52px;
     min-height: auto;
-    padding-top: 84px;
-    padding-bottom: 64px;
+    padding-top: 92px;
+    padding-bottom: 72px;
   }
 
   .heroCopy {
@@ -923,8 +925,8 @@ main,
 
   .workflow,
   .engineering {
-    padding-top: 86px;
-    padding-bottom: 86px;
+    padding-top: 96px;
+    padding-bottom: 96px;
   }
 
   .workflowGrid {
@@ -966,7 +968,7 @@ main,
   .finalCta {
     align-items: flex-start;
     flex-direction: column;
-    padding: 30px;
+    padding: 34px;
   }
 
   .footer {
@@ -1003,17 +1005,17 @@ main,
   }
 
   .hero {
-    gap: 36px;
-    padding-top: 68px;
-    padding-bottom: 50px;
+    gap: 40px;
+    padding-top: 76px;
+    padding-bottom: 56px;
   }
 
   .hero h1 {
-    font-size: clamp(39px, 12vw, 54px);
+    font-size: clamp(42px, 12.5vw, 58px);
   }
 
   .heroDescription {
-    font-size: 14px;
+    font-size: 15px;
   }
 
   .previewBar {
@@ -1022,16 +1024,16 @@ main,
   }
 
   .previewPath {
-    font-size: 8px;
+    font-size: 9px;
   }
 
   .exampleTag {
     padding: 3px 5px;
-    font-size: 7px;
+    font-size: 8px;
   }
 
   .previewBody {
-    padding: 16px 12px;
+    padding: 18px 14px;
   }
 
   .previewHeading {
@@ -1048,11 +1050,11 @@ main,
 
   .replayTable thead th,
   .replayTable tbody td {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .replayTable tbody th {
-    font-size: 8px;
+    font-size: 10px;
   }
 
   .previewResult {
@@ -1066,8 +1068,8 @@ main,
   }
 
   .previewFoot {
-    padding: 10px 12px;
-    font-size: 8px;
+    padding: 11px 14px;
+    font-size: 9px;
   }
 
   .stackBand ul {
@@ -1075,13 +1077,13 @@ main,
   }
 
   .stackBand li {
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .workflow,
   .engineering {
-    padding-top: 72px;
-    padding-bottom: 72px;
+    padding-top: 80px;
+    padding-bottom: 80px;
   }
 
   .sectionIntro h2,
