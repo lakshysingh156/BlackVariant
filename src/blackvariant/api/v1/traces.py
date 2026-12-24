@@ -9,7 +9,12 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from blackvariant.api.audit import record_audit
-from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
+from blackvariant.api.cursor import (
+    INVALID_CURSOR_DETAIL,
+    InvalidCursorError,
+    decode_cursor,
+    encode_cursor,
+)
 from blackvariant.api.deps import AuthContext, get_session, require_member, require_viewer
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.middleware import BodyTooLargeError, read_body_limited
@@ -171,12 +176,12 @@ async def list_traces(
     if cursor is not None:
         try:
             decoded = decode_cursor(cursor)
-        except InvalidCursorError as exc:
+        except InvalidCursorError:
             return problem_response(
                 request,
                 status=400,
                 title="Invalid Cursor",
-                detail=str(exc),
+                detail=INVALID_CURSOR_DETAIL,
                 type_uri=f"{PROBLEM_TYPE_PREFIX}invalid-cursor",
             )
 

@@ -52,12 +52,15 @@ describe("design system guard", () => {
 describe("console CSP guard", () => {
   it("boots the theme from an external same-origin script, not an inline script", () => {
     const indexHtml = readFileSync(resolve(process.cwd(), "index.html"), "utf8");
-    const scriptTags = indexHtml.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? [];
-    expect(scriptTags.length).toBeGreaterThan(0);
-    expect(scriptTags.some((tag) => tag.includes('src="/theme-boot.js"'))).toBe(true);
-    for (const tag of scriptTags) {
-      expect(tag).toMatch(/\bsrc="/);
-      expect(tag.replace(/<script\b[^>]*>|<\/script>/g, "").trim()).toBe("");
+    const document = new DOMParser().parseFromString(indexHtml, "text/html");
+    const scripts = Array.from(document.querySelectorAll("script"));
+    expect(scripts.length).toBeGreaterThan(0);
+    expect(scripts.some((script) => script.getAttribute("src") === "/theme-boot.js")).toBe(true);
+    for (const script of scripts) {
+      const src = script.getAttribute("src");
+      expect(src?.startsWith("/")).toBe(true);
+      expect(src?.startsWith("//")).toBe(false);
+      expect((script.textContent ?? "").trim()).toBe("");
     }
     const bootScript = readFileSync(resolve(process.cwd(), "public", "theme-boot.js"), "utf8");
     expect(bootScript).toContain('localStorage.getItem("bv-theme")');

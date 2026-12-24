@@ -15,7 +15,7 @@ from blackvariant.api.errors import ApiProblem
 from blackvariant.config import Settings
 from blackvariant.db import repositories, security_repositories
 from blackvariant.db.models import Project, User, UserSession
-from blackvariant.security.keys import API_KEY_PREFIX
+from blackvariant.security.keys import KEY_PREFIX
 from blackvariant.security.rate_limit import RateLimiter, SecurityStoreUnavailable
 from blackvariant.security.sessions import (
     SESSION_COOKIE_NAME,
@@ -194,7 +194,7 @@ async def _authenticate(request: Request, session: AsyncSession, *, min_role: Ro
             raise _unauthorized(
                 "Invalid Authorization header. Use: Authorization: Bearer <api key>."
             )
-        if not token.startswith(API_KEY_PREFIX):
+        if not token.startswith(KEY_PREFIX):
             raise _unauthorized(
                 "Invalid Authorization header. Use: Authorization: Bearer <api key>."
             )

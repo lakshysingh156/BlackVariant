@@ -13,6 +13,15 @@ API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-act
 ALLOWED_ORIGIN = "https://console.example.com"
 
 
+def _parse_csp(header: str) -> dict[str, list[str]]:
+    directives: dict[str, list[str]] = {}
+    for raw_directive in header.split(";"):
+        parts = raw_directive.strip().split()
+        if parts:
+            directives[parts[0]] = parts[1:]
+    return directives
+
+
 def test_security_headers_on_api_docs_and_error_responses(
     api_client: TestClient, tenant_a: SeededProject
 ) -> None:
@@ -45,9 +54,10 @@ def test_security_headers_on_api_docs_and_error_responses(
     assert docs.status_code == 200
     docs_csp = docs.headers["content-security-policy"]
     assert docs_csp != API_CSP
-    assert "default-src 'self'" in docs_csp
-    assert "https://cdn.jsdelivr.net" in docs_csp
-    assert "frame-ancestors 'none'" in docs_csp
+    directives = _parse_csp(docs_csp)
+    assert directives["default-src"] == ["'self'"]
+    assert "https://cdn.jsdelivr.net" in directives["script-src"]
+    assert directives["frame-ancestors"] == ["'none'"]
     assert docs.headers["x-content-type-options"] == "nosniff"
 
 

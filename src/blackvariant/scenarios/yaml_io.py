@@ -87,8 +87,11 @@ def parse_scenario_yaml(raw: bytes) -> ScenarioDocument:
             "too_large",
             f"Scenario YAML is {len(raw)} bytes; the maximum is {MAX_SCENARIO_YAML_BYTES} bytes.",
         )
+    loader: _ScenarioLoader | None = None
+    data: Any = None
     try:
-        data: Any = yaml.load(raw, Loader=_ScenarioLoader)  # noqa: S506 - _ScenarioLoader is a SafeLoader subclass
+        loader = _ScenarioLoader(raw)
+        data = loader.get_single_data()
     except _YamlLimitError as exc:
         raise ScenarioParseError("invalid_yaml", str(exc)) from exc
     except RecursionError as exc:
@@ -105,6 +108,9 @@ def parse_scenario_yaml(raw: bytes) -> ScenarioDocument:
                 f"column {mark.column + 1}: {str(problem)[:160]}."
             )
         raise ScenarioParseError("invalid_yaml", message) from exc
+    finally:
+        if loader is not None:
+            loader.dispose()
     if not isinstance(data, dict):
         raise ScenarioParseError("validation", "Scenario YAML must be a mapping.")
     if json_depth(data) > MAX_JSON_DEPTH:

@@ -14,8 +14,6 @@ import { endSession, fetchPublicContext, fetchSession, signInWithPassword } from
 import { ApiError, configureApiSession, resetApiSession } from "../api/client";
 import type { AuthMeResponse, AuthUser, ProjectAccess, Role } from "../api/types";
 
-export const ACTIVE_PROJECT_STORAGE_KEY = "bv-active-project";
-
 export interface AuthSession {
   user: AuthUser | null;
   projects: ProjectAccess[];
@@ -51,26 +49,6 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-
-function readStoredProjectId(): string | null {
-  try {
-    return window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredProjectId(projectId: string | null): void {
-  try {
-    if (projectId === null) {
-      window.localStorage.removeItem(ACTIVE_PROJECT_STORAGE_KEY);
-    } else {
-      window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, projectId);
-    }
-  } catch {
-    // Storage can be unavailable; project selection still works for this session.
-  }
-}
 
 function resolveProjectId(me: AuthMeResponse, preferredId: string | null): string | null {
   if (preferredId !== null && me.projects.some((project) => project.project_id === preferredId)) {
@@ -171,26 +149,10 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
     let active = true;
 
     async function bootstrap() {
-      const storedProjectId = readStoredProjectId();
       try {
-        let me: AuthMeResponse;
-        try {
-          me = await fetchSession(storedProjectId, controller.signal);
-        } catch (error) {
-          if (
-            error instanceof ApiError &&
-            error.status === 403 &&
-            storedProjectId !== null &&
-            !controller.signal.aborted
-          ) {
-            writeStoredProjectId(null);
-            me = await fetchSession(null, controller.signal);
-          } else {
-            throw error;
-          }
-        }
+        const me = await fetchSession(null, controller.signal);
         if (!active) return;
-        setSession(sessionFromMe(me, storedProjectId));
+        setSession(sessionFromMe(me, null));
         setPreviewProject(null);
         setStatus("authenticated");
         setBootstrapError(null);
@@ -240,8 +202,7 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
         throw new Error("Enter your password.");
       }
       const me = await signInWithPassword(normalizedEmail, password);
-      const storedProjectId = readStoredProjectId();
-      const next = sessionFromMe(me, storedProjectId);
+      const next = sessionFromMe(me, null);
       queryClient.clear();
       sessionRef.current = next;
       setPreviewProject(null);
@@ -300,7 +261,6 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
       if (!current.projects.some((project) => project.project_id === projectId)) return;
       const next = { ...current, activeProjectId: projectId };
       sessionRef.current = next;
-      writeStoredProjectId(projectId);
       setSession(next);
       queryClient.clear();
     },
@@ -316,14 +276,12 @@ export function AuthProvider({ children, initialSession }: AuthProviderProps) {
         me = await fetchSession(current.activeProjectId);
       } catch (error) {
         if (error instanceof ApiError && error.status === 403) {
-          writeStoredProjectId(null);
           me = await fetchSession(null);
         } else {
           throw error;
         }
       }
       const next = sessionFromMe(me, current.activeProjectId);
-      writeStoredProjectId(next.activeProjectId);
       queryClient.clear();
       setSession(next);
       setStatus("authenticated");

@@ -12,7 +12,12 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
+from blackvariant.api.cursor import (
+    INVALID_CURSOR_DETAIL,
+    InvalidCursorError,
+    decode_cursor,
+    encode_cursor,
+)
 from blackvariant.api.deps import AuthContext, get_session, require_reader
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.v1.schemas import (
@@ -63,12 +68,12 @@ def _point(point: TrendPointRow) -> TrendPointOut:
     )
 
 
-def _invalid_cursor(request: Request, exc: InvalidCursorError) -> JSONResponse:
+def _invalid_cursor(request: Request) -> JSONResponse:
     return problem_response(
         request,
         status=400,
         title="Invalid Cursor",
-        detail=str(exc),
+        detail=INVALID_CURSOR_DETAIL,
         type_uri=f"{PROBLEM_TYPE_PREFIX}invalid-cursor",
     )
 
@@ -80,8 +85,8 @@ def _decode(
         return None, None
     try:
         return decode_cursor(cursor), None
-    except InvalidCursorError as exc:
-        return None, _invalid_cursor(request, exc)
+    except InvalidCursorError:
+        return None, _invalid_cursor(request)
 
 
 def _summary(bundle: TrendScenarioBundle) -> ScenarioTrendSummary:

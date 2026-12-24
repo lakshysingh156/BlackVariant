@@ -374,10 +374,11 @@ of those landed in Milestone 7 below.
   `/theme-boot.js`, so no inline script is needed. `style-src 'unsafe-inline'`
   is required for inline style attributes used by the UI; there is no unsafe
   script or eval.
-- Console auth: after login the browser stores only the selected project id in
-  `localStorage` (`bv-active-project`). Session and CSRF tokens remain in
-  HttpOnly cookies and API responses; they are not written to
-  `localStorage`/`sessionStorage`. A 401 clears the session and query cache and
+- Console auth: after login the active project is held in memory from
+  `GET /v1/auth/me`. Session and CSRF tokens remain in HttpOnly cookies and API
+  responses; the app writes no session, token or project identifier to
+  `localStorage`/`sessionStorage` (only the non-sensitive theme preference is
+  stored). A 401 clears the session and query cache and
   shows an expiry notice. Viewers see read-only chrome: writes and owner
   settings are not offered and owner endpoints return 403. The owner settings
   screen covers General, Spend, Members, Provider keys and Audit log.

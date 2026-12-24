@@ -87,8 +87,9 @@ Specifics:
   CSP (`default-src 'none'` on API, relaxed on `/v1/docs`), baseline security
   headers and `Cache-Control: no-store` for `/v1/*`. Caddy applies the console
   CSP and baseline headers in the web image; `deploy/Caddyfile.prod` adds TLS
-  and HSTS. The console drops `sessionStorage` key handling and stores only
-  the selected project id in `localStorage`.
+  and HSTS. The console keeps all session, token and project state in memory;
+  it introduces no browser storage for sensitive values. (Amended: project
+  selection is no longer persisted to `localStorage` at all.)
 - **Frontend.** `LoginScreen` + `AuthProvider` bootstrap `/v1/auth/me`, keep
   CSRF/active project in memory/client config, refresh on 401 and logout on
   Disconnect. A project switcher clears cached queries; viewers get read-only

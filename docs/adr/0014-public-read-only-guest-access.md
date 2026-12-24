@@ -51,7 +51,8 @@ Add an opt-in, read-only guest context for a single configured project.
   labelled "Read-only preview", sends `X-BV-Project-ID` without auth or CSRF
   headers, hides write actions and offers "Sign in". The login screen also keeps
   a "Browse <project> read-only" entry, and signing out returns to the preview.
-  The selected project id remains the only value stored in `localStorage`.
+  Project selection is held in memory only; no project identifier is written
+  to browser storage.
 
 ## Consequences
 

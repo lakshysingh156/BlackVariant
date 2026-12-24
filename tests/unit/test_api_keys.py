@@ -1,9 +1,9 @@
-from blackvariant.security.keys import API_KEY_PREFIX, generate_api_key, hash_api_key
+from blackvariant.security.keys import KEY_PREFIX, generate_api_key, hash_api_key
 
 
 def test_generated_key_shape() -> None:
     generated = generate_api_key()
-    assert generated.plaintext.startswith(API_KEY_PREFIX)
+    assert generated.plaintext.startswith(KEY_PREFIX)
     assert len(generated.plaintext) == 3 + 43
     assert generated.prefix == generated.plaintext[:12]
     assert generated.plaintext.startswith(generated.prefix)

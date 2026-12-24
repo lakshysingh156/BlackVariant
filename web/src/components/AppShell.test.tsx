@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { listRuns } from "../api/runs";
 import type { AuthMeResponse } from "../api/types";
-import { ACTIVE_PROJECT_STORAGE_KEY, type AuthSession } from "../lib/auth";
+import type { AuthSession } from "../lib/auth";
 import {
   fetchHeader,
   fetchUrl,
@@ -113,7 +113,7 @@ describe("AppShell and session auth", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(window.sessionStorage.length).toBe(0);
-    expect(window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem("bv-active-project")).toBeNull();
   });
 
   it("signs out with CSRF protection and returns to the login screen", async () => {
@@ -142,17 +142,16 @@ describe("AppShell and session auth", () => {
     expect(screen.queryByText("Your session ended. Sign in again to continue.")).toBeNull();
   });
 
-  it("restores the stored project selection during bootstrap", async () => {
-    window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, PROJECT_ID_TWO);
+  it("uses the server-selected project during bootstrap and stores no browser selection", async () => {
     const fetchMock = mockFetch(async (input, init) => {
       expect(fetchUrl(input)).toBe("/v1/auth/me");
-      expect(fetchHeader(init, "X-BV-Project-ID")).toBe(PROJECT_ID_TWO);
+      expect(fetchHeader(init, "X-BV-Project-ID")).toBeNull();
       expect(fetchHeader(init, "Authorization")).toBeNull();
       return jsonResponse(
         meResponse({
           projects: [TEST_PROJECT, TEST_PROJECT_TWO],
-          active_project_id: PROJECT_ID,
-          role: "owner",
+          active_project_id: PROJECT_ID_TWO,
+          role: "member",
         }),
       );
     });
@@ -163,6 +162,8 @@ describe("AppShell and session auth", () => {
     expect(screen.getByText("Support triage")).toBeTruthy();
     expect(screen.getByText("Member")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
+    expect(window.localStorage.getItem("bv-active-project")).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -190,7 +191,8 @@ describe("AppShell and session auth", () => {
     expect(switched.textContent).toContain("Support triage");
     expect(screen.getByText("Member")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-    expect(window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY)).toBe(PROJECT_ID_TWO);
+    expect(window.localStorage.getItem("bv-active-project")).toBeNull();
+    expect(window.sessionStorage.length).toBe(0);
     expect(clearSpy).toHaveBeenCalled();
   });
 

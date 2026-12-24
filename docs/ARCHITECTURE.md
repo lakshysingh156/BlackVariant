@@ -439,9 +439,10 @@ for server state. Styling is CSS Modules over CSS variables in
 - `src/lib/auth.tsx` bootstraps the current session from `GET /v1/auth/me`
   using the HttpOnly `bv_session` cookie, keeps the CSRF token in memory for
   the tab, and sends `X-CSRF-Token` on unsafe requests through the API client.
-  The selected project id is kept in `localStorage` under `bv-active-project`;
-  session and CSRF tokens never go to browser storage. No session or API key
-  is stored in `sessionStorage`. The sidebar masks nothing secret (there is no
+  The active project is selected in memory from `GET /v1/auth/me`
+  (`active_project_id`, or the first membership); project selection is not
+  written to `localStorage` or `sessionStorage`. Session and CSRF tokens never
+  go to browser storage. The sidebar masks nothing secret (there is no
   key to mask), shows the signed-in user and project switcher, and Disconnect
   calls `POST /v1/auth/logout` and clears the query cache. A 401 clears local
   session state and returns to the login screen with an expiry notice. The
