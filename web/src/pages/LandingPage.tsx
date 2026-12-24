@@ -1,0 +1,384 @@
+import { Link } from "react-router-dom";
+
+import { ConsoleBackdrop } from "../components/ConsoleBackdrop";
+import { ThemeToggle, Wordmark } from "../design";
+import styles from "./LandingPage.module.css";
+
+const REPLAY_ROWS = [
+  { name: "refund_duplicate_guard", baseline: "5 / 5", candidate: "1 / 5", verdict: "Regression" },
+  { name: "calendar_no_slots", baseline: "5 / 5", candidate: "5 / 5", verdict: "Pass" },
+  { name: "write_tool_guard", baseline: "5 / 5", candidate: "5 / 5", verdict: "Pass" },
+] as const;
+
+const STACK = ["Python 3.12", "FastAPI", "React 19", "TypeScript", "PostgreSQL", "Docker"];
+
+function ArrowIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+      <path d="M3 8h9M8 3l5 5-5 5" stroke="currentColor" strokeWidth="1.5" />
+    </svg>
+  );
+}
+
+function ReplayPreview() {
+  return (
+    <div className={styles.preview} aria-label="Illustrative replay result">
+      <div className={styles.previewBar}>
+        <div className={styles.windowDots} aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <span className={styles.previewPath}>blackvariant / replay review</span>
+        <span className={styles.exampleTag}>Example output</span>
+      </div>
+      <div className={styles.previewBody}>
+        <div className={styles.previewHeading}>
+          <div>
+            <p className={styles.previewEyebrow}>Candidate · prompt-v2</p>
+            <h2>Replay verdicts</h2>
+          </div>
+          <span className={styles.repeatLabel}>5 repeats / scenario</span>
+        </div>
+        <div className={styles.tableWrap}>
+          <table className={styles.replayTable} aria-label="Illustrative replay verdicts">
+            <thead>
+              <tr>
+                <th scope="col">Scenario</th>
+                <th scope="col">Baseline</th>
+                <th scope="col">Candidate</th>
+                <th scope="col">Verdict</th>
+              </tr>
+            </thead>
+            <tbody>
+              {REPLAY_ROWS.map((row) => (
+                <tr key={row.name}>
+                  <th scope="row">{row.name}</th>
+                  <td>{row.baseline}</td>
+                  <td>{row.candidate}</td>
+                  <td>
+                    <span
+                      className={row.verdict === "Regression" ? styles.regression : styles.pass}
+                    >
+                      <span className={styles.verdictDot} aria-hidden="true" />
+                      {row.verdict}
+                    </span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className={styles.previewResult}>
+          <span className={styles.resultMark} aria-hidden="true">
+            !
+          </span>
+          <div>
+            <strong>Regression found</strong>
+            <p>One scenario changed beyond the expected noise margin.</p>
+          </div>
+          <span className={styles.blockedLabel}>Release blocked</span>
+        </div>
+      </div>
+      <div className={styles.previewFoot}>
+        <span>Deterministic replay</span>
+        <span>Fake tools · isolated execution</span>
+      </div>
+    </div>
+  );
+}
+
+function SectionArrow() {
+  return (
+    <span className={styles.sectionArrow} aria-hidden="true">
+      <ArrowIcon />
+    </span>
+  );
+}
+
+export function LandingPage() {
+  return (
+    <div className={styles.page}>
+      <ConsoleBackdrop variant="hero" />
+      <a className={styles.skipLink} href="#main-content">
+        Skip to content
+      </a>
+      <header className={styles.header}>
+        <Link to="/" className={styles.brand} aria-label="Blackvariant home">
+          <Wordmark />
+        </Link>
+        <nav className={styles.nav} aria-label="Main navigation">
+          <a href="#product">Product</a>
+          <a href="#workflow">How it works</a>
+          <a href="#engineering">Engineering</a>
+          <a href="https://github.com/lakshysingh156/BlackVariant" target="_blank" rel="noreferrer">
+            GitHub <span aria-hidden="true">↗</span>
+          </a>
+        </nav>
+        <div className={styles.headerActions}>
+          <ThemeToggle />
+          <Link to="/login" className={styles.signInLink}>
+            Sign in
+          </Link>
+          <Link to="/signup" className={styles.headerCta}>
+            Get started <ArrowIcon />
+          </Link>
+        </div>
+      </header>
+
+      <main id="main-content">
+        <section className={styles.hero} aria-labelledby="hero-title">
+          <div className={styles.heroCopy}>
+            <p className={styles.eyebrow}>
+              <span className={styles.eyebrowMark} aria-hidden="true" />
+              Open-source · agent regression testing
+            </p>
+            <h1 id="hero-title">
+              Ship agent changes <br />
+              <span>with evidence.</span>
+            </h1>
+            <p className={styles.heroDescription}>
+              Replay real agent behavior against new prompts, models, and tools. Catch meaningful
+              regressions before they reach production.
+            </p>
+            <div className={styles.heroActions}>
+              <Link to="/signup" className={styles.primaryButton}>
+                Create a workspace <ArrowIcon />
+              </Link>
+              <a
+                href="https://github.com/lakshysingh156/BlackVariant"
+                target="_blank"
+                rel="noreferrer"
+                className={styles.secondaryButton}
+              >
+                View source <span aria-hidden="true">↗</span>
+              </a>
+            </div>
+            <p className={styles.heroFootnote}>
+              <span className={styles.safeDot} aria-hidden="true" />
+              Replays run locally. No live side effects.
+            </p>
+          </div>
+          <ReplayPreview />
+        </section>
+
+        <section className={styles.stackBand} aria-label="Built with">
+          <p>Built with a production-minded stack</p>
+          <ul>
+            {STACK.map((technology) => (
+              <li key={technology}>{technology}</li>
+            ))}
+          </ul>
+        </section>
+
+        <section className={styles.workflow} id="workflow" aria-labelledby="workflow-title">
+          <div className={styles.sectionIntro}>
+            <p className={styles.eyebrow}>A clearer release signal</p>
+            <h2 id="workflow-title">
+              Test what your agent does,
+              <br />
+              not just what its code looks like.
+            </h2>
+            <p>
+              Keep your existing agent and tools. Blackvariant captures behavior, replays it in a
+              controlled world, and gives your team a verdict it can act on.
+            </p>
+          </div>
+          <div className={styles.workflowGrid}>
+            <article className={styles.workflowCard}>
+              <span className={styles.stepNumber}>01</span>
+              <div className={styles.stepGraphic} aria-hidden="true">
+                <span className={styles.codeLine}>
+                  <i /> user → agent
+                </span>
+                <span className={styles.codeLine}>
+                  <i /> tool call → result
+                </span>
+                <span className={styles.codeLine}>
+                  <i /> response recorded
+                </span>
+              </div>
+              <h3>Capture real behavior</h3>
+              <p>
+                Record agent runs and turn important flows into versioned YAML scenarios with
+                explicit checks.
+              </p>
+              <SectionArrow />
+            </article>
+            <article className={styles.workflowCard}>
+              <span className={styles.stepNumber}>02</span>
+              <div className={styles.stepGraphic} aria-hidden="true">
+                <span className={styles.replayNode}>baseline</span>
+                <span className={styles.replayConnector} />
+                <span className={styles.replayNode}>candidate</span>
+                <span className={styles.repeatBadge}>× 5</span>
+              </div>
+              <h3>Replay in fake worlds</h3>
+              <p>
+                Compare a proposed change with controlled fake tools, then repeat runs to tell a
+                genuine shift from flaky behavior.
+              </p>
+              <SectionArrow />
+            </article>
+            <article className={styles.workflowCard}>
+              <span className={styles.stepNumber}>03</span>
+              <div className={styles.stepGraphic} aria-hidden="true">
+                <span className={styles.gateLine}>
+                  <i /> pass
+                </span>
+                <span className={styles.gateLine}>
+                  <i /> flaky · quarantined
+                </span>
+                <span className={`${styles.gateLine} ${styles.gateFailure}`}>
+                  <i /> regression · block
+                </span>
+              </div>
+              <h3>Gate on evidence</h3>
+              <p>
+                Add the CLI to CI. Publish Markdown, JSON, JUnit XML, or CSV reports and block only
+                on a regression.
+              </p>
+              <SectionArrow />
+            </article>
+          </div>
+        </section>
+
+        <section className={styles.safety} id="product" aria-labelledby="safety-title">
+          <div className={styles.safetyCopy}>
+            <p className={styles.eyebrow}>Safety is part of the design</p>
+            <h2 id="safety-title">A test environment that cannot call production.</h2>
+            <p>
+              Replay stays in your process or CI runner. Write-classified tools must resolve to a
+              fake; if a real implementation is reachable, the replay fails closed.
+            </p>
+            <Link to="/overview" className={styles.textLink}>
+              See the console <ArrowIcon />
+            </Link>
+          </div>
+          <div className={styles.boundary} aria-label="Execution boundary">
+            <div className={styles.boundaryColumn}>
+              <span className={styles.boundaryLabel}>Your process / CI</span>
+              <div className={styles.boundaryNode}>
+                <span className={styles.nodeSymbol}>01</span>
+                <span>Agent under test</span>
+              </div>
+              <div className={styles.boundaryNode}>
+                <span className={styles.nodeSymbol}>02</span>
+                <span>Fake tool world</span>
+              </div>
+              <div className={styles.boundaryNote}>
+                <span className={styles.safeDot} aria-hidden="true" />
+                Replay executes here
+              </div>
+            </div>
+            <div className={styles.boundaryDivider} aria-hidden="true">
+              <span>trace evidence only</span>
+              <span className={styles.dividerLine} />
+            </div>
+            <div className={styles.boundaryColumn}>
+              <span className={styles.boundaryLabel}>Blackvariant server</span>
+              <div className={styles.serverNode}>
+                <span className={styles.nodeSymbol}>03</span>
+                <span>Validate · store · analyze</span>
+              </div>
+              <p className={styles.serverNote}>
+                The server never imports or executes your agent code.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          className={styles.engineering}
+          id="engineering"
+          aria-labelledby="engineering-title"
+        >
+          <div className={styles.engineeringHead}>
+            <p className={styles.eyebrow}>The engineering behind the product</p>
+            <h2 id="engineering-title">Thoughtful systems, end to end.</h2>
+          </div>
+          <div className={styles.engineeringGrid}>
+            <article>
+              <span className={styles.engineeringIndex}>01 / Reliability</span>
+              <h3>Verdicts with statistical context</h3>
+              <p>
+                Repeated scenario runs distinguish regressions from noise; flaky baselines are
+                quarantined instead of treated as release blockers.
+              </p>
+            </article>
+            <article>
+              <span className={styles.engineeringIndex}>02 / Security</span>
+              <h3>Built around clear boundaries</h3>
+              <p>
+                Redacted traces, role-based access, hashed API keys, CSRF-protected sessions, and
+                encrypted provider secrets.
+              </p>
+            </article>
+            <article>
+              <span className={styles.engineeringIndex}>03 / Delivery</span>
+              <h3>Useful from laptop to CI</h3>
+              <p>
+                A Python CLI, typed API, PostgreSQL-backed service, and React console work together
+                as one release-confidence workflow.
+              </p>
+            </article>
+          </div>
+          <div className={styles.skillLine}>
+            <span>Engineering skills</span>
+            <ul>
+              <li>API design</li>
+              <li>Database modeling</li>
+              <li>RBAC</li>
+              <li>Security controls</li>
+              <li>Accessible UI</li>
+              <li>CI / CD</li>
+              <li>Statistical testing</li>
+              <li>Containerization</li>
+            </ul>
+          </div>
+        </section>
+
+        <section className={styles.finalCta} aria-labelledby="final-title">
+          <div>
+            <p className={styles.eyebrow}>Make the next change with confidence</p>
+            <h2 id="final-title">See the evidence for yourself.</h2>
+            <p>Create a private workspace or explore the source on GitHub.</p>
+          </div>
+          <div className={styles.finalActions}>
+            <Link to="/signup" className={styles.primaryButton}>
+              Get started <ArrowIcon />
+            </Link>
+            <a
+              href="https://github.com/lakshysingh156/BlackVariant"
+              target="_blank"
+              rel="noreferrer"
+              className={styles.secondaryButton}
+            >
+              Read the source <span aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </section>
+      </main>
+
+      <footer className={styles.footer}>
+        <Link to="/" className={styles.brand} aria-label="Blackvariant home">
+          <Wordmark />
+        </Link>
+        <p>Deterministic replay and regression testing for AI agents.</p>
+        <div className={styles.footerLinks}>
+          <a href="https://github.com/lakshysingh156/BlackVariant" target="_blank" rel="noreferrer">
+            GitHub
+          </a>
+          <a
+            href="https://github.com/lakshysingh156/BlackVariant/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Security
+          </a>
+          <Link to="/login">Console sign in</Link>
+        </div>
+      </footer>
+    </div>
+  );
+}

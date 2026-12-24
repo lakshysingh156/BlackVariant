@@ -2,6 +2,11 @@
   display: inline-flex;
   flex: none;
   color: var(--bv-fg);
+  transition: transform var(--bv-duration-base) var(--bv-ease-out);
+}
+
+.wordmark:hover .mark {
+  transform: translateY(-1px);
 }
 
 .wordmark {

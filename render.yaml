@@ -30,21 +30,23 @@ services:
           property: connectionString
       - key: BV_ENCRYPTION_KEY
         generateValue: true
-      # Seeds the public workspace on first boot. Override or unset
-      # BV_DEMO_PASSWORD in the Render dashboard to disable seeding.
-      - key: BV_DEMO_EMAIL
-        value: viewer@blackvariant.dev
-      - key: BV_DEMO_PASSWORD
-        value: blackvariant-readonly
-      - key: BV_DEMO_ROLE
-        value: viewer
-      # Anonymous visitors can read the public workspace without signing in.
-      # Clear or remove this variable in the Render dashboard to require login.
-      - key: BV_PUBLIC_READ_PROJECT_SLUG
-        value: blackvariant
       # Run an in-process retention purge at boot and daily while awake.
       - key: BV_RETENTION_INTERVAL_SECONDS
         value: "86400"
+      - key: BV_ALLOW_OAUTH_SIGNUP
+        value: "true"
+      - key: BV_GOOGLE_OAUTH_CLIENT_ID
+        sync: false
+      - key: BV_GOOGLE_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: BV_GOOGLE_OAUTH_REDIRECT_URI
+        sync: false
+      - key: BV_GITHUB_OAUTH_CLIENT_ID
+        sync: false
+      - key: BV_GITHUB_OAUTH_CLIENT_SECRET
+        sync: false
+      - key: BV_GITHUB_OAUTH_REDIRECT_URI
+        sync: false
 
   - type: keyvalue
     name: blackvariant-kv

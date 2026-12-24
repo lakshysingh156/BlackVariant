@@ -40,7 +40,7 @@
 
 .title {
   margin: 0;
-  font-size: 28px;
+  font-size: clamp(26px, 2.2vw, 30px);
   font-weight: var(--bv-weight-semibold);
   line-height: var(--bv-leading-tight);
   letter-spacing: -0.03em;
@@ -121,7 +121,7 @@
 
 .statGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
   gap: var(--bv-space-3);
 }
 
@@ -130,7 +130,7 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  padding: 14px var(--bv-space-4);
+  padding: 16px var(--bv-space-4);
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
@@ -148,7 +148,7 @@
 
 .statValue {
   color: var(--bv-fg);
-  font-size: 24px;
+  font-size: 26px;
   font-weight: var(--bv-weight-semibold);
   line-height: 1.1;
   letter-spacing: -0.025em;
@@ -224,7 +224,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--bv-space-2);
-  padding: var(--bv-space-12) var(--bv-space-6);
+  padding: clamp(var(--bv-space-8), 7vw, var(--bv-space-12)) var(--bv-space-6);
   overflow: hidden;
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
@@ -362,6 +362,22 @@
   max-width: 200px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.outcomeCell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 132px;
+}
+
+.outcomeCounts {
+  color: var(--bv-muted);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

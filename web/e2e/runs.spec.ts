@@ -173,8 +173,8 @@ test("signs in with email and password and returns to sign-in after sign out", a
       }
       return;
     }
-    if (url.pathname === "/v1/auth/public") {
-      await fulfillJson(route, { enabled: false, project: null, role: "viewer" });
+    if (url.pathname === "/v1/auth/providers") {
+      await fulfillJson(route, { google: false, github: false });
       return;
     }
     if (url.pathname === "/v1/auth/login" && request.method() === "POST") {
@@ -223,58 +223,6 @@ test("signs in with email and password and returns to sign-in after sign out", a
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in to Blackvariant" })).toBeVisible();
   await expect(page.getByText("Your session ended. Sign in again to continue.")).toHaveCount(0);
-  const unexpectedErrors = errors.filter((message) => !message.includes("401 (Unauthorized)"));
-  expect(unexpectedErrors).toEqual([]);
-});
-
-test("browses the public project read-only without an account", async ({ page }) => {
-  const errors = collectErrors(page);
-  const seenRunsHeaders: Record<string, string | undefined>[] = [];
-
-  await page.route("**/v1/auth/**", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/v1/auth/me") {
-      await fulfillJson(route, problem(401, "Unauthorized", "Authentication required."), 401);
-      return;
-    }
-    if (url.pathname === "/v1/auth/public") {
-      await fulfillJson(route, {
-        enabled: true,
-        project: {
-          project_id: PROJECT_ID,
-          name: "Refund agent",
-          slug: "demo",
-          role: "viewer",
-        },
-        role: "viewer",
-      });
-      return;
-    }
-    await fulfillJson(route, problem(404, "Not Found", "Unknown auth route."), 404);
-  });
-  await page.route("**/v1/runs**", async (route) => {
-    const request = route.request();
-    seenRunsHeaders.push(request.headers());
-    await fulfillJson(route, { items: [regressionSummary], next_cursor: null });
-  });
-
-  await page.goto("/runs");
-  await expect(page.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
-  await expect(page.getByRole("row", { name: /refund-agent regression/ })).toBeVisible();
-  await expect(page.getByText("Read-only preview")).toBeVisible();
-  await expect(page.getByText("Sign in to edit")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign out" })).toHaveCount(0);
-  expect(seenRunsHeaders.length).toBeGreaterThanOrEqual(1);
-  expect(seenRunsHeaders.every((headers) => headers["x-bv-project-id"] === PROJECT_ID)).toBe(true);
-  expect(seenRunsHeaders.every((headers) => headers["authorization"] === undefined)).toBe(true);
-  expect(await page.evaluate(() => window.sessionStorage.length)).toBe(0);
-
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Sign in to Blackvariant" })).toBeVisible();
-  await page.getByRole("button", { name: "Browse Refund agent read-only" }).click();
-  await expect(page.getByRole("heading", { name: "Runs", level: 1 })).toBeVisible();
-  await expect(page.getByRole("row", { name: /refund-agent regression/ })).toBeVisible();
-
   const unexpectedErrors = errors.filter((message) => !message.includes("401 (Unauthorized)"));
   expect(unexpectedErrors).toEqual([]);
 });

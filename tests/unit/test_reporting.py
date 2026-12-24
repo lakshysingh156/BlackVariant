@@ -126,7 +126,7 @@ def test_markdown_report_contains_verdict_counts_table_and_link() -> None:
     )
     markdown = render_markdown(suite)
     assert markdown.startswith("## Blackvariant regression report\n")
-    assert "**Verdict: REGRESSION** — 2 scenarios: 1 regression, 1 pass." in markdown
+    assert "**Verdict: REGRESSION** - 2 scenarios: 1 regression, 1 pass." in markdown
     assert "- **Candidate:** prompt-v2" in markdown
     assert "- **Run:** PR 42" in markdown
     assert "- **Run link:** [Open run in Blackvariant](<https://bv.example/runs/run-1>)" in markdown
@@ -169,7 +169,7 @@ def test_markdown_labels_flaky_quarantined_and_improved() -> None:
     flaky = _comparison("Flaky", baseline_passed=1, candidate_passed=1, baseline_total=2)
     improved = _comparison("Fixed", baseline_passed=0, candidate_passed=2)
     markdown = render_markdown(_suite(flaky, improved, run_url=None))
-    assert "**Verdict: FLAKY** — 2 scenarios: 1 flaky, 1 improved." in markdown
+    assert "**Verdict: FLAKY** - 2 scenarios: 1 flaky, 1 improved." in markdown
     assert "| Flaky | **FLAKY (quarantined)** |" in markdown
     assert "| Fixed | **IMPROVED** |" in markdown
     assert "- **Run:** local only (not uploaded)" in markdown

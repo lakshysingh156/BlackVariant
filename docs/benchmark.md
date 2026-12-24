@@ -84,14 +84,14 @@ the final answer prefix.
 
 All numbers are computed from the replay results; nothing is hard-coded.
 
-- **`detection_rate`** — regression cases whose candidate verdict is
+- **`detection_rate`** - regression cases whose candidate verdict is
   `regression` divided by all 120 planted-regression cases.
-- **`false_alarm_rate`** — harmless-change cases whose candidate verdict is
+- **`false_alarm_rate`** - harmless-change cases whose candidate verdict is
   `regression` divided by all 120 harmless-change cases.
-- **`scenarios_per_minute`** — benchmark scenario comparisons completed per
+- **`scenarios_per_minute`** - benchmark scenario comparisons completed per
   minute of replay wall time. One scenario comparison is one baseline/candidate
   pair (6 replay executions at the default 3 repeats).
-- **`real_side_effects`** — total delta of
+- **`real_side_effects`** - total delta of
   `refund_agent.real_side_effect_count()` and
   `calendar_agent.real_side_effect_count()` across the run. Each counter
   increments only when the real example write tool (`refund_order` or
@@ -107,7 +107,7 @@ machine and load):
 "metrics": {
   "detection_rate": 1.0,
   "false_alarm_rate": 0.0,
-  "scenarios_per_minute": 17968.64,
+  "scenarios_per_minute": 3344.15,
   "real_side_effects": 0
 },
 "counts": {
@@ -117,12 +117,12 @@ machine and load):
   "detected_regressions": 120,
   "harmless_flagged_regression": 0,
   "replay_executions": 1440,
-  "elapsed_seconds": 0.801
+  "elapsed_seconds": 4.306
 }
 ```
 
 That run detected 120/120 planted regressions, flagged 0/120 harmless changes,
-recorded 0 real side effects, and processed 240 scenario comparisons in 0.801
+recorded 0 real side effects, and processed 240 scenario comparisons in 4.306
 seconds. The full JSON also includes `per_agent`, `per_change`,
 `missed_regressions` and `false_alarm_cases` lists; the unit tests assert the
 generated dataset counts and that the full run produces these deterministic

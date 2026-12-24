@@ -50,7 +50,6 @@ export const TEST_SESSION: AuthSession = {
   projects: [TEST_PROJECT],
   activeProjectId: PROJECT_ID,
   csrfToken: TEST_CSRF_TOKEN,
-  guest: false,
 };
 
 export function makeAuthSession(overrides: Partial<AuthSession> = {}): AuthSession {

@@ -286,7 +286,7 @@ function GeneralTab({
         <form className={styles.formRow} onSubmit={handleRetentionSubmit} noValidate>
           <Field
             label="Retention days"
-            hint="1–3650 days. Leave empty to inherit the server default."
+            hint="1-3650 days. Leave empty to inherit the server default."
             error={retentionError ?? undefined}
           >
             {({ id, describedBy, invalid }) => (
@@ -601,7 +601,7 @@ function SpendTab({
             </Field>
             <Field
               label="Max concurrent runs"
-              hint="1–1000. Leave empty to inherit the server default."
+              hint="1-1000. Leave empty to inherit the server default."
               error={fieldErrors.concurrency}
             >
               {({ id, describedBy, invalid }) => (
@@ -1203,14 +1203,14 @@ function auditActor(event: AuditEvent): string {
 }
 
 function auditTarget(event: AuditEvent): string {
-  if (!event.target_type && !event.target_id) return "—";
+  if (!event.target_type && !event.target_id) return "-";
   const id = event.target_id
     ? event.target_id.length > 16
       ? shortId(event.target_id)
       : event.target_id
     : null;
   if (event.target_type && id) return `${event.target_type} · ${id}`;
-  return event.target_type ?? id ?? "—";
+  return event.target_type ?? id ?? "-";
 }
 
 function AuditTab() {
@@ -1332,7 +1332,7 @@ function AuditTab() {
                   const timestamp = formatTimestampParts(event.created_at);
                   const metadataKeys = Object.keys(event.metadata);
                   const metadataText =
-                    metadataKeys.length === 0 ? "—" : JSON.stringify(event.metadata);
+                    metadataKeys.length === 0 ? "-" : JSON.stringify(event.metadata);
                   return (
                     <Tr key={event.id}>
                       <Td>

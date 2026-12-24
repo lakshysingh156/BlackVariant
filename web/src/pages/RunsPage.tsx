@@ -37,13 +37,6 @@ function errorDetail(error: unknown): string {
   return "Something went wrong while loading runs. Retry in a moment.";
 }
 
-function countClass(count: number, tone: "danger" | "warning" | "accent"): string {
-  if (count === 0) return cx(shared.countZero);
-  if (tone === "danger") return cx(shared.countDanger);
-  if (tone === "warning") return cx(shared.countWarning);
-  return cx(shared.countAccent);
-}
-
 export default function RunsPage() {
   const [filter, setFilter] = useState<VerdictFilter>("all");
   const [order, setOrder] = useState<SortOrder>("newest");
@@ -251,10 +244,7 @@ export default function RunsPage() {
                   <Th>Verdict</Th>
                   <Th>Candidate</Th>
                   <Th align="right">Scenarios</Th>
-                  <Th align="right">Pass</Th>
-                  <Th align="right">Regression</Th>
-                  <Th align="right">Flaky</Th>
-                  <Th align="right">Improved</Th>
+                  <Th>Outcome mix</Th>
                   <Th>Created</Th>
                 </Tr>
               </THead>
@@ -272,17 +262,7 @@ export default function RunsPage() {
                         </div>
                       </Td>
                       <Td>
-                        <div className={shared.cellStack}>
-                          <VerdictBadge verdict={run.verdict} />
-                          <VerdictDistributionBar
-                            pass={run.pass_count}
-                            regression={run.regression_count}
-                            flaky={run.flaky_count}
-                            improved={run.improved_count}
-                            width={76}
-                            height={5}
-                          />
-                        </div>
+                        <VerdictBadge verdict={run.verdict} />
                       </Td>
                       <Td>
                         <span className={shared.candidateName} title={run.candidate.name}>
@@ -292,25 +272,25 @@ export default function RunsPage() {
                       <Td align="right" numeric>
                         {run.scenario_count}
                       </Td>
-                      <Td align="right" numeric>
-                        <span className={run.pass_count === 0 ? cx(shared.countZero) : undefined}>
-                          {run.pass_count}
-                        </span>
-                      </Td>
-                      <Td align="right" numeric>
-                        <span className={countClass(run.regression_count, "danger")}>
-                          {run.regression_count}
-                        </span>
-                      </Td>
-                      <Td align="right" numeric>
-                        <span className={countClass(run.flaky_count, "warning")}>
-                          {run.flaky_count}
-                        </span>
-                      </Td>
-                      <Td align="right" numeric>
-                        <span className={countClass(run.improved_count, "accent")}>
-                          {run.improved_count}
-                        </span>
+                      <Td>
+                        <div
+                          className={shared.outcomeCell}
+                          role="group"
+                          aria-label={`${run.pass_count} pass, ${run.regression_count} regression, ${run.flaky_count} flaky, ${run.improved_count} improved`}
+                        >
+                          <VerdictDistributionBar
+                            pass={run.pass_count}
+                            regression={run.regression_count}
+                            flaky={run.flaky_count}
+                            improved={run.improved_count}
+                            width={104}
+                            height={5}
+                          />
+                          <span className={shared.outcomeCounts}>
+                            {run.pass_count} pass · {run.regression_count} reg · {run.flaky_count}{" "}
+                            flaky · {run.improved_count} improved
+                          </span>
+                        </div>
                       </Td>
                       <Td>
                         <div className={shared.cellStack}>

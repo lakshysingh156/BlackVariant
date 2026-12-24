@@ -1,8 +1,8 @@
 # CI, GitHub Action, PR comments and reports
 
-Milestone 5 adds `bv ci` for replaying a suite of scenarios as one run, Markdown,
-JUnit XML and CSV writers, a JSON suite report, PR comment upsert and a composite
-GitHub Action. Stored runs can also be exported as CSV from the API and console.
+`bv ci` replays a suite of scenarios as one run and provides Markdown, JUnit XML
+and CSV writers, a JSON suite report, PR comment upsert and a composite GitHub
+Action. Stored runs can also be exported as CSV from the API and console.
 Decisions are in ADR 0011.
 
 The server still never executes agent code. `bv ci` runs locally or in a CI
@@ -181,7 +181,7 @@ Options and environment fallbacks:
 
 | Option | Environment | Notes |
 |---|---|---|
-| `--post-pr-comment` | — | Required to post or update a comment |
+| `--post-pr-comment` | - | Required to post or update a comment |
 | `--github-token` | `GITHUB_TOKEN` | Prefer the environment so the token is not in argv |
 | `--github-repository` | `GITHUB_REPOSITORY` | `owner/name` |
 | `--pr-number` | `BV_PR_NUMBER` | Pull request number (>= 1) |
@@ -286,15 +286,14 @@ Implementation details:
   creation; the CLI reports a warning and the job result still follows the
   replay verdict and upload status.
 
-## Not in Milestone 5
+## Current boundaries
 
-- The composite action is validated locally (manifest test plus running the
-  same `uv run --with <action path> bv --help` command and CLI flows). It has
-  not yet been exercised on a GitHub-hosted runner or used to comment on a live
-  pull request; do not claim a live Action run until one is observed.
+- The composite action has manifest and local CLI coverage. This repository
+  has not used it to post a live pull-request comment; comment creation depends
+  on the consuming workflow granting `pull-requests: write`.
 - No GitHub Checks API annotations, SARIF upload, commit status API, inline
   review comments or artifact upload inside the action (use your own workflow
   `upload-artifact` step as above).
 - Replay is still local and deterministic against fakes/recorded calls; no LLM
   provider adapters, judge checks, worker queue, retention or auth changes are
-  part of M5.
+  part of the CI runner.

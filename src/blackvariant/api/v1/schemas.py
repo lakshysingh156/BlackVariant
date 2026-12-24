@@ -304,10 +304,10 @@ class AuthMeResponse(BaseModel):
     csrf_token: str
 
 
-class PublicContextResponse(BaseModel):
-    enabled: bool
-    project: ProjectAccessOut | None
-    role: RoleOut
+class OAuthProvidersResponse(BaseModel):
+    google: bool
+    github: bool
+    signup_enabled: bool
 
 
 class LoginRequest(BaseModel):

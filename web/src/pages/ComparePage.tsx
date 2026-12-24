@@ -55,7 +55,7 @@ function pickCandidateRepeat(items: readonly RunItemDetail[]): number | null {
 
 function CheckResult({ check }: { check: RepeatCheck | null }) {
   if (!check) {
-    return <span className={styles.checkMissing}>—</span>;
+    return <span className={styles.checkMissing}>-</span>;
   }
   return (
     <Badge tone={check.passed ? "success" : "danger"} dot>
@@ -537,7 +537,7 @@ function CompareView({
                     className={styles.selectorTrigger}
                     aria-label="Select baseline repeat"
                   >
-                    Repeat {selectedBaseline ?? "—"} ·{" "}
+                    Repeat {selectedBaseline ?? "-"} ·{" "}
                     {baselineItem ? (baselineItem.passed ? "Passed" : "Failed") : "No data"}
                   </DropdownTrigger>
                 }
@@ -564,7 +564,7 @@ function CompareView({
                     className={styles.selectorTrigger}
                     aria-label="Select candidate repeat"
                   >
-                    Repeat {selectedCandidate ?? "—"} ·{" "}
+                    Repeat {selectedCandidate ?? "-"} ·{" "}
                     {candidateItem ? (candidateItem.passed ? "Passed" : "Failed") : "No data"}
                   </DropdownTrigger>
                 }
@@ -616,7 +616,7 @@ function CompareView({
                 const typeLabel =
                   leftType && rightType && leftType !== rightType
                     ? `${leftType} → ${rightType}`
-                    : (rightType ?? leftType ?? "—");
+                    : (rightType ?? leftType ?? "-");
                 return (
                   <Tr key={row.index}>
                     <Td align="right" numeric>
@@ -633,12 +633,12 @@ function CompareView({
                     </Td>
                     <Td>
                       <div className={styles.checkDetail}>
-                        {row.baseline ? row.baseline.detail || "No detail recorded." : "—"}
+                        {row.baseline ? row.baseline.detail || "No detail recorded." : "-"}
                       </div>
                     </Td>
                     <Td>
                       <div className={styles.checkDetail}>
-                        {row.candidate ? row.candidate.detail || "No detail recorded." : "—"}
+                        {row.candidate ? row.candidate.detail || "No detail recorded." : "-"}
                       </div>
                     </Td>
                   </Tr>

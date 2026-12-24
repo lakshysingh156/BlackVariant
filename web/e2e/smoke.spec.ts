@@ -17,7 +17,7 @@ test("design language sheet renders in both themes without console errors", asyn
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   const darkBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(darkBg).toBe("rgb(16, 16, 18)");
+  expect(darkBg).toBe("rgb(9, 9, 11)");
 
   await page.screenshot({ path: "test-results/design-dark.png", fullPage: true });
 

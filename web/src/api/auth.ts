@@ -1,5 +1,13 @@
 import { requestJson } from "./client";
-import type { AuthMeResponse, LogoutResponse, PublicContextResponse } from "./types";
+import type { AuthMeResponse, LogoutResponse, OAuthProvidersResponse } from "./types";
+
+export function fetchOAuthProviders(signal?: AbortSignal): Promise<OAuthProvidersResponse> {
+  return requestJson<OAuthProvidersResponse>("/v1/auth/providers", {
+    authenticated: false,
+    projectId: null,
+    signal,
+  });
+}
 
 export function signInWithPassword(
   email: string,
@@ -22,14 +30,6 @@ export function fetchSession(
   return requestJson<AuthMeResponse>("/v1/auth/me", {
     authenticated: false,
     projectId: projectId ?? null,
-    signal,
-  });
-}
-
-export function fetchPublicContext(signal?: AbortSignal): Promise<PublicContextResponse> {
-  return requestJson<PublicContextResponse>("/v1/auth/public", {
-    authenticated: false,
-    projectId: null,
     signal,
   });
 }

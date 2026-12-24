@@ -123,9 +123,9 @@ def test_security_defaults_and_secure_cookie_scheme() -> None:
     assert development.audit_retention_days == 365
     assert development.max_concurrent_runs == 8
     assert development.trust_proxy_headers is False
-    assert development.public_read_project_slug is None
-    assert development.public_read_rate_limit == 300
-    assert development.public_read_rate_window_seconds == 60
+    assert development.oauth_enabled("google") is False
+    assert development.oauth_enabled("github") is False
+    assert development.allow_oauth_signup is False
     assert development.encryption_key is None
     assert development.encryption_key_bytes() is None
     assert development.secure_cookies is False
@@ -213,32 +213,58 @@ def test_security_limits_reject_out_of_range_values(overrides: dict[str, object]
         _base_settings(**overrides)
 
 
-def test_public_read_slug_normalizes_blank_and_lowercase() -> None:
-    assert _base_settings(public_read_project_slug="").public_read_project_slug is None
-    assert _base_settings(public_read_project_slug="   ").public_read_project_slug is None
-    assert _base_settings(public_read_project_slug="  Demo-Project ").public_read_project_slug == (
-        "demo-project"
+def test_oauth_configuration_rejects_partial_or_wrong_provider_settings() -> None:
+    with pytest.raises(ValidationError):
+        _base_settings(google_oauth_client_id="client-id")
+    with pytest.raises(ValidationError):
+        _base_settings(
+            github_oauth_client_id="client-id",
+            github_oauth_client_secret="secret",
+            github_oauth_redirect_uri="https://console.example.com/v1/auth/oauth/google/callback",
+        )
+    with pytest.raises(ValidationError):
+        _base_settings(
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="secret",
+            google_oauth_redirect_uri=(
+                "https://console.example.com:not-a-port/v1/auth/oauth/google/callback"
+            ),
+        )
+
+
+def test_oauth_configuration_accepts_exact_https_callback_and_local_development() -> None:
+    production = _base_settings(
+        environment="production",
+        google_oauth_client_id="client-id",
+        google_oauth_client_secret="secret",
+        google_oauth_redirect_uri="https://console.example.com/v1/auth/oauth/google/callback",
     )
+    assert production.oauth_enabled("google")
+    assert production.oauth_enabled("github") is False
+
+    development = _base_settings(
+        github_oauth_client_id="client-id",
+        github_oauth_client_secret="secret",
+        github_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/github/callback",
+    )
+    assert development.oauth_enabled("github")
 
 
 @pytest.mark.parametrize(
-    "slug",
-    ["ab", "UPPER CASE", "bad_slug", "-leading", "trailing-", "a" * 61, "bad/slash", "em—dash"],
-)
-def test_public_read_slug_rejects_invalid_values(slug: str) -> None:
-    with pytest.raises(ValidationError, match=r"project slug|3-60"):
-        _base_settings(public_read_project_slug=slug)
-
-
-@pytest.mark.parametrize(
-    "overrides",
+    "redirect_uri",
     [
-        {"public_read_rate_limit": 0},
-        {"public_read_rate_limit": 100001},
-        {"public_read_rate_window_seconds": 0},
-        {"public_read_rate_window_seconds": 3601},
+        "http://console.example.com/v1/auth/oauth/google/callback",
+        "https://console.example.com/v1/auth/oauth/github/callback",
+        "https://console.example.com/v1/auth/oauth/google/callback?next=/",
     ],
 )
-def test_public_read_limits_reject_out_of_range_values(overrides: dict[str, object]) -> None:
+def test_oauth_redirect_uri_rejects_insecure_or_unexpected_callback(
+    redirect_uri: str,
+) -> None:
     with pytest.raises(ValidationError):
-        _base_settings(**overrides)
+        _base_settings(
+            environment="production",
+            google_oauth_client_id="client-id",
+            google_oauth_client_secret="secret",
+            google_oauth_redirect_uri=redirect_uri,
+        )

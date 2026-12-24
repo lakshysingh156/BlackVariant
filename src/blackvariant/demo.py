@@ -83,7 +83,7 @@ class _DemoRunSpec:
 _DEMO_RUNS = (
     _DemoRunSpec(
         key="demo-seed-run-1",
-        name="Baseline — refund + calendar",
+        name="Baseline - refund + calendar",
         candidate="scripted-v1",
         description="Baseline suite for the example refund and calendar agents.",
         days_ago=14,
@@ -91,7 +91,7 @@ _DEMO_RUNS = (
     ),
     _DemoRunSpec(
         key="demo-seed-run-2",
-        name="Candidate — stricter refund prompt",
+        name="Candidate - stricter refund prompt",
         candidate="refund-prompt-v2",
         description="Proposed refund prompt that breaks the ORD-1001 refund flow.",
         days_ago=10,
@@ -99,7 +99,7 @@ _DEMO_RUNS = (
     ),
     _DemoRunSpec(
         key="demo-seed-run-3",
-        name="Candidate — refund prompt v2.1",
+        name="Candidate - refund prompt v2.1",
         candidate="refund-prompt-v2.1",
         description="Follow-up prompt that restores the ORD-1001 refund flow.",
         days_ago=7,
@@ -107,7 +107,7 @@ _DEMO_RUNS = (
     ),
     _DemoRunSpec(
         key="demo-seed-run-4",
-        name="Candidate — calendar slot ranker",
+        name="Candidate - calendar slot ranker",
         candidate="calendar-ranker-v2",
         description="Model temperature bump that misbooks Dr. Rao on unavailable dates.",
         days_ago=4,
@@ -115,7 +115,7 @@ _DEMO_RUNS = (
     ),
     _DemoRunSpec(
         key="demo-seed-run-5",
-        name="Candidate — idempotency guard",
+        name="Candidate - idempotency guard",
         candidate="refund-guard-v3",
         description="Adds duplicate-refund guard while preserving ORD-1001 and ORD-1003.",
         days_ago=2,
@@ -123,7 +123,7 @@ _DEMO_RUNS = (
     ),
     _DemoRunSpec(
         key="demo-seed-run-6",
-        name="Release — v1.4.0-rc1",
+        name="Release - v1.4.0-rc1",
         candidate="release-v1.4.0-rc1",
         description="Full pre-release regression gate across refund and calendar suites.",
         days_ago=1,

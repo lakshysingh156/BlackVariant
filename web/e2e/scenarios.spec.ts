@@ -400,6 +400,8 @@ test("creates and versions a scenario, then inspects compare and trend screens",
 
   await page.goto("/scenarios");
   const skipLink = page.getByRole("link", { name: "Skip to content" });
+  await expect(page.getByRole("heading", { name: "Scenarios", level: 1 })).toBeVisible();
+  await expect(skipLink).toBeAttached();
   await expect(skipLink).not.toBeInViewport();
   await page.keyboard.press("Tab");
   await expect(skipLink).toBeFocused();

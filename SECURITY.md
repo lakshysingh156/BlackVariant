@@ -1,10 +1,8 @@
 # Security policy and threat model
 
 Blackvariant replays recorded AI agent runs. Traces, scenarios and run
-payloads are attacker-controlled data. The repository's current milestone is
-Milestones 0-8 plus client-side provider adapters and console/CLI
-enhancements. This document lists the threats we design against, the controls
-for each, and honestly marks what is implemented today versus planned.
+payloads are attacker-controlled data. This document describes the current
+security controls and explicitly calls out operational limitations.
 
 Report vulnerabilities privately to the maintainers through GitHub security
 advisories on this repository. Do not open a public issue for a vulnerability.
@@ -24,17 +22,17 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 
 ## Threats and controls
 
-| # | Threat | Controls | Status |
-|---|---|---|---|
-| 1 | Malicious traces, scenarios and run payloads | Strict Pydantic validation with `extra="forbid"`; byte, JSON-depth, count and string limits; never `eval`, `exec` or `pickle`; UI renders data as text through React, never as HTML | Done M1: strict trace schema, 256 KiB cap, depth 32, 200 steps. Done M2: scenario YAML safe loader (no anchors/aliases, core booleans, 128 KiB / 20k-node / depth-32 caps), strict scenario schema, regex compiled at validation, Python predicates stored as strings and never resolved server-side. Done M3: strict run schema, 2 MiB cap, depth 32, max 50 scenarios / 20 repeats / 100 checks / 200 flags / 200 steps per repeat / 5,000 total steps; server recomputes verdicts; UI uses React text rendering only (no `dangerouslySetInnerHTML` or `innerHTML`). Done M5: Markdown reports escape HTML entities and Markdown special characters and only embed clean `http(s)` links; JUnit XML sanitizes control characters and escapes text; PR comments are plain Markdown bodies |
-| 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace/scenario/run content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies. Done M3: run payloads and verdict reasons are never logged; access logs contain ids/paths only. Done M7: configurable per-project/default retention purge deletes expired traces and runs and records an audit count; provider secrets are encrypted at rest and never logged or returned |
-| 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log; console uses short-lived server-side sessions instead of storing keys | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope. Done M3: console sent the key only in an `Authorization` header to same-origin `/v1` and kept it in `sessionStorage` for the tab. Done M5: the GitHub Action passes `BV_API_KEY` via the environment, never argv; PR comment token lives in `GITHUB_TOKEN`/env, is sent only in the `Authorization` header to the configured HTTPS GitHub API URL, and is never echoed in errors, reports or JSON. Done M7: the console no longer stores API keys and uses HttpOnly session cookies (API keys remain for CI/CLI); authenticated writes share a Redis per-project rate limit; key revocation, run upload, scenario writes and project changes emit audit events |
-| 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1 (traces/keys), M2 (scenarios/versions/from-trace), M3 (runs, verdict rows, scenario resolution, idempotency keys) and M4 (comparison evidence starts from the project's run; scenario trends and project trends join through runs; foreign scenario/run ids get 404). Done M7: cookie sessions with role checks (viewer/member/owner), project membership resolution via `X-BV-Project-ID`, CSRF tokens on unsafe cookie requests, argon2id passwords and Redis login rate limits; integration tests cover role boundaries and foreign projects |
-| 5 | Prompt injection in traced content | Judge and replay calls treat content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | The server makes no judge or provider calls. Client-side provider adapters record returned content as data; when LLM judges are added (later/v1.5), content is passed as data and never as instructions |
-| 6 | Runaway LLM spend | Max repeats and bounded payloads; per-run and per-project token and cost budgets, timeout, concurrency caps, project kill switch | Done M3: repeats bounded 1-20, at most 50 scenarios and 5,000 steps per run, synchronous in-request work bounded by the 2 MiB cap. Done M7: owner-configurable per-run and monthly cost budgets, project kill switch and per-project concurrency leases enforced at `POST /v1/runs`; budgets use client-reported replay `cost_usd` from the local replay/provider-capable client; the server makes no provider calls. Still absent: server-side timeouts, worker queue and real provider invoice accounting |
-| 7 | Malicious content in the console | Text-only rendering, no raw HTML, strict TypeScript, strict CORS/same-origin proxy, CSP | Done M3: React escapes all API fields (scenario names, candidate names, reasons, error details); no HTML injection sinks exist; UI served same-origin and API called via relative `/v1` so no cross-origin CORS is opened. Done M5: generated Markdown escapes untrusted text and restricts link targets, so comment bodies and reports cannot inject HTML or arbitrary Markdown links. Done M7: login sessions with CSRF, CSP on API, docs and console responses (through Caddy), strict credentialed CORS allowlist and `Cache-Control: no-store` on `/v1/*`; console CSP allows `style-src 'self' 'unsafe-inline'` for inline style attributes |
+| # | Threat | Current controls |
+|---|---|---|
+| 1 | Malicious traces, scenarios and run payloads | Strict Pydantic validation, safe YAML parsing, bounded payloads, server-recomputed verdicts, no `eval`/`exec`/`pickle`, React text rendering and escaped Markdown/JUnit reports. |
+| 2 | Leaked secrets in traces | SDK and log redaction, no raw payload logging, retention controls, and AES-256-GCM encryption for stored provider secrets. |
+| 3 | Compromised API key | Project-scoped API keys are shown once, hashed at rest and revocable. Cookie sessions use HttpOnly/SameSite cookies, CSRF checks and short expirations. Writes and authentication are rate-limited and audited. |
+| 4 | Cross-project data access | Owner/member/viewer roles, project-scoped queries, session membership checks, CSRF protection and cross-project integration tests. |
+| 5 | Prompt injection in traced content | The server makes no judge or provider calls. Client-side adapters record model output as data; replay uses local fake tools. |
+| 6 | Runaway LLM spend | Repeats and payloads are bounded. Owners can set budgets, a kill switch and concurrency limits. Cost values are client-reported; server-side timeouts, worker queues and invoice metering are not provided. |
+| 7 | Malicious content in the console | Same-origin API calls, strict CSP and security headers, text-only rendering, typed UI and sanitized reports. |
 
-## Implemented in Milestone 0
+## Baseline controls
 
 - Request ids on every response; unhandled errors return RFC 7807 problem
   documents with no stack traces or internal messages.
@@ -50,7 +48,7 @@ advisories on this repository. Do not open a public issue for a vulnerability.
   uv, npm, GitHub Actions and docker-compose; CI runs `pip-audit`,
   `npm audit`, gitleaks and CodeQL.
 
-## Implemented in Milestone 1 (trace ingest)
+## Trace ingestion
 
 - Trace payloads are validated by strict Pydantic models (`extra="forbid"`);
   a body that tries to set `project_id` or other server-owned fields is
@@ -77,10 +75,7 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 - Trace content and request bodies are never logged; access logs contain only
   method, path, status, duration and request id.
 
-At Milestone 1, rate limiting on write endpoints was **not** implemented yet
-and there was no retention/deletion API. Both arrived in Milestone 7 below.
-
-## Implemented in Milestone 2 (scenarios, simulation and local replay)
+## Scenarios, simulation and local replay
 
 - Scenario YAML is untrusted input parsed by a `yaml.SafeLoader` subclass:
   anchors and aliases are rejected outright, YAML 1.1 boolean and timestamp
@@ -112,15 +107,14 @@ and there was no retention/deletion API. Both arrived in Milestone 7 below.
   `socket.socket.connect`/`connect_ex` and `socket.getaddrinfo` with guards
   that raise and record the address, then run both `run_scenario` and
   `compare_scenario` on the example refund scenario and require zero attempts.
-  A companion test proves the guard fails a real outbound attempt. No provider
-  adapters exist yet; when they are added they must be the only allowlisted
-  transport.
+  A   Companion test proves the guard fails a real outbound attempt. Provider
+  adapters are separate local transports and are not used by server-side replay.
 - Simulated fakes receive a deep copy of `initial_state` and each run gets a
   fresh fake; the agent never sees the original scenario state, and recorded
   results are deep-copied to callers.
 - Scenario payloads, YAML and replay steps are never logged by the API.
 
-## Implemented in Milestone 3 (repeats, verdicts, run uploads and console)
+## Repeats, verdicts, run uploads and console
 
 - **Run payloads are untrusted.** `POST /v1/runs` checks `Content-Length` and
   streams the body against a 2 MiB cap (413 `run-too-large`), parses JSON, rejects
@@ -164,13 +158,8 @@ and there was no retention/deletion API. Both arrived in Milestone 7 below.
   id) is rendered as React text nodes; the codebase contains no
   `dangerouslySetInnerHTML` or `innerHTML`. A design guard test keeps gradients,
   shadows, backdrop filters and blur out of the CSS.
-- **Known residual risk at Milestone 3 (superseded in Milestone 7):** because
-  the key lived in `sessionStorage`, a script injection on the console origin
-  could read it. Milestone 7 removed the browser-stored API key and moved the
-  console to HttpOnly session cookies with CSRF protection and CSP; see
-  "Implemented in Milestone 7" below. API keys still exist for CLI/CI use.
 
-## Implemented in Milestone 4 (scenario validation, comparison evidence, trends and editor)
+## Validation, comparison evidence, trends and editor
 
 - **A global request body cap backs every endpoint.** Middleware rejects any
   body over 4 MiB with 413 `request-too-large` before routing when
@@ -207,17 +196,13 @@ and there was no retention/deletion API. Both arrived in Milestone 7 below.
   argument leaves, expanded step payloads) are computed as data and rendered as
   React text nodes; no `dangerouslySetInnerHTML` or `innerHTML` exists. The CSS
   guard test still forbids gradients, shadows, backdrop filters and blur.
-- **Key handling was unchanged from M3 at Milestone 4.** The console kept the
-  project API key in `sessionStorage` for the tab and sent it only in the
-  `Authorization` header to same-origin `/v1`. Milestone 7 replaced this with
-  session login and HttpOnly cookies (below).
 
-## Implemented in Milestone 5 (CI, reports, PR comments and Action)
+## CI, reports, PR comments and Action
 
 - **No server trust boundary changed.** `bv ci` and the report renderers run in
   the user's CI process; no agent code, YAML, report or comment content is sent
   to the Blackvariant server beyond the same validated `POST /v1/runs` payload
-  as M3. The server gains no endpoint, no outbound request path and no
+  as the API run endpoint. The server gains no outbound request path and no
   migration.
 - **Report injection is neutralised.** Markdown and JUnit renderers treat
   scenario names, verdict reasons, candidate names, run names and upload errors
@@ -258,7 +243,7 @@ and there was no retention/deletion API. Both arrived in Milestone 7 below.
   tested. Comment creation depends on the workflow granting
   `pull-requests: write`.
 
-## Implemented in Milestone 6 (planted-regression benchmark)
+## Planted-regression benchmark
 
 - **No server trust boundary changed.** `bv benchmark` runs entirely in the
   local CLI process through the existing `compare_scenario` pipeline. It adds
@@ -281,20 +266,16 @@ and there was no retention/deletion API. Both arrived in Milestone 7 below.
   baseline repeat fails, so a benchmark result cannot silently count checks
   that do not pass on the unmodified agent. No new dependency was added.
 
-At Milestone 6, rate limiting on write endpoints, audit events, retention,
-spend controls, CSP and a strict CORS allowlist were not yet implemented. All
-of those landed in Milestone 7 below.
-
-## Implemented in Milestone 7 (accounts, console sessions, project controls and operations)
+## Accounts, console sessions, project controls and operations
 
 **Authentication and accounts**
 
-- Users are created only through the admin CLI (`bv users create`, reviewed
-  with `bv users list`). There is no public signup, invitation email,
-  self-service password reset or SSO. `bv users set-password` replaces the
-  argon2id hash and revokes every active session for that user. `bv members
-  add|set-role|remove` manages project memberships with owner/member/viewer
-  roles.
+- Users can be created through the admin CLI or through explicitly enabled
+  provider signup. OAuth signup requires a verified provider email and creates
+  one private project with the new user as owner. Owners manage further
+  memberships with `bv members add|set-role|remove`. There is no invitation
+  email, self-service password reset or SSO. `bv users set-password` replaces
+  the argon2id hash and revokes every active session for that user.
 - Passwords are hashed with argon2id (`time_cost=3`, `memory_cost=65536`,
   `parallelism=4`, per-password salt) and must be 12-256 characters. Unknown
   email logins verify against a dummy hash so response timing does not reveal
@@ -329,8 +310,8 @@ of those landed in Milestone 7 below.
 - Authenticated unsafe requests are limited per project in Redis using a
   fixed-window counter (default 120 per 60 s, `BV_WRITE_RATE_LIMIT` /
   `BV_WRITE_RATE_WINDOW_SECONDS`). Over-limit requests get 429 with
-  `Retry-After`. Login limits use the same store and Lua script. Anonymous
-  public reads have their own per-IP limit (see Milestone 8 below).
+  `Retry-After`. Password and OAuth login limits use the same store and Lua
+  script, with OAuth start and callback limits scoped by provider and client IP.
 - `POST /v1/runs` acquires a per-project Redis lease (sorted-set membership
   with 60 s expiry, released in `finally`) against the project's
   `max_concurrent_runs` or `BV_MAX_CONCURRENT_RUNS` (default 8). Over-limit
@@ -340,7 +321,7 @@ of those landed in Milestone 7 below.
   request gets 503 `security-store-unavailable` ("Security controls are
   temporarily unavailable" / "Run admission controls are temporarily
   unavailable") rather than bypassing the control. Request bodies are bounded
-  before routing by the 4 MiB global cap as in Milestone 4.
+  before routing by the 4 MiB global cap.
 - `X-Real-IP` is honored only when `BV_TRUST_PROXY_HEADERS=true`; the default
   is false so a direct client cannot spoof the client address for login rate
   limits. The bundled Caddy configurations overwrite `X-Real-IP` from the
@@ -426,10 +407,12 @@ of those landed in Milestone 7 below.
   transaction. Global purge (no project argument) also deletes audit events
   older than `BV_AUDIT_RETENTION_DAYS` (default 365) and expired/revoked
   session rows. Scenarios, versions, memberships and provider secrets are kept.
-  A `retention.purged` audit event records counts. There is no background
-  scheduler, so purges run only when an operator invokes the CLI or endpoint.
+  A `retention.purged` audit event records counts. An optional in-process
+  scheduler runs when `BV_RETENTION_INTERVAL_SECONDS` is positive; otherwise
+  an operator invokes the CLI or endpoint.
 - Audit events are append-only rows written in the same transaction as the
-  action they describe: `auth.login`, `auth.logout`, `trace.uploaded`,
+  action they describe: `auth.login`, `auth.logout`, `auth.oauth_login`,
+  `auth.oauth_signup`, `trace.uploaded`,
   `scenario.created`, `scenario.version_added`, `run.uploaded`,
   `api_key.revoked`, `project.settings_updated`, `project.member_added`,
   `project.member_role_changed`, `project.member_removed`,
@@ -449,8 +432,9 @@ of those landed in Milestone 7 below.
   and Redis data use named volumes. `deploy/env.production.example` documents
   required values, including a stable `BV_ENCRYPTION_KEY` and cookie/security
   settings. Compose configuration is validated in CI/verification; this
-  self-hosted Compose stack has not been deployed publicly. The separate Render
-  Blueprint is live at https://blackvariant.onrender.com (free plans).
+  self-hosted Compose stack has not been deployed publicly. The Render
+  Blueprint targets https://blackvariant.onrender.com on free plans; verify
+  health and configured provider credentials after each deployment.
 - `scripts/backup-postgres.sh` (local `pg_dump` or inside the Compose
   `postgres` service) writes a custom-format dump plus a SHA-256 sidecar with
   `umask 077`. `scripts/restore-postgres.sh` verifies the sidecar checksum and
@@ -461,26 +445,28 @@ of those landed in Milestone 7 below.
 - `bv demo seed --email ...` creates an owner account (hidden password prompt
   or `--password-stdin`), a workspace project, four scenarios, two traces, six
   runs and audit history for the deterministic sample dataset; it is idempotent
-  on the same slug. The Render Blueprint uses it to seed the public read-only
-  workspace at https://blackvariant.onrender.com.
+  on the same slug. Render no longer seeds an account by default. Operators may
+  use this command as an explicit first-account bootstrap.
 
-**What is still not implemented**
+**Current account and operations boundaries**
 
-- No self-service signup, email verification, password-reset email, SSO, MFA,
-  device/session management UI or account lockout beyond rate limits.
+- No account email verification outside providers, password-reset email,
+  SAML/enterprise SSO, MFA, session management UI or
+  account lockout beyond rate limits.
 - No encryption-key rotation/re-encryption workflow; no server-side LLM
   provider execution or LLM judges. Client-side `blackvariant.providers`
   adapters exist for OpenAI, Anthropic and mock recording; provider secrets are
   stored but unused server-side, and budgets rely on client-reported
   `cost_usd`.
-- No background worker, scheduled retention job, server-side replay timeout,
-  SSE progress, response cache or real provider spend metering. Purge is manual
-  (CLI or owner endpoint). The composite GitHub Action is tested locally but
+- No background worker, SSE progress, response cache or real provider spend
+  metering. Server-side verdict processing is synchronous; retention can run
+  through the CLI, owner endpoint or optional in-process scheduler. The
+  composite GitHub Action is tested locally but
   has not been observed on a GitHub-hosted runner or live PR. S3/MinIO offload
   is still not wired; traces and run payloads are inline within their caps.
 - Security headers/CSP are added by Caddy in the built web image and by the
   FastAPI single-container mode used on Render; the Vite dev server does not
-  send the console CSP or HSTS. The Render Blueprint is live over HTTPS with
+  send the console CSP or HSTS. The Render Blueprint configures HTTPS with
   `BV_COOKIE_SECURE=true` and `BV_TRUST_PROXY_HEADERS=true`; the self-hosted
   Compose production stack has not been deployed publicly, and its TLS/HSTS
   behavior depends on the operator's domain and Caddy certificates.
@@ -497,47 +483,42 @@ of those landed in Milestone 7 below.
   covers mock recording, OpenAI/Anthropic response parsing and HTTP failures
   using `httpx.MockTransport`, so the test suite makes no outbound calls.
 
-## Implemented in Milestone 8 (public read-only guest access)
+## Authenticated project access and optional OAuth
 
-- **Opt-in and scoped.** `BV_PUBLIC_READ_PROJECT_SLUG` is off by default. When
-  set, only that one project's read-only routes accept anonymous visitors:
-  runs list/detail/scenario comparison/CSV export, scenario list/detail/version
-  list/version detail and project/scenario trends (`require_reader`). Raw
-  traces, API keys, project settings, members, provider secrets, audit log and
-  every write remain behind `require_viewer` / `require_member` /
-  `require_owner` and return 401 without credentials. The slug is trimmed,
-  lowercased and validated at settings load (`test_config.py`).
-- **Credentials never downgrade.** Any request carrying an `Authorization`
-  header or `bv_session` cookie takes the strict authentication path, even if
-  the value is empty or invalid; bad credentials return 401 instead of falling
-  back to guest. Valid API keys and user sessions keep their real role and
-  permissions. A project header that is malformed returns 400
-  `invalid-project-id`; a different project returns 403
-  `project-access-denied`; cross-project path ids still return 404. An unknown
-  or disabled slug behaves as if public read were off.
-- **Abuse limits and disclosure.** Anonymous reads consume a per-IP Redis
-  fixed-window limit (default 300 per 60 s, `BV_PUBLIC_READ_RATE_LIMIT` /
-  `BV_PUBLIC_READ_RATE_WINDOW_SECONDS`) that fails closed with 503 when Redis
-  is unavailable and returns 429 with `Retry-After`. `GET /v1/auth/public`
-  exposes only `enabled`, the public project's id/name/slug and the `viewer`
-  role. Guest responses still carry the normal security headers/CSP and
-  `Cache-Control: no-store`. The public config is an explicit deployment
-  choice; operators who do not want anonymous reads leave the variable unset.
-- **Console.** Anonymous boot enters a read-only guest preview only when
-  `/v1/auth/public` reports it enabled; the shell labels it "Read-only
-  preview", sends `X-BV-Project-ID` with no auth or CSRF headers, hides write
-  actions, and offers Sign in. Signing out returns to the preview. No new
-  browser storage is introduced.
-- **Tests.** `tests/integration/test_public_read_api.py` covers anonymous
-  reads across runs/scenarios/trends, 401 on every write and sensitive read
-  with no rows created, cross-project 404 isolation, header validation,
-  disabled/unknown slug, empty/invalid `Authorization` and stale cookie
-  rejection, 429 rate limiting with `Retry-After` while API-key reads stay
-  unaffected, valid credentials taking precedence, and the exact
-  `/v1/auth/public` payload. `web/src/components/AppShell.test.tsx` covers
-  guest bootstrap, preview-to-login and sign-out return.
+- **No anonymous project reads.** Run, scenario and trend reads use
+  `require_reader`, which is the same strict authenticated path as other
+  project data. The former `/v1/auth/public` route, `BV_PUBLIC_READ_*`
+  settings, guest actor and frontend preview state have been removed. Tests
+  assert unauthenticated project reads return 401 and the old discovery route
+  returns 404. Authenticated `viewer` permissions remain unchanged.
+- **OAuth configuration.** Google and GitHub are optional and require a
+  complete client-id/client-secret/redirect-URI triplet. Settings validate
+  the exact `/v1/auth/oauth/<provider>/callback` path and require HTTPS except
+  for localhost in non-production. Client secrets remain server-side.
+- **Authorization-code protections.** Each flow uses a random `state`, a
+  short-lived HttpOnly, SameSite=Lax cookie, constant-time state comparison
+  bound to the selected provider and signup/sign-in intent and PKCE S256. Tokens and provider profile
+  data are exchanged only with fixed provider HTTPS endpoints using bounded
+  timeouts; no token is persisted.
+  Login starts and callbacks consume the Redis login limiter, which fails
+  closed if unavailable.
+- **Account linking and signup.** Google email must be verified; GitHub
+  requires its primary email to be verified. Sign-in links to an existing
+  account matching the normalized email. When `BV_ALLOW_OAUTH_SIGNUP=true`,
+  new provider identities create a user, an owner membership and a private
+  workspace in one database transaction. Signup is disabled by default and
+  provider configuration remains server-side.
+  Migration `0005_oauth_identities` stores only the provider name and stable
+  subject, with uniqueness per provider/subject and per user/provider.
+  Conflicts are rejected and audit entries record login or signup without
+  provider tokens or email addresses.
+- **Tests.** `tests/unit/test_oauth.py` covers state URL/PKCE construction and
+  provider profile verification with `httpx.MockTransport`.
+  `tests/integration/test_public_read_api.py` now asserts private reads require
+  authentication and old guest discovery is gone. Auth/session and role
+  behavior remains covered by `tests/integration/test_auth_api.py`.
 
-## Implemented after Milestone 8 (client-side providers, CLI and console)
+## Client-side providers, CLI and console
 
 - **Client-side provider adapters.** `blackvariant.providers` (`MockProviderAdapter`,
   `OpenAIAdapter`, `AnthropicAdapter`) run only in the user's process, record
@@ -552,4 +533,4 @@ of those landed in Milestone 7 below.
   `/healthz` and `/readyz`.
 - **Console.** `/overview`, the `Ctrl+K` / `⌘K` command palette, trend
   sparklines and verdict distribution bars render API data as text through the
-  existing React/CSP surface; guest preview permissions are unchanged.
+  existing React/CSP surface; all project views remain behind authentication.

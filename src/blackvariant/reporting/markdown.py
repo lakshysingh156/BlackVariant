@@ -19,7 +19,7 @@ def render_markdown(suite: SuiteReport) -> str:
     lines = [
         "## Blackvariant regression report",
         "",
-        f"**Verdict: {suite.verdict.upper()}** — {describe_counts(suite.counts)}.",
+        f"**Verdict: {suite.verdict.upper()}** - {describe_counts(suite.counts)}.",
         "",
         f"- **Candidate:** {escape_markdown(context.candidate_name)}",
     ]

@@ -1,7 +1,12 @@
-# ADR 0014: Public read-only guest access
+# ADR 0014: Public read-only guest access (superseded)
 
-- Status: accepted
+- Status: superseded
 - Date: 2026-12-24
+
+> Historical decision record. Anonymous project reads, their deployment
+> settings, and the guest console session were removed. All project data now
+> requires an authenticated user or API key. See the current authentication
+> and OAuth behavior in [docs/operations.md](../operations.md).
 
 ## Context
 

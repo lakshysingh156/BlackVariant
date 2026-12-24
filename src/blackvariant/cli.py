@@ -765,7 +765,7 @@ def _print_comparison(
     if uploaded is not None:
         line = f"run: {uploaded.get('id')} ({uploaded.get('verdict', 'unknown')})"
         if run_url is not None:
-            line += f" — {run_url}"
+            line += f" - {run_url}"
         typer.echo(line)
 
 
@@ -787,13 +787,13 @@ def _print_suite(
     if uploaded is not None:
         line = f"run: {uploaded.get('id')} ({uploaded.get('verdict', 'unknown')})"
         if suite.context.run_url is not None:
-            line += f" — {suite.context.run_url}"
+            line += f" - {suite.context.run_url}"
         typer.echo(line)
     if comment is not None:
         action = "updated" if comment.updated else "posted"
         line = f"pr comment: {action} #{comment.comment_id}"
         if comment.url is not None:
-            line += f" — {comment.url}"
+            line += f" - {comment.url}"
         typer.echo(line)
 
 

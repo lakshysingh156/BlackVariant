@@ -283,7 +283,7 @@ def test_compare_writes_markdown_junit_and_csv_reports_with_upload_link(
     )
     assert result.exit_code == 0, _text(result)
     markdown = markdown_path.read_text(encoding="utf-8")
-    assert "**Verdict: PASS** — 1 scenario: 1 pass." in markdown
+    assert "**Verdict: PASS** - 1 scenario: 1 pass." in markdown
     assert "- **Candidate:** prompt-v2" in markdown
     assert "- **Run link:** [Open run in Blackvariant](<https://console.test/runs/run-456>)" in (
         markdown

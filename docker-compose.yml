@@ -57,10 +57,15 @@ services:
       BV_LOG_LEVEL: info
       BV_DATABASE_URL: postgresql://blackvariant:blackvariant@postgres:5432/blackvariant
       BV_REDIS_URL: redis://redis:6379/0
+      BV_ALLOW_OAUTH_SIGNUP: ${BV_ALLOW_OAUTH_SIGNUP:-false}
+      BV_GOOGLE_OAUTH_CLIENT_ID: ${BV_GOOGLE_OAUTH_CLIENT_ID:-}
+      BV_GOOGLE_OAUTH_CLIENT_SECRET: ${BV_GOOGLE_OAUTH_CLIENT_SECRET:-}
+      BV_GOOGLE_OAUTH_REDIRECT_URI: ${BV_GOOGLE_OAUTH_REDIRECT_URI:-}
+      BV_GITHUB_OAUTH_CLIENT_ID: ${BV_GITHUB_OAUTH_CLIENT_ID:-}
+      BV_GITHUB_OAUTH_CLIENT_SECRET: ${BV_GITHUB_OAUTH_CLIENT_SECRET:-}
+      BV_GITHUB_OAUTH_REDIRECT_URI: ${BV_GITHUB_OAUTH_REDIRECT_URI:-}
       # Caddy overwrites X-Real-IP before forwarding to the API.
       BV_TRUST_PROXY_HEADERS: "true"
-      # Anonymous visitors can read the seeded workspace without signing in.
-      BV_PUBLIC_READ_PROJECT_SLUG: blackvariant
     ports:
       - "8000:8000"
     depends_on:

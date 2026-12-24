@@ -128,7 +128,7 @@ const SAMPLE_RUNS: {
 }[] = [
   {
     id: "run_01",
-    scenario: "refund — duplicate refund",
+    scenario: "refund - duplicate refund",
     verdict: "pass",
     passRate: "100%",
     tokens: "1,842",
@@ -136,7 +136,7 @@ const SAMPLE_RUNS: {
   },
   {
     id: "run_02",
-    scenario: "refund — amount over limit",
+    scenario: "refund - amount over limit",
     verdict: "regression",
     passRate: "41%",
     tokens: "2,310",
@@ -144,7 +144,7 @@ const SAMPLE_RUNS: {
   },
   {
     id: "run_03",
-    scenario: "refund — order not found",
+    scenario: "refund - order not found",
     verdict: "flaky",
     passRate: "83%",
     tokens: "1,204",
@@ -152,7 +152,7 @@ const SAMPLE_RUNS: {
   },
   {
     id: "run_04",
-    scenario: "refund — partial refund",
+    scenario: "refund - partial refund",
     verdict: "improved",
     passRate: "96%",
     tokens: "1,593",
@@ -561,7 +561,7 @@ export default function DesignLanguage() {
         </section>
 
         <footer className={styles.footer}>
-          <span>Blackvariant design language · Milestone 0</span>
+          <span>Blackvariant product interface</span>
           <span>Paired with web/DESIGN.md</span>
         </footer>
       </main>

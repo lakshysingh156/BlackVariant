@@ -7,7 +7,7 @@ import { listTrends } from "../api/trends";
 import { TrendSparkline } from "../components/TrendSparkline";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { VerdictDistributionBar } from "../components/VerdictDistributionBar";
-import { Badge, Button, Kbd, ShieldIcon, TerminalIcon } from "../design";
+import { Badge, Button, Kbd, TerminalIcon, type BadgeTone } from "../design";
 import { useAuth } from "../lib/auth";
 import { cx } from "../lib/cx";
 import { formatTimestampParts, pluralize } from "../lib/format";
@@ -23,12 +23,12 @@ const CLI_SNIPPETS: Record<CliTab, { label: string; command: string }> = {
       "uv run bv compare src/blackvariant/examples/refund_scenario.yaml --baseline-agent blackvariant.examples.refund_agent:replay_entrypoint --candidate-agent blackvariant.examples.refund_agent:replay_entrypoint --baseline-fakes blackvariant.examples.refund_fakes:make_fake_world --candidate-fakes blackvariant.examples.refund_fakes:make_fake_world --repeats 5",
   },
   ci: {
-    label: "CI Gate",
+    label: "CI gate",
     command:
       "uv run bv ci scenarios/ --baseline-agent pkg:baseline --candidate-agent pkg:candidate --markdown report.md --junit junit.xml",
   },
   init: {
-    label: "Init",
+    label: "Initialize",
     command: "uv run bv init",
   },
   benchmark: {
@@ -37,83 +37,13 @@ const CLI_SNIPPETS: Record<CliTab, { label: string; command: string }> = {
   },
 };
 
-const MATRIX_ROWS = [
-  { label: "refund_ord_1001", states: ["pass", "pass", "pass", "regression", "pass"] },
-  { label: "refund_duplicate", states: ["pass", "pass", "pass", "pass", "pass"] },
-  { label: "calendar_dr_rao", states: ["pass", "flaky", "pass", "pass", "pass"] },
-  { label: "calendar_no_slots", states: ["pass", "pass", "regression", "pass", "pass"] },
-  { label: "tool_guard_write", states: ["pass", "pass", "pass", "pass", "pass"] },
-] as const;
-
-function TraceMatrixGraphic() {
+function QueryError({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
-    <div className={styles.heroVisual}>
-      <div className={styles.matrixHeader}>
-        <span className={styles.matrixTitle}>Deterministic Replay Matrix</span>
-        <Badge tone="success" dot>
-          0 live side effects
-        </Badge>
-      </div>
-      <svg
-        className={styles.matrixSvg}
-        viewBox="0 0 320 124"
-        role="img"
-        aria-label="Deterministic replay matrix showing baseline and candidate repeat verdicts across scenarios"
-      >
-        {MATRIX_ROWS.map((row, rowIdx) => {
-          const y = 14 + rowIdx * 22;
-          return (
-            <g key={row.label}>
-              <text
-                x="2"
-                y={y + 4}
-                fill="var(--bv-subtle)"
-                fontSize="9"
-                fontFamily="var(--bv-font-mono)"
-              >
-                {row.label}
-              </text>
-              <line x1="126" y1={y} x2="306" y2={y} stroke="var(--bv-border)" strokeWidth="1" />
-              {row.states.map((state, colIdx) => {
-                const cxPos = 138 + colIdx * 40;
-                const fill =
-                  state === "regression"
-                    ? "var(--bv-danger)"
-                    : state === "flaky"
-                      ? "var(--bv-warning)"
-                      : "var(--bv-success)";
-                return (
-                  <g key={`${row.label}-${colIdx}`}>
-                    <circle
-                      cx={cxPos}
-                      cy={y}
-                      r="6.5"
-                      fill="var(--bv-surface)"
-                      stroke="var(--bv-border-strong)"
-                      strokeWidth="1"
-                    />
-                    <circle cx={cxPos} cy={y} r="3" fill={fill} />
-                  </g>
-                );
-              })}
-            </g>
-          );
-        })}
-      </svg>
-      <div className={styles.matrixLegend}>
-        <span className={styles.legendItems}>
-          <span className={styles.legendItem}>
-            <span className={styles.dotPass} /> pass
-          </span>
-          <span className={styles.legendItem}>
-            <span className={styles.dotRegression} /> regression
-          </span>
-          <span className={styles.legendItem}>
-            <span className={styles.dotFlaky} /> flaky
-          </span>
-        </span>
-        <span>240/240 benchmark</span>
-      </div>
+    <div className={styles.queryError} role="alert">
+      <p>{message}</p>
+      <Button size="sm" variant="secondary" onClick={onRetry}>
+        Retry
+      </Button>
     </div>
   );
 }
@@ -122,6 +52,7 @@ export default function OverviewPage() {
   const { activeProject, canWrite } = useAuth();
   const [cliTab, setCliTab] = useState<CliTab>("compare");
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState(false);
 
   const runsQuery = useQuery({
     queryKey: ["overview-runs", activeProject?.project_id],
@@ -135,126 +66,219 @@ export default function OverviewPage() {
 
   const runs = runsQuery.data?.items ?? [];
   const trends = trendsQuery.data?.items ?? [];
+  const totalRegressions = runs.reduce((total, run) => total + run.regression_count, 0);
+  const totalFlaky = runs.reduce((total, run) => total + run.flaky_count, 0);
+  const totalPasses = runs.reduce((total, run) => total + run.pass_count, 0);
+  const totalImprovements = runs.reduce((total, run) => total + run.improved_count, 0);
+  const scenarioExecutions = runs.reduce((total, run) => total + run.scenario_count, 0);
+  const latestRun = runs[0];
+  const hasReleaseBlock = totalRegressions > 0;
+  const signalTone: BadgeTone = runsQuery.isError
+    ? "warning"
+    : runsQuery.isPending || runs.length === 0
+      ? "neutral"
+      : hasReleaseBlock
+        ? "danger"
+        : "success";
+  const signalLabel = runsQuery.isError
+    ? "Signal unavailable"
+    : runsQuery.isPending
+      ? "Loading recent signal"
+      : runs.length === 0
+        ? "Awaiting first replay"
+        : hasReleaseBlock
+          ? "Regression detected"
+          : "No regressions in recent runs";
 
-  const totalRegressions = runs.reduce((acc, run) => acc + run.regression_count, 0);
-  const totalFlaky = runs.reduce((acc, run) => acc + run.flaky_count, 0);
-
-  function handleCopyCommand() {
-    const cmd = CLI_SNIPPETS[cliTab].command;
-    if (navigator.clipboard) {
-      void navigator.clipboard.writeText(cmd);
+  async function handleCopyCommand() {
+    setCopied(false);
+    setCopyError(false);
+    if (!navigator.clipboard) {
+      setCopyError(true);
+      return;
     }
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 1500);
+    await navigator.clipboard.writeText(CLI_SNIPPETS[cliTab].command).then(
+      () => {
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      },
+      () => setCopyError(true),
+    );
   }
 
   return (
     <div className={shared.page}>
-      <section className={styles.hero} aria-label="Blackvariant mission control">
-        <div className={styles.heroBody}>
-          <div className={styles.heroEyebrowRow}>
-            <Badge tone="accent" mono>
-              v0.1 · DETERMINISTIC REPLAY
-            </Badge>
-            <Badge tone="neutral" mono>
-              <ShieldIcon width={12} height={12} /> Fake-tool sandbox
+      <header className={styles.pageHeader}>
+        <div className={styles.titleGroup}>
+          <p className={styles.eyebrow}>Workspace / Overview</p>
+          <h1 className={styles.title}>Release confidence</h1>
+          <p className={styles.subtitle}>
+            A live read on replay outcomes for {activeProject?.name ?? "your project"}.
+          </p>
+        </div>
+        <div className={styles.headerActions}>
+          <Link to="/runs" className={styles.headerLink}>
+            Explore runs
+          </Link>
+          {canWrite ? (
+            <Link to="/scenarios/new" className={cx(styles.headerLink, styles.headerLinkPrimary)}>
+              Create scenario
+            </Link>
+          ) : (
+            <Link to="/scenarios" className={cx(styles.headerLink, styles.headerLinkPrimary)}>
+              Browse scenarios
+            </Link>
+          )}
+        </div>
+      </header>
+
+      <section className={styles.signalPanel} aria-labelledby="release-signal-title">
+        <div className={styles.signalCopy}>
+          <div className={styles.signalTopline}>
+            <p className={styles.signalEyebrow}>Release signal</p>
+            <Badge tone={signalTone} dot>
+              {signalLabel}
             </Badge>
           </div>
-          <h1 className={styles.heroHeadline}>
-            Know what your agent will break{" "}
-            <span className={styles.heroHeadlineMuted}>before you ship the change.</span>
-          </h1>
-          <p className={styles.heroCopy}>
-            Replay real traces against prompt, model or tool changes with stateful fake worlds.
-            Repeat each scenario to separate real regressions from noise, and gate pull requests
-            with zero live side effects.
+          <h2 id="release-signal-title" className={styles.signalTitle}>
+            {runsQuery.isError
+              ? "Recent outcomes could not be loaded."
+              : runsQuery.isPending
+                ? "Gathering the latest replay outcomes."
+                : runs.length === 0
+                  ? "Your first replay starts here."
+                  : hasReleaseBlock
+                    ? `${totalRegressions} regression ${totalRegressions === 1 ? "verdict needs" : "verdicts need"} review.`
+                    : "Recent runs have no release-blocking regressions."}
+          </h2>
+          <p className={styles.signalDescription}>
+            {runsQuery.isError
+              ? "Retry the runs request to refresh this project's release signal."
+              : runs.length === 0 && !runsQuery.isPending
+                ? "Run a comparison locally or in CI. Blackvariant stores the evidence and keeps your agent code in your environment."
+                : "This signal is calculated from the five most recent run uploads. Open a run to inspect its scenario-level evidence."}
           </p>
-          <div className={styles.heroActions}>
-            <Link to="/runs">
-              <Button variant="primary" size="md">
-                Inspect runs
-              </Button>
-            </Link>
-            {canWrite ? (
-              <Link to="/scenarios/new">
-                <Button variant="secondary" size="md">
-                  New scenario
-                </Button>
-              </Link>
+          <div className={styles.signalMeta}>
+            {latestRun ? (
+              <>
+                <span>Latest run</span>
+                <Link to={`/runs/${latestRun.id}`} className={styles.latestRunLink}>
+                  {latestRun.name}
+                </Link>
+                <span aria-hidden="true">·</span>
+                <time dateTime={latestRun.created_at}>
+                  {formatTimestampParts(latestRun.created_at).date}
+                </time>
+              </>
             ) : (
-              <Link to="/scenarios">
-                <Button variant="secondary" size="md">
-                  Browse scenarios
-                </Button>
-              </Link>
+              <span>Project data stays private to signed-in members.</span>
             )}
-            <Kbd>Ctrl K</Kbd>
           </div>
         </div>
-        <TraceMatrixGraphic />
+        <div className={styles.signalBreakdown}>
+          <div className={styles.breakdownHead}>
+            <span>Latest {runs.length > 0 ? runs.length : 5} runs</span>
+            <Kbd>5 max</Kbd>
+          </div>
+          <VerdictDistributionBar
+            pass={totalPasses}
+            regression={totalRegressions}
+            flaky={totalFlaky}
+            improved={totalImprovements}
+            width={280}
+            height={8}
+          />
+          <div className={styles.breakdownLegend}>
+            <span>
+              <i className={styles.legendPass} aria-hidden="true" />
+              {totalPasses} pass
+            </span>
+            <span>
+              <i className={styles.legendRegression} aria-hidden="true" />
+              {totalRegressions} regression
+            </span>
+            <span>
+              <i className={styles.legendFlaky} aria-hidden="true" />
+              {totalFlaky} flaky
+            </span>
+            <span>
+              <i className={styles.legendImproved} aria-hidden="true" />
+              {totalImprovements} improved
+            </span>
+          </div>
+        </div>
       </section>
 
-      <div className={shared.statGrid} role="group" aria-label="Workspace telemetry">
+      <div className={shared.statGrid} role="group" aria-label="Recent replay metrics">
         <div className={shared.statCard}>
-          <span className={shared.statLabel}>Recent runs</span>
-          <span className={shared.statValue}>{runs.length}</span>
-          <span className={shared.statHint}>Latest replay uploads</span>
+          <span className={shared.statLabel}>Runs analyzed</span>
+          <span className={shared.statValue}>{runsQuery.isSuccess ? runs.length : "-"}</span>
+          <span className={shared.statHint}>Most recent uploads · max 5</span>
         </div>
         <div className={shared.statCard}>
-          <span className={shared.statLabel}>Tracked scenarios</span>
-          <span className={shared.statValue}>{trends.length}</span>
-          <span className={shared.statHint}>With verdict history</span>
+          <span className={shared.statLabel}>Scenario executions</span>
+          <span className={shared.statValue}>{runsQuery.isSuccess ? scenarioExecutions : "-"}</span>
+          <span className={shared.statHint}>Across the analyzed runs</span>
         </div>
         <div className={shared.statCard}>
-          <span className={shared.statLabel}>Regressions</span>
-          <span
-            className={
-              totalRegressions > 0 ? cx(shared.statValue, shared.countDanger) : shared.statValue
-            }
-          >
-            {totalRegressions}
+          <span className={shared.statLabel}>Regression verdicts</span>
+          <span className={cx(shared.statValue, totalRegressions > 0 && shared.countDanger)}>
+            {runsQuery.isSuccess ? totalRegressions : "-"}
           </span>
-          <span className={shared.statHint}>Blocking release candidates</span>
+          <span className={shared.statHint}>Require release review</span>
         </div>
         <div className={shared.statCard}>
-          <span className={shared.statLabel}>Flaky quarantined</span>
-          <span
-            className={
-              totalFlaky > 0 ? cx(shared.statValue, shared.countWarning) : shared.statValue
-            }
-          >
-            {totalFlaky}
+          <span className={shared.statLabel}>Flaky verdicts</span>
+          <span className={cx(shared.statValue, totalFlaky > 0 && shared.countWarning)}>
+            {runsQuery.isSuccess ? totalFlaky : "-"}
           </span>
-          <span className={shared.statHint}>Non-blocking noise</span>
+          <span className={shared.statHint}>Separated from regressions</span>
         </div>
       </div>
 
-      <section className={styles.splitGrid} aria-label="Recent activity">
+      <section className={styles.splitGrid} aria-label="Recent project activity">
         <div className={styles.panel}>
           <div className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>Latest runs</h2>
+            <div>
+              <h2 className={styles.panelTitle}>Latest runs</h2>
+              <p className={styles.panelSubtitle}>Newest replay uploads in this project</p>
+            </div>
             <Link to="/runs" className={styles.panelLink}>
-              View all runs →
+              All runs <span aria-hidden="true">→</span>
             </Link>
           </div>
-          {runs.length === 0 ? (
-            <p className={styles.emptyRow}>
-              No runs uploaded yet. Run `bv compare` or `bv ci` to upload your first run.
+          {runsQuery.isPending ? (
+            <p className={styles.emptyRow} role="status">
+              Loading recent runs…
             </p>
+          ) : runsQuery.isError ? (
+            <QueryError
+              message="Runs could not be loaded. Your project data has not been changed."
+              onRetry={() => void runsQuery.refetch()}
+            />
+          ) : runs.length === 0 ? (
+            <div className={styles.emptyState}>
+              <p>No replay runs yet</p>
+              <span>Upload your first comparison to establish a release baseline.</span>
+              <Link to="/scenarios">
+                Review scenarios <span aria-hidden="true">→</span>
+              </Link>
+            </div>
           ) : (
             <div className={styles.list}>
               {runs.map((run) => {
-                const ts = formatTimestampParts(run.created_at);
+                const timestamp = formatTimestampParts(run.created_at);
                 return (
                   <Link key={run.id} to={`/runs/${run.id}`} className={styles.listRow}>
-                    <div className={styles.listRowMain}>
+                    <span className={styles.runMark} aria-hidden="true" />
+                    <span className={styles.listRowMain}>
                       <span className={styles.listRowTitle}>{run.name}</span>
                       <span className={styles.listRowMeta}>
                         {run.candidate.name} · {pluralize(run.scenario_count, "scenario")} ·{" "}
-                        {ts.date}
+                        {timestamp.date}
                       </span>
-                    </div>
-                    <div className={styles.listRowRight}>
+                    </span>
+                    <span className={styles.listRowRight}>
                       <VerdictDistributionBar
                         pass={run.pass_count}
                         regression={run.regression_count}
@@ -262,7 +286,7 @@ export default function OverviewPage() {
                         improved={run.improved_count}
                       />
                       <VerdictBadge verdict={run.verdict} />
-                    </div>
+                    </span>
                   </Link>
                 );
               })}
@@ -272,15 +296,31 @@ export default function OverviewPage() {
 
         <div className={styles.panel}>
           <div className={styles.panelHead}>
-            <h2 className={styles.panelTitle}>Scenario health</h2>
+            <div>
+              <h2 className={styles.panelTitle}>Scenario health</h2>
+              <p className={styles.panelSubtitle}>Latest verdict and recent trend per scenario</p>
+            </div>
             <Link to="/trends" className={styles.panelLink}>
-              View all trends →
+              All trends <span aria-hidden="true">→</span>
             </Link>
           </div>
-          {trends.length === 0 ? (
-            <p className={styles.emptyRow}>
-              No scenario trends recorded yet. Trends populate automatically after your first run.
+          {trendsQuery.isPending ? (
+            <p className={styles.emptyRow} role="status">
+              Loading scenario health…
             </p>
+          ) : trendsQuery.isError ? (
+            <QueryError
+              message="Scenario trends could not be loaded. Retry to refresh this view."
+              onRetry={() => void trendsQuery.refetch()}
+            />
+          ) : trends.length === 0 ? (
+            <div className={styles.emptyState}>
+              <p>No scenario history yet</p>
+              <span>Scenario health appears after a run includes saved scenarios.</span>
+              <Link to="/trends">
+                Explore trends <span aria-hidden="true">→</span>
+              </Link>
+            </div>
           ) : (
             <div className={styles.list}>
               {trends.map((item) => (
@@ -289,17 +329,17 @@ export default function OverviewPage() {
                   to={`/scenarios/${item.scenario.id}/trends`}
                   className={styles.listRow}
                 >
-                  <div className={styles.listRowMain}>
+                  <span className={styles.listRowMain}>
                     <span className={styles.listRowTitle}>{item.scenario.name}</span>
                     <span className={styles.listRowMeta}>
                       {pluralize(item.total, "verdict")} · {item.totals.regression_count} reg ·{" "}
                       {item.totals.flaky_count} flaky
                     </span>
-                  </div>
-                  <div className={styles.listRowRight}>
+                  </span>
+                  <span className={styles.listRowRight}>
                     <TrendSparkline points={item.recent} />
                     <VerdictBadge verdict={item.latest.verdict} />
-                  </div>
+                  </span>
                 </Link>
               ))}
             </div>
@@ -309,9 +349,16 @@ export default function OverviewPage() {
 
       <section className={styles.cliCard} aria-label="CLI quickstart">
         <div className={styles.cliHead}>
-          <div className={styles.heroEyebrowRow}>
-            <TerminalIcon width={15} height={15} />
-            <h2 className={styles.panelTitle}>CLI Quickstart</h2>
+          <div className={styles.cliTitleGroup}>
+            <span className={styles.cliIcon} aria-hidden="true">
+              <TerminalIcon width={15} height={15} />
+            </span>
+            <div>
+              <h2 className={styles.panelTitle}>Bring your next run in</h2>
+              <p className={styles.panelSubtitle}>
+                Replays execute in your process; Blackvariant stores the evidence.
+              </p>
+            </div>
           </div>
           <div className={shared.filterGroup} role="group" aria-label="CLI command presets">
             {(Object.keys(CLI_SNIPPETS) as CliTab[]).map((tab) => (
@@ -323,6 +370,7 @@ export default function OverviewPage() {
                 onClick={() => {
                   setCliTab(tab);
                   setCopied(false);
+                  setCopyError(false);
                 }}
               >
                 {CLI_SNIPPETS[tab].label}
@@ -331,11 +379,19 @@ export default function OverviewPage() {
           </div>
         </div>
         <div className={styles.cliCodeRow}>
-          <pre className={styles.cliCommand}>$ {CLI_SNIPPETS[cliTab].command}</pre>
-          <Button size="sm" variant="secondary" onClick={handleCopyCommand}>
-            {copied ? "Copied" : "Copy"}
+          <pre className={styles.cliCommand}>
+            <span aria-hidden="true">$ </span>
+            {CLI_SNIPPETS[cliTab].command}
+          </pre>
+          <Button size="sm" variant="secondary" onClick={() => void handleCopyCommand()}>
+            {copied ? "Copied" : "Copy command"}
           </Button>
         </div>
+        {copyError ? (
+          <p className={styles.copyError} role="status">
+            Clipboard access is unavailable. Select the command above to copy it.
+          </p>
+        ) : null}
       </section>
     </div>
   );

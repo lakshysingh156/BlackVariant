@@ -1,9 +1,7 @@
 # Architecture
 
-Status: Milestone 8 plus client-side provider adapters and console/CLI
-enhancements. This document describes what exists in the repository today and
-marks where later work plugs in. Nothing here claims behaviour that is not
-implemented and tested.
+This document describes the current authenticated console, optional
+Google/GitHub OAuth, client-side provider adapters, CLI and operations.
 
 ## System in one paragraph
 
@@ -38,7 +36,7 @@ src/blackvariant/
   cli.py             Typer CLI (`bv init`, `bv doctor`, `bv users|members|projects|keys ...`,
                      `bv replay`, `bv compare`, `bv ci`, `bv benchmark`,
                      `bv retention purge`, `bv demo seed`)
-  demo.py            deterministic public workspace seed (project, owner,
+  demo.py            deterministic sample workspace seed (project, owner,
                      scenarios, traces, 6 runs)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
@@ -55,16 +53,18 @@ src/blackvariant/
     base.py          DeclarativeBase, naming conventions, timestamp mixin
     models.py        Project, ApiKey, Trace, IdempotencyKey, Scenario,
                      ScenarioVersion, Candidate, Run, RunItem, RunStep, Verdict,
-                     User, ProjectMember, UserSession, AuditEvent, ProviderSecret
+                     User, OAuthIdentity, ProjectMember, UserSession, AuditEvent,
+                     ProviderSecret
     session.py       async engine/session factory, URL normalisation
     repositories.py  project-scoped queries; idempotent traces/runs; verdicts;
                      spend/kill-switch/concurrency policy; retention selection
-    security_repositories.py  accounts, sessions, memberships, audit events,
+    security_repositories.py  accounts, OAuth identities, sessions, memberships, audit events,
                      provider secrets, retention purge
   security/
     keys.py          API key generation/hashing/prefix
     passwords.py     argon2id hashing, timing-parity dummy verification
     sessions.py      session/CSRF token generation, hash/constant-time compare
+    oauth.py         Google/GitHub authorization-code + PKCE, verified profiles
     rate_limit.py    Redis fixed-window limiter and lease-based concurrency limiter
     secrets.py       AES-256-GCM SecretBox with project/provider AAD
   schemas/
@@ -112,7 +112,7 @@ src/blackvariant/
     calendar_fakes.py  CalendarWorldFake stateful fake world
     calendar_scenario*.yaml  example scenarios
 migrations/          Alembic environment and versions
-                     (0001_initial, 0002_scenarios, 0003_runs, 0004_security_controls)
+                     (0001_initial through 0005_oauth_identities)
 tests/
   unit/              pure tests, run by default
   integration/       testcontainers Postgres 16 + Redis 8, run with -m integration
@@ -173,7 +173,8 @@ CORS allowlist (no wildcard, path or userinfo). No secrets are read from code
 or defaults. Security controls are configured through `BV_ENCRYPTION_KEY`,
 `BV_CORS_ORIGINS`, `BV_TRUST_PROXY_HEADERS`, `BV_COOKIE_SECURE`,
 `BV_SESSION_TTL_HOURS`, login/write rate limits, `BV_DEFAULT_RETENTION_DAYS`,
-`BV_AUDIT_RETENTION_DAYS` and `BV_MAX_CONCURRENT_RUNS`.
+`BV_AUDIT_RETENTION_DAYS`, `BV_MAX_CONCURRENT_RUNS` and optional complete
+Google/GitHub OAuth configuration triplets.
 
 ### Logging and redaction
 
@@ -190,7 +191,7 @@ the logger.
   with per-check `ok`, `latency_ms` and `error`. Error details are reduced to
   the exception class name.
 
-## Trace capture and ingest (Milestone 1)
+## Trace capture and ingest
 
 ### Trace schema
 
@@ -258,11 +259,11 @@ integration tests prove tenant A cannot read tenant B's trace.
 
 API keys are SHA-256 hashed at rest, shown once, revocable, and update
 `last_used_at` on use. Key creation is CLI-only (`bv projects create`,
-`bv keys create`); the CLI reads `BV_DATABASE_URL`. Milestone 7 adds
-CLI-managed user accounts and owner invitations via memberships, plus session
-login for the console.
+`bv keys create`); the CLI reads `BV_DATABASE_URL`. User accounts can be
+provisioned by CLI or created through enabled OAuth signup. Owners manage
+project membership, and console access uses cookie sessions.
 
-## Scenarios, simulation and local replay (Milestone 2)
+## Scenarios, simulation and local replay
 
 The DSL, limits, matching rules and CLI output formats are documented in
 [docs/scenario-yaml.md](scenario-yaml.md); decisions are in ADR 0006 and
@@ -343,7 +344,7 @@ constraints; `source_trace_id` is `ON DELETE SET NULL`. Every repository query
 takes the authenticated `project_id`; integration tests cover cross-project
 isolation and auth.
 
-## Repeats, verdicts and runs (Milestone 3)
+## Repeats, verdicts and runs
 
 Contracts, limits and the wire format are documented in
 [docs/runs-and-verdicts.md](runs-and-verdicts.md); decisions are in ADR 0008
@@ -428,9 +429,9 @@ for server state. Styling is CSS Modules over CSS variables in
 `src/styles/tokens.css`; design decisions and component rules live in
 `web/DESIGN.md`.
 
-- Routes in Milestone 3: `/` redirects to `/runs`, `/runs` is the runs list,
+- Routes: `/` is the product homepage, `/runs` is the runs list,
   `/runs/:runId` is the detail view, `/__design` is the living design sheet.
-  Milestone 4 adds the scenario, compare and trend routes listed below.
+  with scenario, compare and trend routes listed below.
 - `src/api/client.ts` uses relative `/v1` requests (`VITE_BV_API_URL` can
   override for a split deployment), sends the active project id and the CSRF
   token on unsafe requests (session cookies travel automatically), parses RFC
@@ -456,7 +457,7 @@ for server state. Styling is CSS Modules over CSS variables in
   scenario verdict table with client-side verdict filtering, loading and 404
   states.
 
-## Scenario validation, comparison evidence and trends (Milestone 4)
+## Scenario validation, comparison evidence and trends
 
 Decisions are in ADR 0010. No new tables or migrations were required.
 
@@ -503,9 +504,8 @@ projections computed from existing verdict/run rows.
   `/runs/:runId/scenarios/:scenarioId` (compare evidence); `/scenarios`;
   `/scenarios/new`; `/scenarios/:scenarioId` (editor); `/scenarios/:scenarioId/trends`;
   `/trends`; `/settings` (owner controls); `/__design` (design sheet). All
-  routes are lazy-loaded under the same shell. Authentication is the Milestone
-  7 cookie session (`LoginScreen`, `AuthProvider`); the M3/M4 `sessionStorage`
-  API-key connection model is superseded.
+  routes are lazy-loaded under the same shell. Authentication uses cookie
+  sessions (`LoginScreen`, `AuthProvider`); browser-stored API keys are not used.
 - `/scenarios` lists scenarios with server-side tag filter and sort, cursor
   pagination, truncated tag lists, links to editor and trends, and designed
   loading/empty/error/401 states. Next-page failures keep the loaded rows and
@@ -543,7 +543,7 @@ projections computed from existing verdict/run rows.
   from `/srv` and proxies `/v1/*` to `api:8000`, adding the same baseline
   security headers.
 
-## CI suite, reports, PR comments and Action (Milestone 5)
+## CI suite, reports, PR comments and Action
 
 Reference and usage are in [docs/ci-and-reports.md](ci-and-reports.md);
 decisions are in ADR 0011. No server endpoint, table or migration changed.
@@ -589,10 +589,10 @@ decisions are in ADR 0011. No server endpoint, table or migration changed.
   with two uploaded scenarios through `CliRunner`, sends the generated payload
   to the real FastAPI app and PostgreSQL, and reads the stored run back. The
   composite Action is covered by manifest tests and local `uv --with` CLI
-  execution; a GitHub-hosted Action run and live PR comment are still TODO to
-  observe.
+  execution; the repository has not exercised the action against a live PR
+  comment.
 
-## Planted-regression benchmark (Milestone 6)
+## Planted-regression benchmark
 
 Reference, change catalogue and captured output are in
 [docs/benchmark.md](benchmark.md); the decision is in ADR 0012. No server
@@ -633,113 +633,65 @@ endpoint, table or migration changed.
   agents, not real LLM providers; 100% detection reflects checks covering the
   planted faults.
 
-## Security, accounts and operations (Milestone 7)
+## Security, accounts and operations
 
 Decisions are in ADR 0013; deployment and operator procedures are in
 [docs/operations.md](operations.md). Migration `0004_security_controls` adds
-`users`, `project_members`, `sessions`, `audit_events`, `provider_secrets` and
-project control columns (`kill_switch`, budget/retention/concurrency values).
+users, memberships, sessions, audit events, provider secrets and project
+controls. Migration `0005_oauth_identities` adds stable external identity
+links without changing existing accounts or memberships.
 
-- **Routes added:** `/v1/auth/login`, `/v1/auth/me`, `/v1/auth/logout`;
-  `/v1/project/settings`, `/v1/project/retention/purge`, `/v1/project/members`
-  (+ `/{user_id}`), `/v1/project/provider-secrets` (+ `/{provider}`),
-  `/v1/project/audit`.
 - **Authentication:** argon2id password hashing with timing-parity dummy
-  verification; session tokens and CSRF tokens generated with `secrets`, with
-  only the session token SHA-256 stored; cookie is HttpOnly, SameSite=Lax,
-  Secure in production, with configurable TTL; logout revokes the row. API
-  keys remain CLI-created for CI and authenticate as member. See `api/deps.py`.
+  verification; session and CSRF tokens generated with `secrets`, with only
+  the session token SHA-256 stored. Cookies are HttpOnly, SameSite=Lax and
+  Secure in production. API keys remain CLI-created for CI.
+- **OAuth:** optional Google and GitHub authorization-code flows use random
+  state, a short-lived HttpOnly state cookie, constant-time state comparison
+  bound to the selected provider and login/signup intent, plus PKCE. Provider
+  endpoints are fixed HTTPS URLs with bounded HTTP timeouts. Google email
+  verification and GitHub primary verified-email status are required. Sign-in
+  links a verified email to an existing account. When `BV_ALLOW_OAUTH_SIGNUP`
+  is enabled, signup creates a user, private owner workspace and provider
+  identity in one database transaction. One identity per provider is allowed
+  per local account.
 - **Authorization:** viewer < member < owner; project selected from
-  `X-BV-Project-ID` or a single membership; owner-only settings, membership,
-  secret, purge and audit endpoints. Member/owner writes require the role
-  threshold; all authenticated unsafe requests pass the per-project Redis
-  write limit. Read routes for runs, scenario metadata and trends use
-  `require_reader`, which also admits an anonymous guest for the single public
-  project configured by `BV_PUBLIC_READ_PROJECT_SLUG` (ADR 0014); writes and
-  sensitive reads never use it.
-- **Rate limits/concurrency:** Redis Lua fixed-window limiter for login (IP +
-  hashed email) and writes, plus ZSET lease limiter per project around
-  `POST /v1/runs`; both fail closed with 503 and return 429 with `Retry-After`
-  when exhausted. `X-Real-IP` is trusted only behind `BV_TRUST_PROXY_HEADERS`;
-  Caddy overwrites it.
+  `X-BV-Project-ID` or a single membership. All run/scenario/trend reads use
+  `require_reader`, which requires normal cookie-session or API-key
+  authentication and enforces project scope. Anonymous project reads and the
+  former `/v1/auth/public` discovery route are removed. Member/owner writes
+  keep their existing role thresholds, CSRF checks and per-project limits.
+- **Rate limits/concurrency:** Redis Lua fixed-window limits for password and
+  OAuth starts/callbacks, plus writes, and a ZSET lease limiter per project
+  around `POST /v1/runs`; these fail closed with 503 and return 429 with
+  `Retry-After` when exhausted. `X-Real-IP` is trusted only behind
+  `BV_TRUST_PROXY_HEADERS`; Caddy overwrites it.
 - **Spend/kill switch:** `POST /v1/runs` resolves the project row, applies
-  idempotent replay first, then checks kill switch (403 `kill-switch-enabled`),
-  per-run cost (402 `per_run_budget`), month-to-date cost (402
-  `monthly_budget`) and concurrency lease (429 `run-concurrency-limit`).
-  Cost is computed from run item `cost_usd`, which is client-reported by the
-  local replay/providers process; the server executes no provider calls itself.
-- **Provider secrets:** AES-256-GCM `SecretBox` with 32-byte env key, random
+  idempotent replay first, then checks kill switch, per-run/monthly cost and
+  concurrency. Cost is client-reported by the local replay process; the
+  server executes no provider calls itself.
+- **Provider secrets:** AES-256-GCM `SecretBox` with a 32-byte env key, random
   12-byte nonce per write and AAD binding project + provider; only metadata is
-  returned; missing key yields 503 `encryption-not-configured`.
-- **Audit and retention:** project audit rows written in the same transaction
-  as `trace.uploaded`, `scenario.created`, `scenario.version_added`,
-  `run.uploaded`, `api_key.revoked`, project/member/settings/provider-secret
-  actions and `retention.purged`; global `auth.login`/`auth.logout`. Retention
-  purge deletes expired traces, runs, idempotency keys and (globally) dead
-  sessions/old audit events while keeping scenarios and secrets. Triggered by
-  the CLI, the owner endpoint, or the optional in-process scheduler
-  (`BV_RETENTION_INTERVAL_SECONDS`, disabled at 0 and enabled in the production
-  and Render templates).
-- **Frontend:** `LoginScreen`, `AuthProvider`, session/CSRF wiring in the API
-  client, project switcher, viewer read-only states and `SettingsPage` with
-  Radix tabs/dialogs. Mocked Playwright flows cover login/logout, owner
-  settings mutations with CSRF/project headers, mobile layout and the viewer
-  gate.
-- **Operations:** `deploy/compose.production.yml`, `deploy/Caddyfile.prod`,
-  `deploy/env.production.example`, `deploy/Dockerfile.render`, `render.yaml`,
-  `scripts/render-start.sh`, `scripts/backup-postgres.sh` and
-  `scripts/restore-postgres.sh`; `bv demo seed` (with `--role viewer` for the
-  public read-only workspace) for deterministic sample data. Compose/scripts
-  are config/guard tested; the Render image and Blueprint are schema-validated
-  and smoke-tested locally, and the Blueprint is deployed at
-  https://blackvariant.onrender.com (see docs/deploy-render.md).
-
-## Public read-only guest access (Milestone 8)
-
-Decisions are in ADR 0014. Milestone 8 adds an opt-in anonymous reader for one
-project without changing the database schema or migration history.
-
-- **Configuration:** `BV_PUBLIC_READ_PROJECT_SLUG` (default `None`, disabled;
-  normalized and validated as 3-60 lowercase letters, digits or hyphens),
-  `BV_PUBLIC_READ_RATE_LIMIT` (default 300) and
-  `BV_PUBLIC_READ_RATE_WINDOW_SECONDS` (default 60). Local Compose sets the
-  slug to `blackvariant`; `render.yaml` uses `blackvariant`; production
-  templates leave it off.
-- **Dependency chain:** `require_reader` in `api/deps.py` delegates to the
-  normal strict `_authenticate` path whenever an `Authorization` header or
-  `bv_session` cookie is present. Only a request with neither may resolve
-  `resolve_public_read_project(session, settings)` and receive a guest
-  `AuthContext` (role `viewer`, `actor_type="guest"`, zero actor id) for that
-  project. Invalid credentials never downgrade to guest.
-- **Public routes:** runs list/detail/scenario comparison/CSV export, scenario
-  list/detail/versions/version detail and project/scenario trends. Everything
-  else, including raw traces, API keys, project settings, members, provider
-  secrets, audit log and all writes, stays on `require_viewer` /
-  `require_member` / `require_owner`.
-- **Project scoping and limits:** a guest `X-BV-Project-ID` must match the
-  public project (400 `invalid-project-id` for malformed, 403
-  `project-access-denied` for another project). Guest reads consume a
-  per-IP Redis fixed-window limit that fails closed with 503. Unknown or
-  disabled public slugs leave guest reads at 401.
-- **Discovery and console:** `GET /v1/auth/public` returns
-  `{enabled, project, role}` with project id, name, slug and `viewer` role (or
-  `enabled=false, project=null`). On anonymous boot the console fetches it and
-  enters a read-only preview shell when enabled; the login screen offers
-  "Browse <project> read-only" and sign-out returns to the preview.
-- **Deployment:** `scripts/render-start.sh` passes
-  `--slug "$BV_PUBLIC_READ_PROJECT_SLUG"` so the seeded public workspace matches
-  the public slug; both the local Compose API and the Render Blueprint set it
-  to `blackvariant`. `render-start.sh` defaults Uvicorn to port 10000 when
-  `PORT` is not injected.
+  returned.
+- **Audit and retention:** project events cover trace/run/scenario, key,
+  membership, settings, provider-secret and retention actions; global events
+  include `auth.login`, `auth.logout` and `auth.oauth_login`. Retention purge
+  deletes expired traces, runs, idempotency keys and old sessions/audit events
+  while retaining scenarios and secrets.
+- **Frontend:** `LoginScreen`, `AuthProvider`, server-discovered OAuth
+  providers, CSRF-aware API client, project switcher and role-based console.
+  There is no guest or public-preview session state.
+- **Operations:** Render and Compose do not enable anonymous project reads or
+  seed a shared viewer account by default. `bv demo seed` remains available
+  for explicitly creating a sample workspace and account. Existing database
+  rows are not deleted by disabling public reads.
 
 ## Local runtime
 
 `docker-compose.yml` runs postgres:16.16-alpine, redis:8.8-alpine, MinIO
 (pinned Bitnami archive build; the official minio/minio image is no longer
 published on Docker Hub), the API on :8000 and the web build on :8080. The API
-container runs `alembic upgrade head` before starting and sets
-`BV_PUBLIC_READ_PROJECT_SLUG=blackvariant` so the seeded workspace is readable
-without an account (the Render Blueprint uses the same slug). The web container's Caddy config proxies `/v1/*` to
+container runs `alembic upgrade head` before starting; no anonymous project
+access is enabled. The web container's Caddy config proxies `/v1/*` to
 `api:8000`, so the console uses same-origin requests at
 `http://localhost:8080`.
 
@@ -750,52 +702,48 @@ and operator steps are documented in [docs/operations.md](operations.md).
 
 For the hosted deployment, `render.yaml` builds `deploy/Dockerfile.render`
 (Node-built console in `/app/web` plus the API image) and provisions Render
-Postgres 16 and Key Value. `scripts/render-start.sh` runs migrations, seeds the
-public workspace at the configured slug when `BV_DEMO_PASSWORD` is set, and
-starts Uvicorn on port 10000 (or `$PORT`). `render.yaml` sets
-`BV_PUBLIC_READ_PROJECT_SLUG=blackvariant`, so that workspace is readable
-without signing in at https://blackvariant.onrender.com. With `BV_WEB_DIR` set,
+Postgres 16 and Key Value. `scripts/render-start.sh` runs migrations, optionally
+seeds a workspace when `BV_DEMO_PASSWORD` is explicitly configured, and starts
+Uvicorn on port 10000 (or `$PORT`). Project data requires sign-in.
+With `BV_WEB_DIR` set,
 `blackvariant.api.web` serves the built SPA on the same origin as `/v1` with
 the console CSP; see [docs/deploy-render.md](deploy-render.md).
 
 ## Client-side provider adapters, CLI and console polish
 
-After Milestone 8 the product added client-side instrumentation and console
+The product also includes client-side instrumentation and console
 workflow features without moving execution onto the server:
 
-- **`blackvariant.providers`** — `ProviderAdapter` protocol, pinned
+- **`blackvariant.providers`** - `ProviderAdapter` protocol, pinned
   `PinnedParams` (`temperature=0.0`, `seed=42`, `max_tokens=1024`,
   `timeout_seconds=30.0`), `invoke_recorded()` wrapping `bv.model_call`,
   zero-network `MockProviderAdapter`, and httpx-based `OpenAIAdapter`
   (`/chat/completions`, `OPENAI_API_KEY`) and `AnthropicAdapter` (`/messages`,
   `ANTHROPIC_API_KEY`). Errors raise `ProviderError`; unit tests use an
   `httpx.MockTransport` so the suite makes no outbound calls.
-- **CLI** — `bv init` scaffolds a starter scenario and GitHub workflow without
+- **CLI** - `bv init` scaffolds a starter scenario and GitHub workflow without
   overwriting files by default; `bv doctor` checks Python version, database and
   API-key configuration and optional `/healthz` + `/readyz` probes with JSON
   output.
-- **Console** — `/overview` mission-control page with an SVG replay matrix,
+- **Console** - `/overview` release-confidence page with a live release signal,
   recent runs, scenario health sparklines and verdict distribution bars;
   `Ctrl+K` / `⌘K` command palette; shared `TrendSparkline` and
   `VerdictDistributionBar` components; expanded runs and compare views.
-- **Seeded workspace** — `bv demo seed` creates 6 runs across four scenarios
-  and two traces, presented as the public workspace with product copy instead
-  of "demo" labels.
+- **Seeded workspace** - `bv demo seed` creates 6 runs across four scenarios
+  and two traces as sample data for an explicitly authenticated workspace.
 
-## Not implemented yet
+## Current product boundaries
 
-Milestone 8 is complete except the demo video script, which is deferred. The
-Render Blueprint is live at https://blackvariant.onrender.com on Render's free
-plans; see [docs/deploy-render.md](deploy-render.md) for free-tier caveats.
-
-Also not implemented yet:
+The Render Blueprint is hosted at https://blackvariant.onrender.com. Free-tier
+limits and operator configuration are documented in
+[docs/deploy-render.md](deploy-render.md).
 
 - The composite GitHub Action has not been exercised on a GitHub-hosted runner
   or against a live pull request; its manifest and local CLI invocation are
   tested. It does not create Checks API annotations or upload artifacts itself.
-- Self-service signup, password-reset email, invitation email, SSO/MFA, a
-  session-management UI and encryption-key rotation/re-encryption. Users/members
-  are managed by CLI or owner endpoints. Retention purge runs via the CLI, the
+- Password-reset email, invitation email, SSO/MFA, a session-management UI and
+  encryption-key rotation/re-encryption are not part of the current account
+  flow. Retention purge runs via the CLI, the
   owner endpoint, or the optional single-process scheduler enabled by
   `BV_RETENTION_INTERVAL_SECONDS` in the production and Render templates; there
   is no separate worker-based scheduler or queue.

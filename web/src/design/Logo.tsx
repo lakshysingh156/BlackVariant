@@ -6,10 +6,6 @@ export interface LogoMarkProps {
   className?: string;
 }
 
-/**
- * The BlackVariant mark: a rounded frame split into two halves. The solid
- * half is the baseline run, the outlined half is the variant under test.
- */
 export function LogoMark({ size = 18, className }: LogoMarkProps) {
   return (
     <svg
@@ -21,20 +17,12 @@ export function LogoMark({ size = 18, className }: LogoMarkProps) {
       aria-hidden="true"
       focusable="false"
     >
-      <rect
-        x="2.8"
-        y="2.8"
-        width="18.4"
-        height="18.4"
-        rx="5"
-        stroke="currentColor"
-        strokeWidth="1.8"
-      />
+      <path d="M12 2.5 21 8.15l-3.45 12.1h-11.1L3 8.15 12 2.5Z" fill="currentColor" />
       <path
-        d="M12 2.8h4.2a5 5 0 0 1 5 5v8.4a5 5 0 0 1-5 5H12V2.8Z"
-        fill="currentColor"
-        stroke="currentColor"
-        strokeWidth="1.8"
+        d="M8.25 7v10M8.6 7.4h4.15a2.1 2.1 0 0 1 0 4.2H8.6m0 0h4.75a2.2 2.2 0 1 1 0 4.4H8.6"
+        stroke="var(--bv-bg)"
+        strokeWidth="1.75"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
     </svg>

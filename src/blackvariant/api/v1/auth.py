@@ -1,10 +1,15 @@
 """Console authentication: cookie sessions, login rate limits and CSRF-protected logout."""
 
 import hashlib
+import hmac
+import logging
+import secrets
 import uuid
-from typing import cast
+from typing import Literal, cast
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi.responses import RedirectResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from blackvariant.api.deps import (
@@ -13,23 +18,33 @@ from blackvariant.api.deps import (
     consume_login_limit,
     get_session,
     require_csrf,
-    resolve_public_read_project,
 )
 from blackvariant.api.errors import ApiProblem
 from blackvariant.api.v1.schemas import (
     AuthMeResponse,
     LoginRequest,
     LogoutResponse,
+    OAuthProvidersResponse,
     ProjectAccessOut,
-    PublicContextResponse,
     RoleOut,
 )
 from blackvariant.config import Settings
 from blackvariant.db import security_repositories
 from blackvariant.db.models import User, UserSession
+from blackvariant.security.oauth import (
+    OAuthProvider,
+    OAuthProviderError,
+    authorization_url,
+    create_code_challenge,
+    fetch_verified_profile,
+    provider_credentials,
+)
 from blackvariant.security.sessions import SESSION_COOKIE_NAME
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
+logger = logging.getLogger(__name__)
+_OAUTH_STATE_COOKIE = "bv_oauth_state"
+_OAUTH_STATE_TTL_SECONDS = 600
 
 
 def _email_limit_key(email: str) -> str:
@@ -57,6 +72,27 @@ def _clear_session_cookie(response: Response, settings: Settings) -> None:
         secure=settings.secure_cookies,
         samesite="lax",
     )
+
+
+def _oauth_redirect(
+    settings: Settings,
+    *,
+    error: str | None = None,
+    success: bool = False,
+    signup: bool = False,
+) -> RedirectResponse:
+    destination = "/overview" if success else ("/signup" if signup else "/login")
+    if error is not None:
+        destination = f"{destination}?auth_error={quote(error, safe='')}"
+    response = RedirectResponse(destination, status_code=303)
+    response.delete_cookie(
+        key=_OAUTH_STATE_COOKIE,
+        path="/v1/auth/oauth",
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+    )
+    return response
 
 
 async def _me_payload(
@@ -131,26 +167,156 @@ def _requested_project(request: Request) -> uuid.UUID | None:
 
 
 @router.get(
-    "/public",
-    response_model=PublicContextResponse,
-    summary="Public read-only project context",
+    "/providers",
+    response_model=OAuthProvidersResponse,
+    summary="Configured external sign-in providers",
 )
-async def public_context(
+async def oauth_providers(request: Request) -> OAuthProvidersResponse:
+    settings: Settings = request.app.state.settings
+    return OAuthProvidersResponse(
+        google=settings.oauth_enabled("google"),
+        github=settings.oauth_enabled("github"),
+        signup_enabled=settings.allow_oauth_signup,
+    )
+
+
+@router.get("/oauth/{provider}/authorize", summary="Start external sign-in")
+async def oauth_authorize(
+    provider: OAuthProvider,
+    request: Request,
+    intent: Literal["login", "signup"] = Query(default="login"),
+) -> RedirectResponse:
+    settings: Settings = request.app.state.settings
+    credentials = provider_credentials(settings, provider)
+    if credentials is None:
+        return _oauth_redirect(settings, error="provider_unavailable", signup=intent == "signup")
+    if intent == "signup" and not settings.allow_oauth_signup:
+        return _oauth_redirect(settings, error="signup_disabled", signup=True)
+    await consume_login_limit(
+        request,
+        limit=settings.login_rate_limit,
+        window_seconds=settings.login_rate_window_seconds,
+        keys=[f"oauth:start:{provider}:{client_ip(request, settings)}"],
+    )
+    state = secrets.token_urlsafe(32)
+    verifier = secrets.token_urlsafe(48)
+    response = RedirectResponse(
+        authorization_url(
+            provider,
+            credentials=credentials,
+            state=state,
+            code_challenge=create_code_challenge(verifier),
+        ),
+        status_code=303,
+    )
+    response.set_cookie(
+        key=_OAUTH_STATE_COOKIE,
+        value=f"{provider}.{intent}.{state}.{verifier}",
+        max_age=_OAUTH_STATE_TTL_SECONDS,
+        path="/v1/auth/oauth",
+        httponly=True,
+        secure=settings.secure_cookies,
+        samesite="lax",
+    )
+    return response
+
+
+@router.get("/oauth/{provider}/callback", summary="Complete external sign-in")
+async def oauth_callback(
+    provider: OAuthProvider,
     request: Request,
     session: AsyncSession = Depends(get_session),
-) -> PublicContextResponse:
-    """Describe the project anonymous visitors may read, if public read is enabled."""
+    code: str | None = Query(default=None, max_length=2048),
+    state: str | None = Query(default=None, max_length=128),
+    error: str | None = Query(default=None, max_length=128),
+) -> RedirectResponse:
     settings: Settings = request.app.state.settings
-    project = await resolve_public_read_project(session, settings)
-    if project is None:
-        return PublicContextResponse(enabled=False, project=None, role="viewer")
-    return PublicContextResponse(
-        enabled=True,
-        project=ProjectAccessOut(
-            project_id=project.id, name=project.name, slug=project.slug, role="viewer"
-        ),
-        role="viewer",
+    cookie = request.cookies.get(_OAUTH_STATE_COOKIE, "")
+    cookie_provider, provider_separator, payload = cookie.partition(".")
+    cookie_intent, intent_separator, state_payload = payload.partition(".")
+    cookie_state, state_separator, verifier = state_payload.partition(".")
+    if (
+        not state
+        or not provider_separator
+        or cookie_provider != provider
+        or not intent_separator
+        or cookie_intent not in {"login", "signup"}
+        or not state_separator
+        or not cookie_state
+        or not hmac.compare_digest(state, cookie_state)
+        or not verifier
+    ):
+        return _oauth_redirect(settings, error="invalid_state")
+    signup = cookie_intent == "signup"
+    if error is not None:
+        return _oauth_redirect(settings, error="cancelled", signup=signup)
+    if not code:
+        return _oauth_redirect(settings, error="provider_failed", signup=signup)
+    credentials = provider_credentials(settings, provider)
+    if credentials is None:
+        return _oauth_redirect(settings, error="provider_unavailable", signup=signup)
+    if signup and not settings.allow_oauth_signup:
+        return _oauth_redirect(settings, error="signup_disabled", signup=True)
+
+    await consume_login_limit(
+        request,
+        limit=settings.login_rate_limit,
+        window_seconds=settings.login_rate_window_seconds,
+        keys=[f"oauth:callback:{provider}:{client_ip(request, settings)}"],
     )
+    try:
+        profile = await fetch_verified_profile(
+            provider,
+            code=code,
+            code_verifier=verifier,
+            credentials=credentials,
+        )
+        user = await security_repositories.get_or_link_oauth_user(
+            session,
+            provider=provider,
+            subject=profile.subject,
+            email=profile.email,
+        )
+        created = False
+        if user is None and signup:
+            result = await security_repositories.get_or_create_oauth_user(
+                session,
+                provider=provider,
+                subject=profile.subject,
+                email=profile.email,
+                name=profile.name,
+            )
+            if result is not None:
+                user, created = result
+    except OAuthProviderError:
+        logger.warning("OAuth provider verification failed", extra={"provider": provider})
+        return _oauth_redirect(settings, error="provider_failed", signup=signup)
+    except security_repositories.OAuthIdentityConflictError:
+        return _oauth_redirect(settings, error="identity_conflict", signup=signup)
+    if user is None:
+        return _oauth_redirect(
+            settings,
+            error="account_not_found" if not signup else "signup_disabled",
+            signup=signup,
+        )
+
+    _, token = await security_repositories.create_session(
+        session, user_id=user.id, ttl_hours=settings.session_ttl_hours
+    )
+    response = _oauth_redirect(settings, success=True)
+    _set_session_cookie(response, token, settings)
+    await security_repositories.record_audit_event(
+        session,
+        project_id=None,
+        actor_type="user",
+        actor_user_id=user.id,
+        action="auth.oauth_signup" if created else "auth.oauth_login",
+        target_type="user",
+        target_id=str(user.id),
+        metadata={"provider": provider},
+        request_id=getattr(request.state, "request_id", None),
+    )
+    return response
 
 
 @router.post("/login", response_model=AuthMeResponse, summary="Sign in to the console")

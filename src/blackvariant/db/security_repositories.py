@@ -1,5 +1,6 @@
 """Accounts, memberships, sessions, audit events, provider secrets and retention."""
 
+import secrets
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -12,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from blackvariant.db.models import (
     AuditEvent,
     IdempotencyKey,
+    OAuthIdentity,
     Project,
     ProjectMember,
     ProviderSecret,
@@ -38,6 +40,10 @@ ROLES = ("owner", "member", "viewer")
 
 class UserEmailTakenError(Exception):
     """A user with this email already exists."""
+
+
+class OAuthIdentityConflictError(Exception):
+    """An OAuth identity is already linked to a different account."""
 
 
 class MemberAlreadyExistsError(Exception):
@@ -110,6 +116,141 @@ async def authenticate_user(session: AsyncSession, *, email: str, password: str)
         user.password_hash = hash_password(password)
         await session.commit()
     return user
+
+
+async def get_or_link_oauth_user(
+    session: AsyncSession, *, provider: str, subject: str, email: str
+) -> User | None:
+    identity = await session.scalar(
+        select(OAuthIdentity).where(
+            OAuthIdentity.provider == provider,
+            OAuthIdentity.subject == subject,
+        )
+    )
+    if identity is not None:
+        return await session.get(User, identity.user_id)
+
+    user = await get_user_by_email(session, email)
+    if user is None:
+        return None
+
+    linked_provider = await session.scalar(
+        select(OAuthIdentity).where(
+            OAuthIdentity.user_id == user.id,
+            OAuthIdentity.provider == provider,
+        )
+    )
+    if linked_provider is not None:
+        if linked_provider.subject != subject:
+            raise OAuthIdentityConflictError
+        return user
+
+    session.add(
+        OAuthIdentity(
+            id=uuid7(),
+            user_id=user.id,
+            provider=provider,
+            subject=subject,
+        )
+    )
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        concurrent_identity = await session.scalar(
+            select(OAuthIdentity).where(
+                OAuthIdentity.provider == provider,
+                OAuthIdentity.subject == subject,
+            )
+        )
+        if concurrent_identity is not None:
+            if concurrent_identity.user_id == user.id:
+                return await session.get(User, user.id)
+            raise OAuthIdentityConflictError from exc
+        concurrent_provider = await session.scalar(
+            select(OAuthIdentity).where(
+                OAuthIdentity.user_id == user.id,
+                OAuthIdentity.provider == provider,
+            )
+        )
+        if concurrent_provider is not None:
+            raise OAuthIdentityConflictError from exc
+        raise
+    return user
+
+
+async def get_or_create_oauth_user(
+    session: AsyncSession,
+    *,
+    provider: str,
+    subject: str,
+    email: str,
+    name: str | None,
+) -> tuple[User, bool] | None:
+    user = await get_or_link_oauth_user(
+        session,
+        provider=provider,
+        subject=subject,
+        email=email,
+    )
+    if user is not None:
+        return user, False
+
+    normalized_email = normalize_email(email)
+    safe_name = "".join(char for char in (name or "") if char.isprintable()).strip()[:100]
+    if not safe_name:
+        safe_name = normalized_email.partition("@")[0][:100] or "Blackvariant user"
+
+    user_id = uuid7()
+    project_id = uuid7()
+    user = User(
+        id=user_id,
+        email=normalized_email,
+        name=safe_name,
+        password_hash=hash_password(secrets.token_urlsafe(48)),
+    )
+    project = Project(
+        id=project_id,
+        name=f"{safe_name[:86]}'s workspace",
+        slug=f"workspace-{project_id.hex}",
+    )
+    member = ProjectMember(project_id=project_id, user_id=user_id, role="owner")
+    identity = OAuthIdentity(
+        id=uuid7(),
+        user_id=user_id,
+        provider=provider,
+        subject=subject,
+    )
+    session.add_all([user, project])
+    await session.flush()
+    session.add_all([member, identity])
+    try:
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        concurrent_identity = await session.scalar(
+            select(OAuthIdentity).where(
+                OAuthIdentity.provider == provider,
+                OAuthIdentity.subject == subject,
+            )
+        )
+        if concurrent_identity is not None:
+            existing_user = await session.get(User, concurrent_identity.user_id)
+            if existing_user is not None:
+                return existing_user, False
+        existing_user = await get_user_by_email(session, normalized_email)
+        if existing_user is not None:
+            linked_user = await get_or_link_oauth_user(
+                session,
+                provider=provider,
+                subject=subject,
+                email=normalized_email,
+            )
+            if linked_user is not None:
+                return linked_user, False
+        raise
+    await session.refresh(user)
+    return user, True
 
 
 async def add_project_member(

@@ -190,7 +190,7 @@
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .navGroupLabel {
@@ -214,7 +214,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
+  height: 36px;
   padding: 0 10px;
   border-radius: var(--bv-radius-md);
   color: var(--bv-muted);
@@ -371,7 +371,7 @@
   width: 100%;
   max-width: var(--bv-content-max);
   margin: 0 auto;
-  padding: 36px var(--bv-space-8) var(--bv-space-16);
+  padding: 40px var(--bv-space-8) var(--bv-space-16);
   animation: bv-page-in var(--bv-duration-slow) var(--bv-ease-out);
 }
 
@@ -571,6 +571,11 @@
     align-items: center;
     width: 100%;
     overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .nav::-webkit-scrollbar {
+    display: none;
   }
 
   .navGroupLabel {

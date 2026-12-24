@@ -10,6 +10,7 @@ import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
+from blackvariant.security.oauth import OAuthCredentials, OAuthProfile, OAuthProvider
 from tests.factories import make_trace_payload
 from tests.integration.helpers import (
     SeededProject,
@@ -187,6 +188,191 @@ def test_login_me_logout_csrf_and_session_expiry(
         "auth.logout",
         "auth.login",
     ]
+
+
+def test_oauth_links_only_existing_accounts_and_uses_state_pkce_and_sessions(
+    client_factory: Callable[..., TestClient],
+    clean_database: str,
+    tenant_a: SeededProject,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    user_id = seed_user(clean_database, email="owner@example.com", name="Owner")
+    add_member(clean_database, project_id=tenant_a.project_id, user_id=user_id, role="owner")
+    client = client_factory(
+        google_oauth_client_id="google-client",
+        google_oauth_client_secret="google-secret",
+        google_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/google/callback",
+    )
+    current_subject = "google-subject-1"
+
+    async def verified_profile(
+        provider: OAuthProvider,
+        *,
+        code: str,
+        code_verifier: str,
+        credentials: OAuthCredentials,
+    ) -> OAuthProfile:
+        assert provider == "google"
+        assert code == "provider-code"
+        assert len(code_verifier) >= 43
+        assert credentials.client_id == "google-client"
+        return OAuthProfile(subject=current_subject, email="owner@example.com")
+
+    monkeypatch.setattr("blackvariant.api.v1.auth.fetch_verified_profile", verified_profile)
+    assert client.get("/v1/auth/providers").json() == {
+        "google": True,
+        "github": False,
+        "signup_enabled": False,
+    }
+
+    rejected_start = client.get(
+        "/v1/auth/oauth/google/authorize",
+        follow_redirects=False,
+    )
+    assert rejected_start.status_code == 303
+    rejected_cookie = client.cookies.get("bv_oauth_state")
+    assert rejected_cookie is not None
+    rejected_state = rejected_cookie.split(".", maxsplit=3)[2]
+    rejected = client.get(
+        "/v1/auth/oauth/google/callback",
+        params={"code": "provider-code", "state": "not-the-state"},
+        follow_redirects=False,
+    )
+    assert rejected.status_code == 303
+    assert rejected.headers["location"] == "/login?auth_error=invalid_state"
+
+    start = client.get("/v1/auth/oauth/google/authorize", follow_redirects=False)
+    assert start.status_code == 303
+    assert start.headers["location"].startswith("https://accounts.google.com/")
+    cookie_state = client.cookies.get("bv_oauth_state")
+    assert cookie_state is not None
+    state = cookie_state.split(".", maxsplit=3)[2]
+    assert state != rejected_state
+
+    cross_provider = client.get(
+        "/v1/auth/oauth/github/callback",
+        params={"code": "provider-code", "state": state},
+        follow_redirects=False,
+    )
+    assert cross_provider.status_code == 303
+    assert cross_provider.headers["location"] == "/login?auth_error=invalid_state"
+
+    start = client.get("/v1/auth/oauth/google/authorize", follow_redirects=False)
+    assert start.status_code == 303
+    cookie_state = client.cookies.get("bv_oauth_state")
+    assert cookie_state is not None
+    state = cookie_state.split(".", maxsplit=3)[2]
+    callback = client.get(
+        "/v1/auth/oauth/google/callback",
+        params={"code": "provider-code", "state": state},
+        follow_redirects=False,
+    )
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/overview"
+    session_cookie = callback.headers["set-cookie"].lower()
+    assert "bv_session=" in session_cookie
+    assert "httponly" in session_cookie
+    assert client.get("/v1/auth/me").json()["user"]["id"] == user_id
+
+    current_subject = "google-subject-2"
+    second_start = client.get("/v1/auth/oauth/google/authorize", follow_redirects=False)
+    assert second_start.status_code == 303
+    second_cookie = client.cookies.get("bv_oauth_state")
+    assert second_cookie is not None
+    second_state = second_cookie.split(".", maxsplit=3)[2]
+    conflict = client.get(
+        "/v1/auth/oauth/google/callback",
+        params={"code": "provider-code", "state": second_state},
+        follow_redirects=False,
+    )
+    assert conflict.status_code == 303
+    assert conflict.headers["location"] == "/login?auth_error=identity_conflict"
+    assert _global_auth_audit_actions(clean_database) == ["auth.oauth_login"]
+
+
+def test_oauth_signup_creates_an_isolated_owner_workspace(
+    client_factory: Callable[..., TestClient],
+    clean_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = client_factory(
+        allow_oauth_signup=True,
+        google_oauth_client_id="google-client",
+        google_oauth_client_secret="google-secret",
+        google_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/google/callback",
+    )
+
+    async def verified_profile(
+        provider: OAuthProvider,
+        *,
+        code: str,
+        code_verifier: str,
+        credentials: OAuthCredentials,
+    ) -> OAuthProfile:
+        assert provider == "google"
+        assert code == "provider-code"
+        assert len(code_verifier) >= 43
+        assert credentials.client_id == "google-client"
+        return OAuthProfile(
+            subject="google-new-user",
+            email="new-user@example.com",
+            name="New User",
+        )
+
+    monkeypatch.setattr("blackvariant.api.v1.auth.fetch_verified_profile", verified_profile)
+    assert client.get("/v1/auth/providers").json() == {
+        "google": True,
+        "github": False,
+        "signup_enabled": True,
+    }
+
+    start = client.get(
+        "/v1/auth/oauth/google/authorize?intent=signup",
+        follow_redirects=False,
+    )
+    assert start.status_code == 303
+    cookie_state = client.cookies.get("bv_oauth_state")
+    assert cookie_state is not None
+    parts = cookie_state.split(".", maxsplit=3)
+    assert parts[1] == "signup"
+    callback = client.get(
+        "/v1/auth/oauth/google/callback",
+        params={"code": "provider-code", "state": parts[2]},
+        follow_redirects=False,
+    )
+    assert callback.status_code == 303
+    assert callback.headers["location"] == "/overview"
+
+    account = client.get("/v1/auth/me")
+    assert account.status_code == 200
+    body = account.json()
+    assert body["user"]["email"] == "new-user@example.com"
+    assert body["user"]["name"] == "New User"
+    assert len(body["projects"]) == 1
+    assert body["projects"][0]["role"] == "owner"
+    assert body["projects"][0]["slug"].startswith("workspace-")
+    assert body["active_project_id"] == body["projects"][0]["project_id"]
+    assert client.get("/v1/project/settings").status_code == 200
+    assert _global_auth_audit_actions(clean_database) == ["auth.oauth_signup"]
+
+
+def test_oauth_signup_requires_explicit_server_enablement(
+    client_factory: Callable[..., TestClient],
+) -> None:
+    client = client_factory(
+        google_oauth_client_id="google-client",
+        google_oauth_client_secret="google-secret",
+        google_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/google/callback",
+    )
+
+    response = client.get(
+        "/v1/auth/oauth/google/authorize?intent=signup",
+        follow_redirects=False,
+    )
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/signup?auth_error=signup_disabled"
+    assert client.cookies.get("bv_oauth_state") is None
 
 
 def test_forwarded_ip_is_trusted_only_when_proxy_headers_enabled(

@@ -82,25 +82,24 @@ describe("RunsPage", () => {
       "Verdict",
       "Candidate",
       "Scenarios",
-      "Pass",
-      "Regression",
-      "Flaky",
-      "Improved",
+      "Outcome mix",
       "Created",
     ]);
     expect(screen.getByText("2 runs loaded")).toBeTruthy();
 
     const row = within(table).getByRole("row", { name: /refund-agent regression/ });
     const cells = within(row).getAllByRole("cell");
-    expect(cells).toHaveLength(9);
+    expect(cells).toHaveLength(6);
     expect(cells[1]?.textContent).toBe("Regression");
     expect(cells[2]?.textContent).toBe("prompt-v2");
     expect(cells[3]?.textContent).toBe("2");
-    expect(cells[4]?.textContent).toBe("1");
-    expect(cells[5]?.textContent).toBe("1");
-    expect(cells[6]?.textContent).toBe("0");
-    expect(cells[7]?.textContent).toBe("0");
-    expect(cells[8]?.textContent).toBe("Dec 22, 202610:00 UTC");
+    expect(
+      within(cells[4] as HTMLElement)
+        .getByRole("group")
+        .getAttribute("aria-label"),
+    ).toBe("1 pass, 1 regression, 0 flaky, 0 improved");
+    expect(cells[4]?.textContent).toContain("1 pass · 1 reg · 0 flaky · 0 improved");
+    expect(cells[5]?.textContent).toBe("Dec 22, 202610:00 UTC");
     expect(within(table).getByRole("row", { name: /refund-agent pass/ })).toBeTruthy();
 
     const link = within(table).getByRole("link", { name: "refund-agent regression" });

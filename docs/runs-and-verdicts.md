@@ -1,9 +1,9 @@
 # Repeats, verdicts, run uploads and the console
 
-Milestone 3 adds repeated baseline/candidate replay, statistical verdicts with
-flaky quarantine, run upload and storage under `/v1/runs`, `bv compare`, and a
-thin web console for listing runs and inspecting verdicts. Decisions are in
-ADR 0008 and ADR 0009.
+This guide covers repeated baseline/candidate replay, statistical verdicts with
+flaky quarantine, run upload and storage under `/v1/runs`, `bv compare`, and
+the console for listing runs and inspecting verdicts. Decisions are in ADR
+0008 and ADR 0009.
 
 ## Repeats and verdicts
 
@@ -87,7 +87,7 @@ project.
 | `POST /v1/runs` | Required `Idempotency-Key`. Validates the payload, resolves referenced scenarios in the caller's project, recomputes verdicts, stores the run. 201 on create; 200 + `Idempotent-Replayed: true` for the same key and body; 409 for the same key with a different body |
 | `GET /v1/runs` | Keyset pagination (`limit` 1-100, `cursor`), optional `verdict` filter (`pass|regression|flaky|improved`), `order` `newest|oldest`; returns `items` + `next_cursor` |
 | `GET /v1/runs/{id}` | Run summary plus `verdicts`; 404 `run-not-found` for missing or other-project runs |
-| `GET /v1/runs/{id}/scenarios/{scenario_id}` | Stored comparison evidence for one scenario in the run: `{run, verdict, baseline, candidate}` with repeats ordered by `repeat_index`; 404 `run-not-found` or `scenario-comparison-not-found` (Milestone 4) |
+| `GET /v1/runs/{id}/scenarios/{scenario_id}` | Stored comparison evidence for one scenario in the run: `{run, verdict, baseline, candidate}` with repeats ordered by `repeat_index`; 404 `run-not-found` or `scenario-comparison-not-found` |
 
 ### Request body (`schema_version: 1`)
 
@@ -198,7 +198,7 @@ screen with an expiry notice. See
   a read-only console and a gate instead of owner data.
 - `/__design`: the living design language sheet (unchanged).
 
-Milestone 4 adds the scenario editor, compare screen and trend history:
+The scenario editor, compare screen and trend history are part of the console:
 
 - `POST /v1/scenarios/validate` returns 200 for YAML parse/validation outcomes
   with `valid`, `kind`, `errors` and a `summary`; it never stores or executes
@@ -224,11 +224,11 @@ In `docker compose` the web image serves the built SPA from Caddy and proxies
 `/v1/*` to the `api` service, so the same relative requests work at
 `http://localhost:8080`.
 
-## Not in Milestone 3
+## Current service boundaries
 
 - No worker/arq queue, no response cache, no server-side pinned sampling
   parameters and no SSE progress. Verdict computation happens synchronously
-  inside `POST /v1/runs`. Milestone 7 added upload-time per-run and monthly cost
+  inside `POST /v1/runs`. Upload-time per-run and monthly cost
   budgets, a kill switch and a Redis concurrency lease (using client-reported
   `cost_usd`; the server makes no provider calls); server-side timeouts are
   still absent. Client-side provider adapters expose `PinnedParams`.
@@ -237,8 +237,6 @@ In `docker compose` the web image serves the built SPA from Caddy and proxies
 - No server-side LLM provider execution, judge checks or LLM-simulated users.
   Client-side `blackvariant.providers` adapters exist for OpenAI, Anthropic and
   mock recording.
-- No scenario compare screen, trends or scenario editor — landed in Milestone
-  4, see ADR 0010.
 - Session login, CSRF cookies, roles, rate limits, audit events, retention,
-  provider-secret encryption and console Settings are Milestone 7, see
+  provider-secret encryption and console Settings are described in
   [docs/operations.md](operations.md) and ADR 0013.

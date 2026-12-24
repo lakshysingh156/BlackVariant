@@ -73,7 +73,7 @@ def scratch_database(migrated_database: str) -> Iterator[str]:
 def test_single_head_revision() -> None:
     config = alembic_config("postgresql://unused/unused")
     directory = ScriptDirectory.from_config(config)
-    assert directory.get_heads() == ["0004_security_controls"]
+    assert directory.get_heads() == ["0005_oauth_identities"]
 
 
 def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
@@ -96,6 +96,7 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
         "sessions",
         "audit_events",
         "provider_secrets",
+        "oauth_identities",
         "alembic_version",
     } <= tables
 
@@ -118,6 +119,7 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
         "sessions",
         "audit_events",
         "provider_secrets",
+        "oauth_identities",
     ):
         assert table not in dropped
 
@@ -129,6 +131,7 @@ def test_fresh_upgrade_downgrade_and_reupgrade(scratch_database: str) -> None:
     assert "verdicts" in tables
     assert "users" in tables
     assert "provider_secrets" in tables
+    assert "oauth_identities" in tables
 
 
 def test_database_enforces_constraints(scratch_database: str) -> None:

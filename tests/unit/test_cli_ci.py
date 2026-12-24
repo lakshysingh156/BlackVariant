@@ -120,7 +120,7 @@ def test_ci_local_pass_prints_summary_and_writes_reports(tmp_path: Path) -> None
     assert "run:" not in output
 
     markdown = markdown_path.read_text(encoding="utf-8")
-    assert "**Verdict: PASS** — 2 scenarios: 2 pass." in markdown
+    assert "**Verdict: PASS** - 2 scenarios: 2 pass." in markdown
     assert "- **Candidate:** prompt-v2" in markdown
     assert "- **Run:** Blackvariant CI" in markdown
     assert "- **Run:** local only (not uploaded)" in markdown
@@ -163,7 +163,7 @@ def test_ci_mixed_regression_exits_one_with_combined_report(tmp_path: Path) -> N
     assert "candidate: 0/2 passes" in output
     assert "stable baseline" in output
     markdown = markdown_path.read_text(encoding="utf-8")
-    assert "**Verdict: REGRESSION** — 2 scenarios: 1 regression, 1 pass." in markdown
+    assert "**Verdict: REGRESSION** - 2 scenarios: 1 regression, 1 pass." in markdown
     assert "| Refund ORD-1001 | **REGRESSION** | 2/2 | 0/2 | 0.00 |" in markdown
     assert "| Refund ORD-1003 (already refunded) | **PASS** | 2/2 | 2/2 | 0.00 |" in markdown
 
@@ -188,7 +188,7 @@ def test_ci_flaky_suite_is_quarantined_and_does_not_block(tmp_path: Path) -> Non
     assert "FLAKY  Refund ORD-1001" in output
     assert "quarantined: true" in output
     markdown = markdown_path.read_text(encoding="utf-8")
-    assert "**Verdict: FLAKY** — 1 scenario: 1 flaky." in markdown
+    assert "**Verdict: FLAKY** - 1 scenario: 1 flaky." in markdown
     assert "**FLAKY (quarantined)**" in markdown
 
 

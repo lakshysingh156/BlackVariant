@@ -41,7 +41,7 @@
   <text x="80" y="377" class="sans" font-size="12.5" fill="#a1a1aa">2   Baseline × N   against   candidate × N</text>
   <text x="80" y="396" class="sans" font-size="12.5" fill="#a1a1aa">3   Checks, steps and a verdict preview per scenario</text>
   <rect x="80" y="410" width="440" height="30" rx="6" fill="#16202b" stroke="#2a3f58"/>
-  <text x="92" y="430" class="sans" font-size="12" fill="#9cc0ee">Write tools can only resolve to fakes — otherwise the run fails.</text>
+  <text x="92" y="430" class="sans" font-size="12" fill="#9cc0ee">Write tools can only resolve to fakes - otherwise the run fails.</text>
 
   <!-- Connector -->
   <line x1="560" y1="280" x2="660" y2="280" stroke="#79a8e6" stroke-width="1.6" marker-end="url(#arrow-blue)"/>

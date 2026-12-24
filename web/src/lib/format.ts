@@ -61,7 +61,7 @@ const costFormatter = new Intl.NumberFormat("en-US", {
 });
 
 export function formatCost(costUsd: number | null): string {
-  if (costUsd === null) return "—";
+  if (costUsd === null) return "-";
   return costFormatter.format(costUsd);
 }
 
@@ -71,7 +71,7 @@ function trimDecimal(value: number, maxFractionDigits: number): string {
 }
 
 export function formatLatency(latencyMs: number | null): string {
-  if (latencyMs === null) return "—";
+  if (latencyMs === null) return "-";
   if (latencyMs < 1000) return `${trimDecimal(latencyMs, 1)} ms`;
   return `${trimDecimal(latencyMs / 1000, 2)} s`;
 }

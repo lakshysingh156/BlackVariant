@@ -8,14 +8,14 @@ same code paths and environment variables as local development.
 
 `deploy/compose.production.yml` runs four services on one host:
 
-- `web` — Caddy serving the built console on ports 80/443 (automatic HTTPS for
+- `web` - Caddy serving the built console on ports 80/443 (automatic HTTPS for
   `BV_DOMAIN`, HSTS, baseline headers, CSP on console routes) and proxying
   `/v1/*`, `/healthz`, `/readyz` to the API. It is the only service with
   published ports.
-- `api` — the FastAPI process in a read-only, non-root container. Its entry
+- `api` - the FastAPI process in a read-only, non-root container. Its entry
   command runs `alembic upgrade head` before starting Uvicorn.
-- `postgres` — PostgreSQL 16 with a persistent volume, internal network only.
-- `redis` — Redis 8 with append-only persistence and a password, internal
+- `postgres` - PostgreSQL 16 with a persistent volume, internal network only.
+- `redis` - Redis 8 with append-only persistence and a password, internal
   network only. It holds login/write rate-limit counters and run-concurrency
   leases.
 
@@ -29,9 +29,8 @@ The repository's Render Blueprint is live at
 own copy, click **Deploy to Render** in [docs/deploy-render.md](deploy-render.md).
 `render.yaml` provisions the Docker image from `deploy/Dockerfile.render` plus
 free PostgreSQL 16 and Key Value in one region, runs Alembic migrations at
-start, seeds the public read-only workspace (slug `blackvariant`) and enables
-anonymous browsing for it. The single container serves both the built console
-(`BV_WEB_DIR`) and `/v1` on the same HTTPS origin. Render free services spin
+start, and serves the built console (`BV_WEB_DIR`) and `/v1` on the same HTTPS
+origin. Project data always requires authentication. Render free services spin
 down after 15 idle minutes, free Postgres expires 30 days after creation and
 free Key Value is in-memory; use the topology below or managed databases for
 durable production.
@@ -106,15 +105,15 @@ printf '%s\n' "$NEW_PASSWORD" | $COMPOSE exec -T api bv users set-password \
 
 `users list` and `members list PROJECT_UUID` show metadata only.
 
-## Public workspace seed
+## Sample workspace seed
 
 `bv demo seed` creates a deterministic workspace through the real repositories:
 one account, four scenarios derived from the example refund/calendar YAML files,
 two deterministic traces and six runs spread over the last 14 days: a passing
 baseline, a refund regression, its recovered follow-up, a calendar regression,
 an idempotency-guard candidate and a release candidate. It is safe to re-run.
-The account membership defaults to `owner`; pass `--role viewer` for a
-read-only public workspace login.
+The account membership defaults to `owner`; pass `--role viewer` to create a
+read-only authenticated account.
 
 ```bash
 printf '%s\n' "$WORKSPACE_PASSWORD" | $COMPOSE exec -T api bv demo seed \
@@ -129,36 +128,44 @@ password to sign in. If you want a second workspace, pass a different `--slug`
 what already exists. There is no one-command reset: to start clean, restore a
 backup or remove the workspace project through a database maintenance window.
 
-## Public read-only access
+## Google and GitHub sign-in
 
-By default every `/v1` read requires credentials. To let anonymous visitors
-read one project without login or signup, set its slug:
+External sign-in is optional. Configure a provider with all three environment
+variables; the service rejects partial configuration and callback URLs that do
+not use the provider's exact callback path.
 
 ```bash
-BV_PUBLIC_READ_PROJECT_SLUG=blackvariant
-# Optional per-IP rate limit for anonymous reads:
-# BV_PUBLIC_READ_RATE_LIMIT=300
-# BV_PUBLIC_READ_RATE_WINDOW_SECONDS=60
+BV_GOOGLE_OAUTH_CLIENT_ID=<client-id>
+BV_GOOGLE_OAUTH_CLIENT_SECRET=<secret>
+BV_GOOGLE_OAUTH_REDIRECT_URI=https://console.example.com/v1/auth/oauth/google/callback
+
+BV_GITHUB_OAUTH_CLIENT_ID=<client-id>
+BV_GITHUB_OAUTH_CLIENT_SECRET=<secret>
+BV_GITHUB_OAUTH_REDIRECT_URI=https://console.example.com/v1/auth/oauth/github/callback
 ```
 
-The local `docker-compose.yml` and `.env.example` set the slug to
-`blackvariant`; `render.yaml` sets it to `blackvariant` for the hosted
-workspace, and `deploy/env.production.example` leaves it commented. The slug is validated at startup (3-60 lowercase letters,
-digits or hyphens). If the project does not exist yet, public reads return 401
-until it is created (for example by `bv demo seed --slug <slug>`;
-`scripts/render-start.sh` passes the configured slug to the seed command).
+Register the exact HTTPS callback URL in each provider's application settings.
+For local development only, `http://localhost:<port>/v1/auth/oauth/<provider>/callback`
+is accepted. Keep client secrets in the deployment secret manager; never put
+them in the frontend or commit them.
 
-What anonymous visitors can read for that project: runs list/detail, scenario
-comparison evidence, run CSV export, scenarios and versions, and project or
-scenario trends. `GET /v1/auth/public` reports the enabled state so the console
-can offer the read-only preview. Everything else stays private: raw traces,
-API keys, project settings, members, provider secrets, audit log and every
-write return 401 without credentials. A malformed `X-BV-Project-ID` returns 400
-and a different project id returns 403. Requests that present an `Authorization`
-header or `bv_session` cookie are always authenticated strictly; invalid
-credentials return 401 rather than downgrading to anonymous. Anonymous reads use
-a Redis fixed-window limit per client IP (429 with `Retry-After`, or 503 if
-Redis is unavailable). Remove or unset the variable to disable public read.
+The authorization-code flow uses a short-lived HttpOnly, SameSite=Lax state
+cookie, constant-time state comparison, and PKCE. Provider calls use fixed
+HTTPS endpoints with bounded timeouts. Google email verification and GitHub's
+primary verified email are required. The verified email must match an existing
+Blackvariant account; the first successful login links the stable provider
+subject in `oauth_identities`, and later logins use that subject. OAuth does not
+create users or project memberships. Account and project access remain
+owner-managed, and a provider can be linked to only one local account.
+
+The sign-in page discovers enabled providers from `GET /v1/auth/providers`.
+When no provider is configured, password sign-in remains available and
+provider controls are disabled. `GET /v1/auth/oauth/{provider}/authorize`
+starts the flow; `/callback` completes it. OAuth failures return to `/login`
+with a fixed, non-sensitive error code. Provider login is rate-limited using
+the same fail-closed Redis controls as password login and recorded as
+`auth.oauth_login`; unverified emails, unknown accounts and identity conflicts
+are rejected without creating accounts.
 
 ## Backups
 
@@ -252,7 +259,7 @@ disabled; owner credentials are not needed because the CLI talks to PostgreSQL
 directly):
 
 ```bash
-# Example crontab entry — 03:15 every day, inside the API container
+# Example crontab entry - 03:15 every day, inside the API container
 15 3 * * * cd /srv/blackvariant && docker compose --env-file deploy/env.production -f deploy/compose.production.yml exec -T api bv retention purge >> /var/log/blackvariant-retention.log 2>&1
 ```
 
@@ -265,18 +272,18 @@ report with `projects_scanned`, `traces_deleted`, `runs_deleted`,
 Owners manage these per project from the console Settings screen (or the
 owner-only API):
 
-- `kill_switch` — rejects new run uploads with 403 `run-policy-violation`
+- `kill_switch` - rejects new run uploads with 403 `run-policy-violation`
   (`kill_switch`) while leaving existing runs readable. Turn it off to resume.
   The switch is checked under a project row lock with idempotency handling, so
   a retried upload cannot bypass it.
-- `max_cost_per_run_usd` — rejects a run upload whose reported replay cost
+- `max_cost_per_run_usd` - rejects a run upload whose reported replay cost
   exceeds the limit with 402; `monthly_budget_usd` rejects a run that would push
   month-to-date spend over budget. Spend is the sum of stored run-item costs,
   not a provider invoice.
-- `max_concurrent_runs` — optional per-project Redis lease cap; exceeded uploads
+- `max_concurrent_runs` - optional per-project Redis lease cap; exceeded uploads
   get 429 `run-concurrency-limit` with `Retry-After`. When unset, the global
   `BV_MAX_CONCURRENT_RUNS` applies.
-- `retention_days` — per-project retention used by the purge command.
+- `retention_days` - per-project retention used by the purge command.
 - Provider secrets (`anthropic`, `openai`) are stored AES-256-GCM encrypted with
   `BV_ENCRYPTION_KEY` and project/provider AAD. The API never returns nonce,
   ciphertext or plaintext; if `BV_ENCRYPTION_KEY` is unset the endpoint answers
@@ -287,7 +294,7 @@ owner-only API):
 ## Audit log
 
 Security-relevant actions are recorded as `audit_events`: global auth events
-(`auth.login`, `auth.logout` with project id null) and project events
+(`auth.login`, `auth.logout`, `auth.oauth_login` with project id null) and project events
 (`trace.uploaded`, `scenario.created`, `scenario.version_added`,
 `run.uploaded`, `api_key.revoked`, `project.settings_updated`,
 `project.member_added`, `project.member_role_changed`,

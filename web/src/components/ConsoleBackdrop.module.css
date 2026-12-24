@@ -6,17 +6,162 @@
   pointer-events: none;
 }
 
-.glow {
+.heroBackdrop {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 620px;
+  inset: 68px 0 auto;
+  height: min(760px, calc(100vh - 68px));
 }
 
-.dots {
+.glow,
+.dots,
+.signalField {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.glow {
+  animation: ambient-drift 16s ease-in-out infinite alternate;
+}
+
+.dots {
+  opacity: 0.6;
+  animation: dotfield-drift 54s ease-in-out infinite alternate;
+}
+
+.signalField {
+  opacity: 0.16;
+}
+
+.heroBackdrop .signalField {
+  opacity: 0.58;
+}
+
+.logRow {
+  opacity: 0.26;
+  animation: log-flow 12s ease-in-out infinite alternate;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.logRowAlert {
+  opacity: 0.62;
+}
+
+.signalGraph {
+  opacity: 0.58;
+  animation: graph-breathe 8s ease-in-out infinite alternate;
+}
+
+.anomalyMark {
+  animation: anomaly-pulse 4.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.scanner {
+  opacity: 0;
+  animation: signal-sweep 16s ease-in-out infinite;
+}
+
+:global([data-theme="light"]) .signalField {
+  opacity: 0.08;
+}
+
+:global([data-theme="light"]) .heroBackdrop .signalField {
+  opacity: 0.3;
+}
+
+@keyframes ambient-drift {
+  from {
+    opacity: 0.65;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes dotfield-drift {
+  from {
+    transform: translate3d(-12px, -8px, 0);
+  }
+  to {
+    transform: translate3d(12px, 8px, 0);
+  }
+}
+
+@keyframes log-flow {
+  from {
+    transform: translate3d(8px, -2px, 0);
+    opacity: 0.13;
+  }
+  to {
+    transform: translate3d(-12px, 3px, 0);
+    opacity: 0.54;
+  }
+}
+
+@keyframes graph-breathe {
+  from {
+    opacity: 0.28;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 0.7;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes anomaly-pulse {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes signal-sweep {
+  0%,
+  12% {
+    opacity: 0;
+    transform: translateX(-420px);
+  }
+  24% {
+    opacity: 0.42;
+  }
+  55%,
+  100% {
+    opacity: 0;
+    transform: translateX(420px);
+  }
+}
+
+@media (max-width: 720px) {
+  .signalField {
+    opacity: 0.09;
+  }
+
+  .heroBackdrop .signalField {
+    opacity: 0.34;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glow,
+  .dots,
+  .logRow,
+  .signalGraph,
+  .anomalyMark,
+  .scanner {
+    animation: none;
+  }
+
+  .scanner {
+    display: none;
+  }
 }

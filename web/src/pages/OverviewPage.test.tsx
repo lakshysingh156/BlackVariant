@@ -28,7 +28,7 @@ function overviewRoutes() {
 }
 
 describe("OverviewPage & CommandPalette", () => {
-  it("renders mission control telemetry, latest runs, CLI tabs, and opens command palette", async () => {
+  it("renders live release signal, recent activity, CLI tabs, and opens command palette", async () => {
     const user = userEvent.setup();
     const run = makeRunSummary({
       id: RUN_ID,
@@ -88,10 +88,9 @@ describe("OverviewPage & CommandPalette", () => {
 
     renderConsole("/overview", overviewRoutes());
 
-    expect(
-      await screen.findByRole("heading", { name: /Know what your agent will break/i }),
-    ).toBeTruthy();
-    expect(await screen.findByText("refund-prompt-v2")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Release confidence" })).toBeTruthy();
+    expect(await screen.findByText("1 regression verdict needs review.")).toBeTruthy();
+    expect(await screen.findByRole("link", { name: "refund-prompt-v2" })).toBeTruthy();
     expect(await screen.findByText("Refund ORD-1001")).toBeTruthy();
 
     // Switch CLI tab

@@ -2,11 +2,11 @@
 
 import base64
 import binascii
-import re
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["debug", "info", "warning", "error"]
@@ -56,12 +56,13 @@ class Settings(BaseSettings):
     # purge at startup and then every N seconds in-process.
     retention_interval_seconds: int = Field(default=0, ge=0, le=604800)
     max_concurrent_runs: int = Field(default=8, ge=1, le=1000)
-    # When set to an existing project slug, anonymous visitors may read that
-    # project's runs, scenarios and trends without signing in. Writes and
-    # sensitive endpoints (keys, traces, settings, audit) always require auth.
-    public_read_project_slug: str | None = None
-    public_read_rate_limit: int = Field(default=300, ge=1, le=100000)
-    public_read_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    google_oauth_client_id: str | None = None
+    google_oauth_client_secret: SecretStr | None = None
+    google_oauth_redirect_uri: str | None = None
+    github_oauth_client_id: str | None = None
+    github_oauth_client_secret: SecretStr | None = None
+    github_oauth_redirect_uri: str | None = None
+    allow_oauth_signup: bool = False
 
     @field_validator("database_url")
     @classmethod
@@ -102,19 +103,89 @@ class Settings(BaseSettings):
             validated.append(cleaned)
         return tuple(dict.fromkeys(validated))
 
-    @field_validator("public_read_project_slug", mode="before")
+    @field_validator(
+        "google_oauth_client_id",
+        "google_oauth_redirect_uri",
+        "github_oauth_client_id",
+        "github_oauth_redirect_uri",
+        mode="before",
+    )
     @classmethod
-    def _validate_public_read_slug(cls, value: object) -> object:
+    def _normalize_oauth_text(cls, value: object) -> object:
         if value is None:
             return None
         if not isinstance(value, str):
-            raise ValueError("must be a project slug string")
-        cleaned = value.strip().lower()
+            raise ValueError("must be a string")
+        cleaned = value.strip()
         if not cleaned:
             return None
-        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{1,58}[a-z0-9]", cleaned):
-            raise ValueError("must be 3-60 lowercase letters, digits or hyphens")
         return cleaned
+
+    @field_validator(
+        "google_oauth_client_secret",
+        "github_oauth_client_secret",
+        mode="before",
+    )
+    @classmethod
+    def _normalize_oauth_secret(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, SecretStr):
+            value = value.get_secret_value()
+        if not isinstance(value, str):
+            raise ValueError("must be a secret string")
+        cleaned = value.strip()
+        return cleaned or None
+
+    @model_validator(mode="after")
+    def _validate_oauth_settings(self) -> "Settings":
+        for provider in ("google", "github"):
+            client_id = getattr(self, f"{provider}_oauth_client_id")
+            client_secret = getattr(self, f"{provider}_oauth_client_secret")
+            redirect_uri = getattr(self, f"{provider}_oauth_redirect_uri")
+            configured = (
+                client_id is not None,
+                client_secret is not None,
+                redirect_uri is not None,
+            )
+            if any(configured) and not all(configured):
+                raise ValueError(
+                    f"{provider} OAuth requires a client id, client secret and redirect URI"
+                )
+            if not all(configured):
+                continue
+            parsed = urlsplit(redirect_uri)
+            try:
+                _ = parsed.port
+            except ValueError as exc:
+                raise ValueError(f"{provider} OAuth redirect URI has an invalid port") from exc
+            local_http = self.environment != "production" and parsed.hostname in {
+                "localhost",
+                "127.0.0.1",
+                "::1",
+            }
+            if parsed.scheme != "https" and not (parsed.scheme == "http" and local_http):
+                raise ValueError(f"{provider} OAuth redirect URI must use HTTPS")
+            if (
+                parsed.hostname is None
+                or parsed.username is not None
+                or parsed.password is not None
+                or parsed.query
+                or parsed.fragment
+                or any(char.isspace() or ord(char) < 32 for char in redirect_uri)
+                or parsed.path != f"/v1/auth/oauth/{provider}/callback"
+            ):
+                raise ValueError(
+                    f"{provider} OAuth redirect URI must target its exact callback path"
+                )
+        return self
+
+    def oauth_enabled(self, provider: Literal["google", "github"]) -> bool:
+        return bool(
+            getattr(self, f"{provider}_oauth_client_id")
+            and getattr(self, f"{provider}_oauth_client_secret")
+            and getattr(self, f"{provider}_oauth_redirect_uri")
+        )
 
     @property
     def secure_cookies(self) -> bool:

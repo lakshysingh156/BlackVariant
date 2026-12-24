@@ -47,7 +47,7 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
   → success, regression → danger, flaky → warning, improved → accent.
 - **Radius:** `xs` 3, `sm` 4, `md` 6, `lg` 10, `xl` 14, `2xl` 18, `full`.
   Controls, inputs, badges and tabs stay at or below 6px. Tiles, cards and
-  overlays use 10–18px.
+  overlays use 10-18px.
 - **Spacing:** 4px grid (`--bv-space-1` … `--bv-space-24`).
 - **Type:** Inter for every interface text. Geist Mono only for ids, tool
   arguments, code, diffs, tabular values and small tracked meta labels.
@@ -60,9 +60,9 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
 
 - Base size is 13px; secondary UI text is 12px, badges 11px.
 - Tracked mono is reserved for meta: page eyebrows, stat tile labels, sidebar
-  group labels, form/section labels and the editor panel label (10–11px
-  uppercase with 0.1–0.15em tracking). Everything else — titles, rows,
-  buttons, nav items, copy — stays natural-case Inter.
+  group labels, form/section labels and the editor panel label (10-11px
+  uppercase with 0.1-0.15em tracking). Everything else - titles, rows,
+  buttons, nav items, copy - stays natural-case Inter.
 - Use `tabular-nums` (`.bv-tnum`) for aligned numeric columns.
 
 ## Surface treatment
@@ -78,29 +78,29 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
 Reuse these. If a primitive is missing, add it here, add a panel to the sheet
 and document it below.
 
-- **Button** — variants `primary`, `secondary` (default), `ghost`, `danger`;
+- **Button** - variants `primary`, `secondary` (default), `ghost`, `danger`;
   sizes `sm`, `md`, `lg`; `loading` shows a CSS spinner and sets `aria-busy`;
   defaults to `type="button"`.
-- **Badge** — tones `neutral`, `accent`, `success`, `warning`, `danger`;
+- **Badge** - tones `neutral`, `accent`, `success`, `warning`, `danger`;
   pill shape; `dot` adds a 6px live-state marker; `mono` for model and id
   values.
-- **Input**, **Field** — label wiring through `htmlFor`, hint and error ids
+- **Input**, **Field** - label wiring through `htmlFor`, hint and error ids
   through `aria-describedby`, error rendered with `role="alert"` and
   `aria-invalid`. `Input` supports `leading` adornment and `inputSize`.
-- **Table**, `THead`, `TBody`, `Tr`, `Th`, `Td` — rounded bordered frame,
+- **Table**, `THead`, `TBody`, `Tr`, `Th`, `Td` - rounded bordered frame,
   sticky header, hairline rows, hover highlight with a 2px accent bar when
   `interactive`, `mono` and `numeric` cell options, required accessible
   `label`.
-- **Tabs** — Radix tabs. Segmented pill track (`--bv-surface` with 3px
+- **Tabs** - Radix tabs. Segmented pill track (`--bv-surface` with 3px
   padding). Active is `--bv-surface-3` with `--bv-fg`; inactive is muted.
   Arrow keys move between triggers.
-- **Tooltip** — Radix tooltip on `--bv-surface-3`, no arrow, 300ms default
+- **Tooltip** - Radix tooltip on `--bv-surface-3`, no arrow, 300ms default
   delay (tests pass `delayDuration={0}`).
-- **Dialog** — Radix dialog with overlay, centred panel, labelled close
+- **Dialog** - Radix dialog with overlay, centred panel, labelled close
   button, Escape and focus trap from Radix.
-- **DropdownMenu** + **DropdownTrigger** — Radix dropdown menu with optional
+- **DropdownMenu** + **DropdownTrigger** - Radix dropdown menu with optional
   label, separators, shortcuts, danger and disabled items, selected marker.
-- **Kbd**, **LogoMark**, **Wordmark**, **ThemeToggle** — lower-level chrome.
+- **Kbd**, **LogoMark**, **Wordmark**, **ThemeToggle** - lower-level chrome.
   LogoMark is two overlapping tiles in the accent colour. ThemeToggle's
   accessible name describes the action ("Switch to light theme").
 

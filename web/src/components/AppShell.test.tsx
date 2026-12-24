@@ -54,6 +54,83 @@ function ExpiringContent() {
 }
 
 describe("AppShell and session auth", () => {
+  it("links only configured OAuth providers to their authorize endpoints", async () => {
+    mockFetch(async (input) => {
+      expect(fetchUrl(input)).toBe("/v1/auth/providers");
+      return jsonResponse({ google: true, github: true, signup_enabled: true });
+    });
+
+    renderConsole(
+      "/login",
+      <Route element={<AppShell />}>
+        <Route path="/login" element={null} />
+      </Route>,
+      { session: null },
+    );
+
+    expect(
+      (await screen.findByRole("link", { name: "Continue with Google" })).getAttribute("href"),
+    ).toBe("/v1/auth/oauth/google/authorize?intent=login");
+    expect(screen.getByRole("link", { name: "Continue with GitHub" }).getAttribute("href")).toBe(
+      "/v1/auth/oauth/github/authorize?intent=login",
+    );
+  });
+
+  it("exposes provider signup only when the server allows new workspaces", async () => {
+    mockFetch(async () => jsonResponse({ google: true, github: true, signup_enabled: true }));
+    renderConsole(
+      "/signup",
+      <>
+        <Route element={<AppShell />}>
+          <Route path="/signup" element={null} />
+          <Route path="/login" element={null} />
+        </Route>
+      </>,
+      { session: null },
+    );
+
+    expect(
+      (await screen.findByRole("link", { name: "Continue with Google" })).getAttribute("href"),
+    ).toBe("/v1/auth/oauth/google/authorize?intent=signup");
+    expect(screen.getByRole("link", { name: "Continue with GitHub" }).getAttribute("href")).toBe(
+      "/v1/auth/oauth/github/authorize?intent=signup",
+    );
+    expect(screen.getByText(/private workspace/)).toBeTruthy();
+  });
+
+  it("explains account access and marks unconfigured social sign-in as unavailable", async () => {
+    const user = userEvent.setup();
+    mockFetch(async (input) => {
+      expect(fetchUrl(input)).toBe("/v1/auth/providers");
+      return jsonResponse({ google: false, github: false, signup_enabled: false });
+    });
+    renderConsole(
+      "/signup",
+      <>
+        <Route element={<AppShell />}>
+          <Route path="/signup" element={null} />
+          <Route path="/login" element={null} />
+        </Route>
+      </>,
+      { session: null },
+    );
+
+    expect(screen.getByRole("heading", { name: "Create your account" })).toBeTruthy();
+    expect(screen.getByText(/managed by workspace owners/)).toBeTruthy();
+
+    await user.click(screen.getByRole("link", { name: "Back to sign in" }));
+    expect(await screen.findByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Continue with Google" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen.getByRole("button", { name: "Continue with GitHub" }).hasAttribute("disabled"),
+    ).toBe(true);
+    expect(
+      screen.getByText("Google and GitHub sign-in aren’t configured for this server."),
+    ).toBeTruthy();
+  });
+
   it("bootstraps anonymously, validates the login form, and signs in with a cookie session", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input, init) => {
@@ -61,8 +138,8 @@ describe("AppShell and session auth", () => {
       if (url === "/v1/auth/me") {
         return problemResponse(401, "Unauthorized", { detail: "Authentication required." });
       }
-      if (url === "/v1/auth/public") {
-        return jsonResponse({ enabled: false, project: null, role: "viewer" });
+      if (url === "/v1/auth/providers") {
+        return jsonResponse({ google: false, github: false, signup_enabled: false });
       }
       if (url === "/v1/auth/login") {
         expect(init?.method).toBe("POST");
@@ -120,8 +197,8 @@ describe("AppShell and session auth", () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input, init) => {
       const url = fetchUrl(input);
-      if (url === "/v1/auth/public") {
-        return jsonResponse({ enabled: false, project: null, role: "viewer" });
+      if (url === "/v1/auth/providers") {
+        return jsonResponse({ google: false, github: false, signup_enabled: false });
       }
       expect(url).toBe("/v1/auth/logout");
       expect(init?.method).toBe("POST");
@@ -207,11 +284,15 @@ describe("AppShell and session auth", () => {
 
   it("shows a retryable error when bootstrap fails and recovers", async () => {
     const user = userEvent.setup();
-    let calls = 0;
+    let bootstrapCalls = 0;
     const fetchMock = mockFetch(async (input) => {
-      expect(fetchUrl(input)).toBe("/v1/auth/me");
-      calls += 1;
-      if (calls === 1) {
+      const url = fetchUrl(input);
+      if (url === "/v1/auth/providers") {
+        return jsonResponse({ google: false, github: false, signup_enabled: false });
+      }
+      expect(url).toBe("/v1/auth/me");
+      bootstrapCalls += 1;
+      if (bootstrapCalls === 1) {
         return problemResponse(503, "Service unavailable", {
           detail: "Security services are temporarily unavailable.",
         });
@@ -229,15 +310,15 @@ describe("AppShell and session auth", () => {
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByRole("heading", { name: "Runs content" })).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("blocks users with no project memberships and lets them sign out", async () => {
     const user = userEvent.setup();
     const fetchMock = mockFetch(async (input) => {
       const url = fetchUrl(input);
-      if (url === "/v1/auth/public") {
-        return jsonResponse({ enabled: false, project: null, role: "viewer" });
+      if (url === "/v1/auth/providers") {
+        return jsonResponse({ google: false, github: false, signup_enabled: false });
       }
       expect(url).toBe("/v1/auth/logout");
       return jsonResponse({ ok: true });
@@ -273,110 +354,6 @@ describe("AppShell and session auth", () => {
     expect(await screen.findByText("Your session ended. Sign in again to continue.")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
     expect(screen.queryByText("Runs content")).toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("bootstraps into a read-only guest preview when public read is enabled", async () => {
-    const user = userEvent.setup();
-    const seen: {
-      url: string;
-      project: string | null;
-      authorization: string | null;
-      csrf: string | null;
-    }[] = [];
-    const fetchMock = mockFetch(async (input, init) => {
-      const url = fetchUrl(input);
-      seen.push({
-        url,
-        project: fetchHeader(init, "X-BV-Project-ID"),
-        authorization: fetchHeader(init, "Authorization"),
-        csrf: fetchHeader(init, "X-CSRF-Token"),
-      });
-      if (url === "/v1/auth/me") {
-        return problemResponse(401, "Unauthorized", { detail: "Authentication required." });
-      }
-      if (url === "/v1/auth/public") {
-        return jsonResponse({
-          enabled: true,
-          project: {
-            project_id: PROJECT_ID,
-            name: "Refund agent",
-            slug: "refund-agent",
-            role: "viewer",
-          },
-          role: "viewer",
-        });
-      }
-      if (url === "/v1/runs?limit=1") {
-        return jsonResponse({ items: [], next_cursor: null });
-      }
-      throw new Error(`Unexpected request ${url}`);
-    });
-
-    renderConsole(
-      "/runs",
-      <Route element={<AppShell />}>
-        <Route path="/runs" element={<ExpiringContent />} />
-      </Route>,
-      { bootstrapAuth: true },
-    );
-
-    expect(await screen.findByRole("heading", { name: "Runs content" })).toBeTruthy();
-    expect(screen.getByText("Read-only preview")).toBeTruthy();
-    expect(screen.getByText("Sign in to edit")).toBeTruthy();
-    expect(screen.getByText("Viewer")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Sign in" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
-    expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-
-    const dataRequests = seen.filter((entry) => entry.url === "/v1/runs?limit=1");
-    expect(dataRequests).toHaveLength(1);
-    expect(dataRequests[0]?.project).toBe(PROJECT_ID);
-    expect(dataRequests[0]?.authorization).toBeNull();
-    expect(dataRequests[0]?.csrf).toBeNull();
-
-    await user.click(screen.getByRole("button", { name: "Sign in" }));
-    expect(await screen.findByRole("heading", { name: "Sign in to Blackvariant" })).toBeTruthy();
-    const previewButton = screen.getByRole("button", {
-      name: "Browse Refund agent read-only",
-    });
-    await user.click(previewButton);
-    expect(await screen.findByRole("heading", { name: "Runs content" })).toBeTruthy();
-    expect(fetchMock).toHaveBeenCalled();
-  });
-
-  it("returns to the read-only preview after sign out when public read is enabled", async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockFetch(async (input, init) => {
-      const url = fetchUrl(input);
-      if (url === "/v1/auth/logout") {
-        expect(init?.method).toBe("POST");
-        expect(fetchHeader(init, "X-CSRF-Token")).toBe(TEST_CSRF_TOKEN);
-        return jsonResponse({ ok: true });
-      }
-      if (url === "/v1/auth/public") {
-        return jsonResponse({
-          enabled: true,
-          project: {
-            project_id: PROJECT_ID,
-            name: "Refund agent",
-            slug: "refund-agent",
-            role: "viewer",
-          },
-          role: "viewer",
-        });
-      }
-      throw new Error(`Unexpected request ${url}`);
-    });
-
-    renderConsole("/runs", shellRoutes(), { session: TEST_SESSION });
-
-    await user.click(screen.getByRole("button", { name: "Sign out" }));
-
-    expect(await screen.findByText("Read-only preview")).toBeTruthy();
-    expect(screen.getByRole("heading", { name: "Runs content" })).toBeTruthy();
-    expect(screen.queryByRole("heading", { name: "Sign in to Blackvariant" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Sign out" })).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
