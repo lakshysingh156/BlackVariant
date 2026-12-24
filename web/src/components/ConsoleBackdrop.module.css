@@ -20,104 +20,156 @@
 }
 
 .grid {
-  opacity: 0.86;
+  opacity: 0.72;
 }
 
 .aura {
-  opacity: 0.62;
+  opacity: 0.5;
   mix-blend-mode: screen;
 }
 
 .heroBackdrop .aura {
-  opacity: 0.82;
+  opacity: 0.72;
 }
 
 .terrain {
-  opacity: 0.8;
+  opacity: 0.94;
 }
 
 .heroBackdrop .terrain {
-  opacity: 0.98;
+  opacity: 1;
 }
 
 .shade {
-  opacity: 0.86;
+  opacity: 0.84;
 }
 
 .voidLayer {
-  opacity: 0.24;
+  opacity: 0.22;
 }
 
 .veilLayer {
-  opacity: 0.24;
+  opacity: 0.18;
 }
 
-.flameAmber,
-.flameEmerald,
-.flameCrimson,
-.flameAzure {
+.flameCluster {
   transform-box: fill-box;
-  transform-origin: 50% 62%;
-  animation: flame-breathe 14s ease-in-out infinite alternate;
+  transform-origin: 50% 100%;
+  animation: flame-breathe 9s ease-in-out infinite alternate;
   will-change: transform, opacity;
+}
+
+.tongueBack,
+.tongueSide,
+.tongueSideAlt,
+.tongueCore {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  will-change: transform, opacity;
+}
+
+.tongueBack {
+  animation: tongue-lick 3.7s ease-in-out infinite alternate;
+}
+
+.tongueSide {
+  animation: tongue-lick 4.3s ease-in-out -1.4s infinite alternate-reverse;
+}
+
+.tongueSideAlt {
+  animation: tongue-lick 3.1s ease-in-out -2.1s infinite alternate;
+}
+
+.tongueCore {
+  animation: tongue-core 2.5s ease-in-out infinite alternate;
 }
 
 .voidLayer ellipse,
 .veilLayer ellipse {
-  animation: shadow-drift 22s ease-in-out infinite alternate;
+  animation: shadow-drift 24s ease-in-out infinite alternate;
   transform-box: fill-box;
   transform-origin: center;
 }
 
 .voidLayer ellipse:nth-child(2),
 .veilLayer ellipse:nth-child(2) {
-  animation-delay: -9s;
-  animation-duration: 27s;
-}
-
-.voidLayer ellipse:nth-child(3) {
-  animation-delay: -15s;
+  animation-delay: -11s;
+  animation-duration: 29s;
 }
 
 :global([data-theme="light"]) .aura {
-  opacity: 0.36;
+  opacity: 0.34;
   mix-blend-mode: normal;
 }
 
 :global([data-theme="light"]) .terrain {
-  opacity: 0.8;
+  opacity: 0.82;
+}
+
+:global([data-theme="light"]) .grid {
+  opacity: 0.86;
 }
 
 :global([data-theme="light"]) .voidLayer {
-  opacity: 0.16;
+  opacity: 0.14;
 }
 
 :global([data-theme="light"]) .veilLayer {
-  opacity: 0.34;
+  opacity: 0.3;
 }
 
 @keyframes flame-breathe {
   0% {
-    opacity: 0.58;
-    transform: translate3d(-8px, 10px, 0) scale(0.92, 1.04) rotate(-1.5deg);
+    opacity: 0.68;
+    transform: translate3d(-4px, 4px, 0) scale(0.98, 1.02) skewX(-1.2deg);
   }
-  38% {
-    opacity: 0.92;
-    transform: translate3d(6px, -8px, 0) scale(1.04, 0.96) rotate(1deg);
+  42% {
+    opacity: 0.96;
+    transform: translate3d(3px, -5px, 0) scale(1.02, 0.985) skewX(1deg);
   }
-  68% {
-    opacity: 0.72;
-    transform: translate3d(-3px, -14px, 0) scale(0.96, 1.07) rotate(-0.5deg);
+  70% {
+    opacity: 0.8;
+    transform: translate3d(-2px, -7px, 0) scale(0.99, 1.04) skewX(-0.4deg);
   }
   100% {
     opacity: 1;
-    transform: translate3d(9px, 4px, 0) scale(1.05, 1.02) rotate(1.4deg);
+    transform: translate3d(4px, 2px, 0) scale(1.015, 1.01) skewX(1.3deg);
+  }
+}
+
+@keyframes tongue-lick {
+  0% {
+    opacity: 0.68;
+    transform: translateY(2px) scaleY(0.94) skewX(-2.4deg);
+  }
+  45% {
+    opacity: 0.96;
+    transform: translateY(-5px) scaleY(1.07) skewX(2.2deg);
+  }
+  100% {
+    opacity: 0.78;
+    transform: translateY(-1px) scaleY(1.01) skewX(-1deg);
+  }
+}
+
+@keyframes tongue-core {
+  0% {
+    opacity: 0.62;
+    transform: translateY(2px) scale(0.95, 0.93) skewX(1.8deg);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translateY(-4px) scale(1.03, 1.06) skewX(-1.6deg);
+  }
+  100% {
+    opacity: 0.76;
+    transform: translateY(0) scale(0.99, 1) skewX(1deg);
   }
 }
 
 @keyframes shadow-drift {
   from {
-    opacity: 0.7;
+    opacity: 0.74;
     transform: translate3d(-14px, 6px, 0) scale(1);
   }
   to {
@@ -129,24 +181,25 @@
 @media (max-width: 720px) {
   .terrain,
   .heroBackdrop .terrain {
-    opacity: 0.66;
+    opacity: 0.8;
   }
 
   .aura,
   .heroBackdrop .aura {
-    opacity: 0.46;
+    opacity: 0.44;
   }
 
   .heroBackdrop .aura {
-    opacity: 0.56;
+    opacity: 0.54;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .flameAmber,
-  .flameEmerald,
-  .flameCrimson,
-  .flameAzure,
+  .flameCluster,
+  .tongueBack,
+  .tongueSide,
+  .tongueSideAlt,
+  .tongueCore,
   .voidLayer ellipse,
   .veilLayer ellipse {
     animation: none;

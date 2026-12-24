@@ -54,10 +54,8 @@
   /* Atmosphere: living terrain field and spectral flame layers (decorative only) */
   --bv-backdrop-ink: #f4f5f8;
   --bv-backdrop-hot: #ff5266;
-  --bv-flame-amber: #ffb454;
-  --bv-flame-emerald: #36e39a;
-  --bv-flame-crimson: #ff4d6d;
-  --bv-flame-azure: #4aa8ff;
+  --bv-flame-blue: #3f8cff;
+  --bv-flame-ice: #d8ecff;
   --bv-flame-veil: #ffffff;
   --bv-flame-shadow: #000000;
 
@@ -188,10 +186,8 @@
 
   --bv-backdrop-ink: #15171d;
   --bv-backdrop-hot: #c0343e;
-  --bv-flame-amber: #e59718;
-  --bv-flame-emerald: #0e9a68;
-  --bv-flame-crimson: #d83a54;
-  --bv-flame-azure: #2f7fe0;
+  --bv-flame-blue: #2f78e0;
+  --bv-flame-ice: #bcdcff;
   --bv-flame-veil: #ffffff;
   --bv-flame-shadow: #0b0c10;
 
