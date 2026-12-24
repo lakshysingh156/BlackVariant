@@ -2,7 +2,8 @@
 
 Blackvariant replays recorded AI agent runs. Traces, scenarios and run
 payloads are attacker-controlled data. The repository's current milestone is
-Milestones 0-7. This document lists the threats we design against, the controls
+Milestones 0-8 plus client-side provider adapters and console/CLI
+enhancements. This document lists the threats we design against, the controls
 for each, and honestly marks what is implemented today versus planned.
 
 Report vulnerabilities privately to the maintainers through GitHub security
@@ -16,9 +17,10 @@ advisories on this repository. Do not open a public issue for a vulnerability.
   must resolve to a fake implementation; otherwise the run raises
   `RealSideEffectError` and fails.
 - The server performs no outbound requests to user-supplied URLs (no SSRF
-  surface). It makes no LLM provider calls yet; when provider adapters are
-  added they go through one interface (ADR 0004 / future ADR), not arbitrary
-  URLs.
+  surface). It makes no LLM provider calls. Client-side `blackvariant.providers`
+  adapters run only in the user's process and call fixed OpenAI or Anthropic
+  endpoints (or a deterministic mock); they are never imported or invoked by
+  the server.
 
 ## Threats and controls
 
@@ -28,8 +30,8 @@ advisories on this repository. Do not open a public issue for a vulnerability.
 | 2 | Leaked secrets in traces | Redaction of known secret shapes before storage and in logs; raw trace/scenario/run content never logged; retention and deletion controls | Done M1: SDK redacts at finalize with key-name rules + credential regexes, log redaction in `redaction.py`, logs never include trace bodies. Done M3: run payloads and verdict reasons are never logged; access logs contain ids/paths only. Done M7: configurable per-project/default retention purge deletes expired traces and runs and records an audit count; provider secrets are encrypted at rest and never logged or returned |
 | 3 | Compromised API key | API keys shown once, stored hashed, project-scoped, revocable, with last-used time; write endpoints rate limited; audit log; console uses short-lived server-side sessions instead of storing keys | Done M1: SHA-256 hash at rest, shown once (CLI-only creation), revocable, `last_used_at`, project scope. Done M3: console sent the key only in an `Authorization` header to same-origin `/v1` and kept it in `sessionStorage` for the tab. Done M5: the GitHub Action passes `BV_API_KEY` via the environment, never argv; PR comment token lives in `GITHUB_TOKEN`/env, is sent only in the `Authorization` header to the configured HTTPS GitHub API URL, and is never echoed in errors, reports or JSON. Done M7: the console no longer stores API keys and uses HttpOnly session cookies (API keys remain for CI/CLI); authenticated writes share a Redis per-project rate limit; key revocation, run upload, scenario writes and project changes emit audit events |
 | 4 | Cross-project data access | Role model owner/member/viewer; every query project-scoped; tests proving cross-project isolation; session cookies HttpOnly, Secure, SameSite with CSRF protection, argon2id passwords, login rate limiting | Project scoping + isolation tests Done M1 (traces/keys), M2 (scenarios/versions/from-trace), M3 (runs, verdict rows, scenario resolution, idempotency keys) and M4 (comparison evidence starts from the project's run; scenario trends and project trends join through runs; foreign scenario/run ids get 404). Done M7: cookie sessions with role checks (viewer/member/owner), project membership resolution via `X-BV-Project-ID`, CSRF tokens on unsafe cookie requests, argon2id passwords and Redis login rate limits; integration tests cover role boundaries and foreign projects |
-| 5 | Prompt injection in traced content | Judge and replay calls treat content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | No judge or LLM provider calls exist yet. When judges are added (later/v1.5), content is passed as data and never as instructions |
-| 6 | Runaway LLM spend | Max repeats and bounded payloads; per-run and per-project token and cost budgets, timeout, concurrency caps, project kill switch | Done M3: repeats bounded 1-20, at most 50 scenarios and 5,000 steps per run, synchronous in-request work bounded by the 2 MiB cap. Done M7: owner-configurable per-run and monthly cost budgets, project kill switch and per-project concurrency leases enforced at `POST /v1/runs`; budgets use client-reported replay `cost_usd` because no provider adapters exist yet. Still absent: server-side timeouts, worker queue and real provider invoice accounting |
+| 5 | Prompt injection in traced content | Judge and replay calls treat content as data: structured outputs, no tools exposed to the judge, no secrets in the prompt context | The server makes no judge or provider calls. Client-side provider adapters record returned content as data; when LLM judges are added (later/v1.5), content is passed as data and never as instructions |
+| 6 | Runaway LLM spend | Max repeats and bounded payloads; per-run and per-project token and cost budgets, timeout, concurrency caps, project kill switch | Done M3: repeats bounded 1-20, at most 50 scenarios and 5,000 steps per run, synchronous in-request work bounded by the 2 MiB cap. Done M7: owner-configurable per-run and monthly cost budgets, project kill switch and per-project concurrency leases enforced at `POST /v1/runs`; budgets use client-reported replay `cost_usd` from the local replay/provider-capable client; the server makes no provider calls. Still absent: server-side timeouts, worker queue and real provider invoice accounting |
 | 7 | Malicious content in the console | Text-only rendering, no raw HTML, strict TypeScript, strict CORS/same-origin proxy, CSP | Done M3: React escapes all API fields (scenario names, candidate names, reasons, error details); no HTML injection sinks exist; UI served same-origin and API called via relative `/v1` so no cross-origin CORS is opened. Done M5: generated Markdown escapes untrusted text and restricts link targets, so comment bodies and reports cannot inject HTML or arbitrary Markdown links. Done M7: login sessions with CSRF, CSP on API, docs and console responses (through Caddy), strict credentialed CORS allowlist and `Cache-Control: no-store` on `/v1/*`; console CSP allows `style-src 'self' 'unsafe-inline'` for inline style attributes |
 
 ## Implemented in Milestone 0
@@ -397,8 +399,9 @@ of those landed in Milestone 7 below.
   (rotation under the same env key). There is no key-version re-encryption job
   yet: `key_version` stays 1, and rotating `BV_ENCRYPTION_KEY` requires
   re-entering secrets.
-- Provider secrets are stored for future provider adapters; no provider calls
-  are made yet.
+- Provider secrets are stored for future server-side use; the server makes no
+  provider calls. Client-side adapters read `OPENAI_API_KEY` /
+  `ANTHROPIC_API_KEY` from the local process environment instead.
 
 **Spend controls and retention**
 
@@ -412,8 +415,8 @@ of those landed in Milestone 7 below.
   switch returns 403 `kill-switch-enabled`; per-run or month-to-date cost over
   budget returns 402 with problem types `per_run_budget` or `monthly_budget`.
   Cost is the sum of client-reported `cost_usd` on the run's baseline and
-  candidate repeats; because no LLM provider calls are made by this server yet,
-  these values are declared by the uploading client, not metered invoices.
+  candidate repeats; because the server makes no LLM provider calls, these
+  values are declared by the uploading client, not metered invoices.
   Budgets and the kill switch do not stop any local replay; they gate uploads.
 - Retention purge (`bv retention purge [--project UUID]` or owner-only
   `POST /v1/project/retention/purge`) deletes traces, runs (cascading items,
@@ -444,8 +447,9 @@ of those landed in Milestone 7 below.
   ALL`, `no-new-privileges`, a tmpfs `/tmp`, and has a healthcheck; Postgres
   and Redis data use named volumes. `deploy/env.production.example` documents
   required values, including a stable `BV_ENCRYPTION_KEY` and cookie/security
-  settings. Compose configuration is validated in CI/verification; the stack
-  has not been deployed to a public host from this repository.
+  settings. Compose configuration is validated in CI/verification; this
+  self-hosted Compose stack has not been deployed publicly. The separate Render
+  Blueprint is live at https://blackvariant.onrender.com (free plans).
 - `scripts/backup-postgres.sh` (local `pg_dump` or inside the Compose
   `postgres` service) writes a custom-format dump plus a SHA-256 sidecar with
   `umask 077`. `scripts/restore-postgres.sh` verifies the sidecar checksum and
@@ -454,27 +458,31 @@ of those landed in Milestone 7 below.
   `tests/unit/test_ops_scripts.py`; a live dump/restore against a production
   database is still an operator drill, not an automated test.
 - `bv demo seed --email ...` creates an owner account (hidden password prompt
-  or `--password-stdin`), a demo project, four scenarios, two traces, three
-  runs and audit history for the synthetic dataset; it is idempotent on the
-  same slug. This is the data for local/console demos; no public hosted demo
-  URL is provisioned by the repository.
+  or `--password-stdin`), a workspace project, four scenarios, two traces, six
+  runs and audit history for the deterministic sample dataset; it is idempotent
+  on the same slug. The Render Blueprint uses it to seed the public read-only
+  workspace at https://blackvariant.onrender.com.
 
 **What is still not implemented**
 
 - No self-service signup, email verification, password-reset email, SSO, MFA,
   device/session management UI or account lockout beyond rate limits.
-- No encryption-key rotation/re-encryption workflow; no LLM provider adapters,
-  so provider secrets are stored but unused and budgets rely on client-reported
+- No encryption-key rotation/re-encryption workflow; no server-side LLM
+  provider execution or LLM judges. Client-side `blackvariant.providers`
+  adapters exist for OpenAI, Anthropic and mock recording; provider secrets are
+  stored but unused server-side, and budgets rely on client-reported
   `cost_usd`.
 - No background worker, scheduled retention job, server-side replay timeout,
   SSE progress, response cache or real provider spend metering. Purge is manual
   (CLI or owner endpoint). The composite GitHub Action is tested locally but
   has not been observed on a GitHub-hosted runner or live PR. S3/MinIO offload
   is still not wired; traces and run payloads are inline within their caps.
-- Security headers/CSP are added by Caddy in the built web image; the Vite
-  dev server does not send the console CSP or HSTS. Production has not been
-  publicly deployed from this repository; TLS/HSTS behavior depends on the
-  operator's real domain and Caddy certificates.
+- Security headers/CSP are added by Caddy in the built web image and by the
+  FastAPI single-container mode used on Render; the Vite dev server does not
+  send the console CSP or HSTS. The Render Blueprint is live over HTTPS with
+  `BV_COOKIE_SECURE=true` and `BV_TRUST_PROXY_HEADERS=true`; the self-hosted
+  Compose production stack has not been deployed publicly, and its TLS/HSTS
+  behavior depends on the operator's domain and Caddy certificates.
 - `tests/integration/test_auth_api.py` covers login/logout, CSRF, expiry,
   proxy trust, role checks and rate limits; `tests/integration/test_project_controls_api.py`
   covers settings, spend/kill switch, provider secrets, concurrency and
@@ -483,9 +491,10 @@ of those landed in Milestone 7 below.
   seed; `tests/unit/test_security_primitives.py` covers argon2id, secret-box
   AAD/bounds, limiters and key decoding; `tests/unit/test_config.py` covers
   settings validation. Outbound-network isolation for local replay remains
-  covered by `tests/unit/test_replay_isolation.py`; when a provider interface
-  is added it must be the only allowed outbound destination and tests must be
-  extended before that code merges.
+  covered by `tests/unit/test_replay_isolation.py`. Client-side provider
+  adapters live in `blackvariant.providers`; `tests/unit/test_providers.py`
+  covers mock recording, OpenAI/Anthropic response parsing and HTTP failures
+  using `httpx.MockTransport`, so the test suite makes no outbound calls.
 
 ## Implemented in Milestone 8 (public read-only guest access)
 
@@ -511,8 +520,8 @@ of those landed in Milestone 7 below.
   is unavailable and returns 429 with `Retry-After`. `GET /v1/auth/public`
   exposes only `enabled`, the public project's id/name/slug and the `viewer`
   role. Guest responses still carry the normal security headers/CSP and
-  `Cache-Control: no-store`. The public config is an explicit demo choice;
-  operators who do not want anonymous reads leave the variable unset.
+  `Cache-Control: no-store`. The public config is an explicit deployment
+  choice; operators who do not want anonymous reads leave the variable unset.
 - **Console.** Anonymous boot enters a read-only guest preview only when
   `/v1/auth/public` reports it enabled; the shell labels it "Read-only
   preview", sends `X-BV-Project-ID` with no auth or CSRF headers, hides write
@@ -526,3 +535,20 @@ of those landed in Milestone 7 below.
   unaffected, valid credentials taking precedence, and the exact
   `/v1/auth/public` payload. `web/src/components/AppShell.test.tsx` covers
   guest bootstrap, preview-to-login and sign-out return.
+
+## Implemented after Milestone 8 (client-side providers, CLI and console)
+
+- **Client-side provider adapters.** `blackvariant.providers` (`MockProviderAdapter`,
+  `OpenAIAdapter`, `AnthropicAdapter`) run only in the user's process, record
+  calls through `bv.model_call` with pinned sampling parameters, raise
+  `ProviderError` on upstream failures, read keys from the local environment
+  and are never imported by server routes. Replay isolation tests still fail
+  any outbound network call or DNS lookup made by replay itself; provider
+  adapter tests use `httpx.MockTransport` and make no network calls.
+- **CLI helpers.** `bv init` refuses to overwrite existing starter files unless
+  `--force` is passed. `bv doctor` reports only whether `BV_DATABASE_URL` and
+  `BV_API_KEY` are configured (never their values) and optionally probes
+  `/healthz` and `/readyz`.
+- **Console.** `/overview`, the `Ctrl+K` / `⌘K` command palette, trend
+  sparklines and verdict distribution bars render API data as text through the
+  existing React/CSP surface; guest preview permissions are unchanged.

@@ -107,7 +107,7 @@ machine and load):
 "metrics": {
   "detection_rate": 1.0,
   "false_alarm_rate": 0.0,
-  "scenarios_per_minute": 16228.48,
+  "scenarios_per_minute": 17968.64,
   "real_side_effects": 0
 },
 "counts": {
@@ -117,12 +117,12 @@ machine and load):
   "detected_regressions": 120,
   "harmless_flagged_regression": 0,
   "replay_executions": 1440,
-  "elapsed_seconds": 0.887
+  "elapsed_seconds": 0.801
 }
 ```
 
 That run detected 120/120 planted regressions, flagged 0/120 harmless changes,
-recorded 0 real side effects, and processed 240 scenario comparisons in 0.887
+recorded 0 real side effects, and processed 240 scenario comparisons in 0.801
 seconds. The full JSON also includes `per_agent`, `per_change`,
 `missed_regressions` and `false_alarm_cases` lists; the unit tests assert the
 generated dataset counts and that the full run produces these deterministic

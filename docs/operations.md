@@ -22,17 +22,19 @@ same code paths and environment variables as local development.
 The server still never executes user agent code; replay happens in the user's
 process or CI runner.
 
-## Free one-click Render Blueprint
+## Hosted Render Blueprint
 
-For a public demo without a server, click **Deploy to Render** in
-[docs/deploy-render.md](deploy-render.md). `render.yaml` provisions the Docker
-image from `deploy/Dockerfile.render` plus free PostgreSQL 16 and Key Value in
-one region, runs Alembic migrations at start, seeds the read-only viewer demo
-project and enables read-only anonymous browsing for it. The single container
-serves both the built console (`BV_WEB_DIR`) and `/v1` on the same HTTPS
-origin. Render free services spin down after 15 idle
-minutes, free Postgres expires 30 days after creation and free Key Value is
-in-memory; use the topology below or managed databases for durable production.
+The repository's Render Blueprint is live at
+[blackvariant.onrender.com](https://blackvariant.onrender.com). To deploy your
+own copy, click **Deploy to Render** in [docs/deploy-render.md](deploy-render.md).
+`render.yaml` provisions the Docker image from `deploy/Dockerfile.render` plus
+free PostgreSQL 16 and Key Value in one region, runs Alembic migrations at
+start, seeds the public read-only workspace (slug `blackvariant`) and enables
+anonymous browsing for it. The single container serves both the built console
+(`BV_WEB_DIR`) and `/v1` on the same HTTPS origin. Render free services spin
+down after 15 idle minutes, free Postgres expires 30 days after creation and
+free Key Value is in-memory; use the topology below or managed databases for
+durable production.
 
 ## First production deploy
 
@@ -104,27 +106,28 @@ printf '%s\n' "$NEW_PASSWORD" | $COMPOSE exec -T api bv users set-password \
 
 `users list` and `members list PROJECT_UUID` show metadata only.
 
-## Synthetic live demo
+## Public workspace seed
 
-`bv demo seed` creates a deterministic demo project through the real
-repositories: one account, four scenarios derived from the example
-refund/calendar YAML files, two synthetic traces and three runs (a passing
-baseline, a candidate with one refund regression, and a recovered candidate)
-spread over the last eight days. It is safe to re-run. The account membership
-defaults to `owner`; pass `--role viewer` for a read-only public demo login.
+`bv demo seed` creates a deterministic workspace through the real repositories:
+one account, four scenarios derived from the example refund/calendar YAML files,
+two deterministic traces and six runs spread over the last 14 days: a passing
+baseline, a refund regression, its recovered follow-up, a calendar regression,
+an idempotency-guard candidate and a release candidate. It is safe to re-run.
+The account membership defaults to `owner`; pass `--role viewer` for a
+read-only public workspace login.
 
 ```bash
-printf '%s\n' "$DEMO_PASSWORD" | $COMPOSE exec -T api bv demo seed \
-  --email demo@example.com --role viewer --password-stdin
+printf '%s\n' "$WORKSPACE_PASSWORD" | $COMPOSE exec -T api bv demo seed \
+  --email viewer@blackvariant.dev --slug blackvariant --role viewer \
+  --password-stdin
 ```
 
 The first run prints the project id and created counts; later runs report zeros
 and `demo already seeded; nothing changed`. Use the printed email and chosen
-password to sign in. If you want a second demo project, pass a different
-`--slug` (and matching `--project-name`, optionally `--email`); the CLI will
-tell you what already exists. There is no one-command reset: to start clean,
-restore a backup or remove the demo project through a database maintenance
-window.
+password to sign in. If you want a second workspace, pass a different `--slug`
+(and matching `--project-name`, optionally `--email`); the CLI will tell you
+what already exists. There is no one-command reset: to start clean, restore a
+backup or remove the workspace project through a database maintenance window.
 
 ## Public read-only access
 
@@ -132,18 +135,18 @@ By default every `/v1` read requires credentials. To let anonymous visitors
 read one project without login or signup, set its slug:
 
 ```bash
-BV_PUBLIC_READ_PROJECT_SLUG=demo
+BV_PUBLIC_READ_PROJECT_SLUG=blackvariant
 # Optional per-IP rate limit for anonymous reads:
 # BV_PUBLIC_READ_RATE_LIMIT=300
 # BV_PUBLIC_READ_RATE_WINDOW_SECONDS=60
 ```
 
-The local `docker-compose.yml` and `render.yaml` set the slug to `demo`;
-`deploy/env.production.example` leaves it commented. The slug is validated at
-startup (3-60 lowercase letters, digits or hyphens). If the project does not
-exist yet, public reads return 401 until it is created (for example by
-`bv demo seed --slug demo`; `scripts/render-start.sh` passes the configured slug
-to the seed command).
+The local `docker-compose.yml` and `.env.example` set the slug to
+`blackvariant`; `render.yaml` sets it to `blackvariant` for the hosted
+workspace, and `deploy/env.production.example` leaves it commented. The slug is validated at startup (3-60 lowercase letters,
+digits or hyphens). If the project does not exist yet, public reads return 401
+until it is created (for example by `bv demo seed --slug <slug>`;
+`scripts/render-start.sh` passes the configured slug to the seed command).
 
 What anonymous visitors can read for that project: runs list/detail, scenario
 comparison evidence, run CSV export, scenarios and versions, and project or
@@ -318,11 +321,11 @@ run payloads. Owners read the project log from Settings or
 
 ## Not automated in this repository
 
-- Hosted demo provisioning (DNS, server firewall, TLS certificate issuance) is
-  operator work; `deploy/compose.production.yml` produces the deployable stack
-  but nothing is live until you run it on a host. `render.yaml` automates the
-  Render Blueprint path on Render's free plans, but clicking deploy still
-  requires your Render account; no public host was provisioned from this repo.
+- Self-hosted deployment provisioning (DNS, server firewall, TLS certificate
+  issuance) is operator work; `deploy/compose.production.yml` produces the
+deployable stack but nothing is live until you run it on a host. The Render
+  Blueprint in `render.yaml` provisions the hosted instance at
+  https://blackvariant.onrender.com on Render's free plans.
 - No backup scheduler, offsite replication, WAL archive or tested disaster
   recovery drill; add host cron/systemd timers around the backup script and copy
   dumps off-host.
@@ -332,6 +335,9 @@ run payloads. Owners read the project log from Settings or
 - No S3/MinIO payload offload: trace, scenario and run payloads are stored in
   PostgreSQL (bounded by validation limits). The development Compose MinIO
   service is not wired into the API path.
-- Provider adapters and LLM judges are not implemented; provider secrets are
-  stored ready for the provider interface, but replay remains local against
-  recorded calls and fake tools and the server makes no LLM calls.
+- Server-side provider execution and LLM judges are not implemented. Client-side
+  `blackvariant.providers` adapters (`MockProviderAdapter`, `OpenAIAdapter`,
+  `AnthropicAdapter`) exist for recording agent model calls in the user's
+  process; provider secrets are stored ready for future server-side use, replay
+  remains local against recorded calls and fake tools, and the server makes no
+  LLM calls.

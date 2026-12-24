@@ -1,8 +1,9 @@
 # Architecture
 
-Status: Milestone 7. This document describes what exists in the repository
-today and marks where later milestones plug in. Nothing here claims behaviour
-that is not implemented and tested.
+Status: Milestone 8 plus client-side provider adapters and console/CLI
+enhancements. This document describes what exists in the repository today and
+marks where later work plugs in. Nothing here claims behaviour that is not
+implemented and tested.
 
 ## System in one paragraph
 
@@ -20,9 +21,11 @@ effects. The server validates the untrusted
 run payload, recomputes the statistical verdict per scenario and for the run,
 stores everything project-scoped, and the web console reads it over REST. The
 console signs in with cookie sessions and project roles; owners manage members,
-spend controls, provider secrets, retention and audit history. No
-LLM provider adapters exist yet; replay is currently deterministic against
-recorded calls and stateful fakes.
+spend controls, provider secrets, retention and audit history. Client-side
+provider adapters (`blackvariant.providers`) support recording OpenAI,
+Anthropic and deterministic mock model calls in the user's process; replay
+stays deterministic against recorded calls and stateful fakes, and the server
+makes no provider calls.
 
 ## Repository layout
 
@@ -32,10 +35,11 @@ src/blackvariant/
   logging.py         structlog JSON pipeline with request context and redaction
   redaction.py       secret/URL redaction processor and helpers
   ids.py             UUIDv7 generator (RFC 9562, monotonic sequence)
-  cli.py             Typer CLI (`bv users|members|projects|keys ...`, `bv replay`,
-                     `bv compare`, `bv ci`, `bv benchmark`, `bv retention purge`,
-                     `bv demo seed`)
-  demo.py            synthetic demo seed (project, owner, scenarios, traces, runs)
+  cli.py             Typer CLI (`bv init`, `bv doctor`, `bv users|members|projects|keys ...`,
+                     `bv replay`, `bv compare`, `bv ci`, `bv benchmark`,
+                     `bv retention purge`, `bv demo seed`)
+  demo.py            deterministic public workspace seed (project, owner,
+                     scenarios, traces, 6 runs)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
     deps.py          session dependency, Bearer API key or cookie-session auth,
@@ -95,6 +99,11 @@ src/blackvariant/
   sdk/
     recorder.py      Recorder, @bv.tool, model_call, redaction, sampling
     uploader.py      upload_trace() and upload_run() with idempotency keys
+  providers/
+    base.py          ProviderAdapter protocol, PinnedParams, ProviderError,
+                     invoke_recorded() bridging adapters to bv.model_call
+    http.py          OpenAIAdapter and AnthropicAdapter over httpx
+    mock.py          MockProviderAdapter for zero-network tests and demos
   examples/
     refund_agent.py  scripted refund agent with fake get_order/refund_order
     refund_fakes.py  RefundWorldFake stateful fake world
@@ -113,10 +122,11 @@ web/
   src/design/        design system primitives (Radix + CSS Modules)
   src/api/           typed fetch client, auth/project/run/scenario/trend endpoints
   src/lib/           cx, theme, session auth context, formatting, verdicts, diffing
-  src/components/    AppShell, LoginScreen, VerdictBadge, VerdictStrip, ...
-  src/pages/         RunsPage, RunDetailPage, ScenariosPage, ScenarioEditorPage,
-                     ComparePage, TrendsPage, ScenarioTrendsPage, SettingsPage,
-                     DesignLanguage
+  src/components/    AppShell, LoginScreen, CommandPalette, TrendSparkline,
+                     VerdictDistributionBar, VerdictBadge, VerdictStrip, ...
+  src/pages/         OverviewPage, RunsPage, RunDetailPage, ScenariosPage,
+                     ScenarioEditorPage, ComparePage, TrendsPage,
+                     ScenarioTrendsPage, SettingsPage, DesignLanguage
   src/test/          Vitest setup and console fixtures
   e2e/               Playwright smoke, auth, runs, settings and scenario/compare/trend flows
 deploy/
@@ -655,8 +665,8 @@ project control columns (`kill_switch`, budget/retention/concurrency values).
   idempotent replay first, then checks kill switch (403 `kill-switch-enabled`),
   per-run cost (402 `per_run_budget`), month-to-date cost (402
   `monthly_budget`) and concurrency lease (429 `run-concurrency-limit`).
-  Cost is computed from run item `cost_usd`, which is client-reported because
-  no provider adapters exist yet.
+  Cost is computed from run item `cost_usd`, which is client-reported by the
+  local replay/providers process; the server executes no provider calls itself.
 - **Provider secrets:** AES-256-GCM `SecretBox` with 32-byte env key, random
   12-byte nonce per write and AAD binding project + provider; only metadata is
   returned; missing key yields 503 `encryption-not-configured`.
@@ -675,10 +685,11 @@ project control columns (`kill_switch`, budget/retention/concurrency values).
 - **Operations:** `deploy/compose.production.yml`, `deploy/Caddyfile.prod`,
   `deploy/env.production.example`, `deploy/Dockerfile.render`, `render.yaml`,
   `scripts/render-start.sh`, `scripts/backup-postgres.sh` and
-  `scripts/restore-postgres.sh`; `bv demo seed` (with `--role viewer` for
-  read-only demos) for synthetic demo data. Compose/scripts are config/guard
-  tested; the Render image and Blueprint are schema-validated and smoke-tested
-  locally, not deployed to a public host from this repository.
+  `scripts/restore-postgres.sh`; `bv demo seed` (with `--role viewer` for the
+  public read-only workspace) for deterministic sample data. Compose/scripts
+  are config/guard tested; the Render image and Blueprint are schema-validated
+  and smoke-tested locally, and the Blueprint is deployed at
+  https://blackvariant.onrender.com (see docs/deploy-render.md).
 
 ## Public read-only guest access (Milestone 8)
 
@@ -688,8 +699,9 @@ project without changing the database schema or migration history.
 - **Configuration:** `BV_PUBLIC_READ_PROJECT_SLUG` (default `None`, disabled;
   normalized and validated as 3-60 lowercase letters, digits or hyphens),
   `BV_PUBLIC_READ_RATE_LIMIT` (default 300) and
-  `BV_PUBLIC_READ_RATE_WINDOW_SECONDS` (default 60). Local Compose and
-  `render.yaml` set the slug to `demo`; production templates leave it off.
+  `BV_PUBLIC_READ_RATE_WINDOW_SECONDS` (default 60). Local Compose sets the
+  slug to `blackvariant`; `render.yaml` uses `blackvariant`; production
+  templates leave it off.
 - **Dependency chain:** `require_reader` in `api/deps.py` delegates to the
   normal strict `_authenticate` path whenever an `Authorization` header or
   `bv_session` cookie is present. Only a request with neither may resolve
@@ -712,8 +724,10 @@ project without changing the database schema or migration history.
   enters a read-only preview shell when enabled; the login screen offers
   "Browse <project> read-only" and sign-out returns to the preview.
 - **Deployment:** `scripts/render-start.sh` passes
-  `--slug "$BV_PUBLIC_READ_PROJECT_SLUG"` so the seeded demo project matches the
-  public slug; the local Compose API sets it to `demo`.
+  `--slug "$BV_PUBLIC_READ_PROJECT_SLUG"` so the seeded public workspace matches
+  the public slug; both the local Compose API and the Render Blueprint set it
+  to `blackvariant`. `render-start.sh` defaults Uvicorn to port 10000 when
+  `PORT` is not injected.
 
 ## Local runtime
 
@@ -721,8 +735,8 @@ project without changing the database schema or migration history.
 (pinned Bitnami archive build; the official minio/minio image is no longer
 published on Docker Hub), the API on :8000 and the web build on :8080. The API
 container runs `alembic upgrade head` before starting and sets
-`BV_PUBLIC_READ_PROJECT_SLUG=demo` so the seeded demo project is readable
-without an account. The web container's Caddy config proxies `/v1/*` to
+`BV_PUBLIC_READ_PROJECT_SLUG=blackvariant` so the seeded workspace is readable
+without an account (the Render Blueprint uses the same slug). The web container's Caddy config proxies `/v1/*` to
 `api:8000`, so the console uses same-origin requests at
 `http://localhost:8080`.
 
@@ -731,21 +745,45 @@ web with only Caddy publishing 80/443; `deploy/Caddyfile.prod` terminates TLS
 and adds HSTS. The API runs read-only with all capabilities dropped. Secrets
 and operator steps are documented in [docs/operations.md](operations.md).
 
-For a one-click free demo, `render.yaml` builds `deploy/Dockerfile.render`
+For the hosted deployment, `render.yaml` builds `deploy/Dockerfile.render`
 (Node-built console in `/app/web` plus the API image) and provisions Render
 Postgres 16 and Key Value. `scripts/render-start.sh` runs migrations, seeds the
-demo project at slug `demo` when `BV_DEMO_PASSWORD` is set, and starts Uvicorn.
-`render.yaml` sets `BV_PUBLIC_READ_PROJECT_SLUG=demo`, so that project is
-readable without signing in. With
-`BV_WEB_DIR` set, `blackvariant.api.web` serves the built SPA on the same
-origin as `/v1` with the console CSP; see
-[docs/deploy-render.md](deploy-render.md).
+public workspace at the configured slug when `BV_DEMO_PASSWORD` is set, and
+starts Uvicorn on port 10000 (or `$PORT`). `render.yaml` sets
+`BV_PUBLIC_READ_PROJECT_SLUG=blackvariant`, so that workspace is readable
+without signing in at https://blackvariant.onrender.com. With `BV_WEB_DIR` set,
+`blackvariant.api.web` serves the built SPA on the same origin as `/v1` with
+the console CSP; see [docs/deploy-render.md](deploy-render.md).
+
+## Client-side provider adapters, CLI and console polish
+
+After Milestone 8 the product added client-side instrumentation and console
+workflow features without moving execution onto the server:
+
+- **`blackvariant.providers`** — `ProviderAdapter` protocol, pinned
+  `PinnedParams` (`temperature=0.0`, `seed=42`, `max_tokens=1024`,
+  `timeout_seconds=30.0`), `invoke_recorded()` wrapping `bv.model_call`,
+  zero-network `MockProviderAdapter`, and httpx-based `OpenAIAdapter`
+  (`/chat/completions`, `OPENAI_API_KEY`) and `AnthropicAdapter` (`/messages`,
+  `ANTHROPIC_API_KEY`). Errors raise `ProviderError`; unit tests use an
+  `httpx.MockTransport` so the suite makes no outbound calls.
+- **CLI** — `bv init` scaffolds a starter scenario and GitHub workflow without
+  overwriting files by default; `bv doctor` checks Python version, database and
+  API-key configuration and optional `/healthz` + `/readyz` probes with JSON
+  output.
+- **Console** — `/overview` mission-control page with an SVG replay matrix,
+  recent runs, scenario health sparklines and verdict distribution bars;
+  `Ctrl+K` / `⌘K` command palette; shared `TrendSparkline` and
+  `VerdictDistributionBar` components; expanded runs and compare views.
+- **Seeded workspace** — `bv demo seed` creates 6 runs across four scenarios
+  and two traces, presented as the public workspace with product copy instead
+  of "demo" labels.
 
 ## Not implemented yet
 
-Milestone 8 is complete except the demo video script, which is deferred. No
-public hosted demo has been deployed from this repository; the Render Blueprint
-is ready for the one-click deploy flow.
+Milestone 8 is complete except the demo video script, which is deferred. The
+Render Blueprint is live at https://blackvariant.onrender.com on Render's free
+plans; see [docs/deploy-render.md](deploy-render.md) for free-tier caveats.
 
 Also not implemented yet:
 
@@ -757,17 +795,19 @@ Also not implemented yet:
   retention job. Users/members are managed by CLI or owner endpoints, and
   retention purge runs only when invoked.
 - Backup/restore scripts are guard-tested; a live dump-and-restore drill against
-  a production database has not been run here. Production compose config is
-  validated, not deployed publicly.
+  a production database has not been run here. The self-hosted production
+  Compose config is validated, not deployed publicly; the Render Blueprint is
+  the hosted deployment.
 - Server-side worker/arq jobs, SSE run progress, response caching keyed by
-  provider/model/params/messages, pinned sampling params (temperature, seed),
-  server-side run timeouts and real provider spend metering. Verdict
-  computation runs synchronously in `POST /v1/runs`; budgets and concurrency
-  guard uploads using client-reported cost.
-- LLM provider adapters (Anthropic/OpenAI/mock), optional LLM judge checks and
-  LLM-simulated users (later/v1.5). Until they exist, no server-side model
-  calls happen, provider secrets are stored but unused, and replay is
-  deterministic against fakes and recorded calls.
+  provider/model/params/messages, server-side run timeouts and real provider
+  spend metering. Verdict computation runs synchronously in `POST /v1/runs`;
+  budgets and concurrency guard uploads using client-reported cost. Pinned
+  sampling parameters exist in the client-side `PinnedParams` adapter config.
+- Server-side LLM provider execution, optional LLM judge checks and
+  LLM-simulated users (later/v1.5). Client-side `blackvariant.providers`
+  adapters exist for OpenAI, Anthropic and mock recording, but the server makes
+  no model calls, provider secrets are stored but unused server-side, and
+  replay is deterministic against fakes and recorded calls.
 - S3/MinIO offloading of objects over 256 KiB; traces and run payloads are
   stored inline (oversize traces are rejected, ADR 0004; runs are capped at
   2 MiB, ADR 0009). Comparison evidence is returned inline for one scenario in

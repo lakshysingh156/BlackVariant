@@ -177,8 +177,8 @@ npm run dev
 
 Open `http://localhost:5173/` and sign in with an account. Accounts are
 created with the admin CLI (`bv users create`, then `bv members add`), or in
-one step with `bv demo seed --email demo@example.com` for the synthetic demo
-dataset. The console uses HttpOnly session cookies and a per-session CSRF
+one step with `bv demo seed --email owner@example.com` for the seeded sample
+workspace. The console uses HttpOnly session cookies and a per-session CSRF
 token; it no longer stores an API key in `sessionStorage`. The sidebar shows
 the signed-in user and project switcher; Disconnect calls the logout endpoint,
 revokes the session and clears cached queries. A 401 returns to the login
@@ -226,15 +226,17 @@ In `docker compose` the web image serves the built SPA from Caddy and proxies
 
 ## Not in Milestone 3
 
-- No worker/arq queue, no response cache, no pinned sampling parameters and no
-  SSE progress. Verdict computation happens synchronously inside
-  `POST /v1/runs`. Milestone 7 added upload-time per-run and monthly cost
+- No worker/arq queue, no response cache, no server-side pinned sampling
+  parameters and no SSE progress. Verdict computation happens synchronously
+  inside `POST /v1/runs`. Milestone 7 added upload-time per-run and monthly cost
   budgets, a kill switch and a Redis concurrency lease (using client-reported
-  `cost_usd` since no provider adapters exist); server-side timeouts are still
-  absent.
+  `cost_usd`; the server makes no provider calls); server-side timeouts are
+  still absent. Client-side provider adapters expose `PinnedParams`.
 - Run payloads (steps and checks) are stored inline as JSONB up to the 2 MiB
   request cap; S3/MinIO offloading for large objects is not wired yet.
-- No LLM provider adapters, judge checks or LLM-simulated users.
+- No server-side LLM provider execution, judge checks or LLM-simulated users.
+  Client-side `blackvariant.providers` adapters exist for OpenAI, Anthropic and
+  mock recording.
 - No scenario compare screen, trends or scenario editor — landed in Milestone
   4, see ADR 0010.
 - Session login, CSRF cookies, roles, rate limits, audit events, retention,
