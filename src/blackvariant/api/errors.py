@@ -13,6 +13,28 @@ PROBLEM_CONTENT_TYPE = "application/problem+json"
 PROBLEM_TYPE_PREFIX = "urn:blackvariant:problem:"
 
 
+class ApiProblem(Exception):
+    """Structured RFC 7807 error raised from dependencies and routes."""
+
+    def __init__(
+        self,
+        *,
+        status: int,
+        title: str,
+        detail: str,
+        type_slug: str,
+        errors: list[dict[str, str]] | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> None:
+        super().__init__(detail)
+        self.status = status
+        self.title = title
+        self.detail = detail
+        self.type_uri = f"{PROBLEM_TYPE_PREFIX}{type_slug}"
+        self.errors = errors
+        self.headers = dict(headers) if headers else None
+
+
 def _request_id(request: Request) -> str | None:
     value = getattr(request.state, "request_id", None)
     return value if isinstance(value, str) else None
@@ -56,6 +78,19 @@ def _status_phrase(status_code: int) -> str:
 
 
 def register_error_handlers(app: FastAPI) -> None:
+    @app.exception_handler(ApiProblem)
+    async def _api_problem(request: Request, exc: ApiProblem) -> JSONResponse:
+        response = problem_response(
+            request,
+            status=exc.status,
+            title=exc.title,
+            detail=exc.detail,
+            type_uri=exc.type_uri,
+            errors=exc.errors,
+            headers=exc.headers,
+        )
+        return response
+
     @app.exception_handler(StarletteHTTPException)
     async def _http_exception(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         title = _status_phrase(exc.status_code)

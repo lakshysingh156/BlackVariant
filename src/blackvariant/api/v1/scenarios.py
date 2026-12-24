@@ -13,8 +13,9 @@ from fastapi.responses import JSONResponse
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from blackvariant.api.audit import record_audit
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
-from blackvariant.api.deps import AuthContext, get_session, require_api_key
+from blackvariant.api.deps import AuthContext, get_session, require_member, require_viewer
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.v1.schemas import (
     ScenarioDetail,
@@ -163,7 +164,7 @@ async def _latest_version(session: AsyncSession, row: Scenario) -> ScenarioVersi
 async def create_scenario(
     request: Request,
     payload: ScenarioYamlRequest,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_member),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioDetail | JSONResponse:
     try:
@@ -175,6 +176,15 @@ async def create_scenario(
         project_id=auth.project_id,
         scenario=scenario,
         yaml_text=dump_scenario_yaml(scenario),
+    )
+    await record_audit(
+        session,
+        request,
+        auth,
+        "scenario.created",
+        target_type="scenario",
+        target_id=str(stored.scenario.id),
+        metadata={"version": stored.version.version},
     )
     return _detail(stored.scenario, stored.version)
 
@@ -188,7 +198,7 @@ async def create_scenario(
 async def create_scenario_from_trace(
     request: Request,
     payload: ScenarioFromTraceRequest,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_member),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioDetail | JSONResponse:
     trace = await repositories.get_trace(
@@ -229,6 +239,15 @@ async def create_scenario_from_trace(
         yaml_text=dump_scenario_yaml(scenario),
         source_trace_id=trace.id,
     )
+    await record_audit(
+        session,
+        request,
+        auth,
+        "scenario.created",
+        target_type="scenario",
+        target_id=str(stored.scenario.id),
+        metadata={"version": stored.version.version, "source_trace_id": str(trace.id)},
+    )
     return _detail(stored.scenario, stored.version)
 
 
@@ -239,7 +258,7 @@ async def create_scenario_from_trace(
 )
 async def validate_scenario(
     payload: ScenarioYamlRequest,
-    _auth: AuthContext = Depends(require_api_key),
+    _auth: AuthContext = Depends(require_member),
 ) -> ScenarioValidationResponse:
     """Report schema validity and a compact summary; nothing is stored or executed."""
     try:
@@ -260,7 +279,7 @@ async def list_scenarios(
     cursor: str | None = Query(default=None, max_length=512),
     tag: str | None = Query(default=None, min_length=1, max_length=40),
     order: Literal["newest", "oldest"] = Query(default="newest"),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioListResponse | JSONResponse:
     decoded: tuple[Any, uuid.UUID] | None = None
@@ -295,7 +314,7 @@ async def list_scenarios(
 async def get_scenario(
     request: Request,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioDetail | JSONResponse:
     row = await repositories.get_scenario(
@@ -319,7 +338,7 @@ async def add_scenario_version(
     request: Request,
     payload: ScenarioYamlRequest,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_member),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioVersionDetail | JSONResponse:
     existing = await repositories.get_scenario(
@@ -340,6 +359,15 @@ async def add_scenario_version(
     )
     if stored is None:
         return _not_found(request)
+    await record_audit(
+        session,
+        request,
+        auth,
+        "scenario.version_added",
+        target_type="scenario",
+        target_id=str(scenario_id),
+        metadata={"version": stored.version.version},
+    )
     return _version_detail(stored.version)
 
 
@@ -351,7 +379,7 @@ async def add_scenario_version(
 async def list_scenario_versions(
     request: Request,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioVersionListResponse | JSONResponse:
     existing = await repositories.get_scenario(
@@ -376,7 +404,7 @@ async def get_scenario_version(
     request: Request,
     scenario_id: uuid.UUID,
     version: int = Path(ge=1),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioVersionDetail | JSONResponse:
     existing = await repositories.get_scenario(

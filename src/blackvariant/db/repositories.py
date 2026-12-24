@@ -51,6 +51,15 @@ class RunScenarioReferenceError(Exception):
     """A run references a scenario or version that is not in the project."""
 
 
+class RunPolicyError(Exception):
+    """Project controls reject a new run upload."""
+
+    def __init__(self, code: str, detail: str) -> None:
+        super().__init__(detail)
+        self.code = code
+        self.detail = detail
+
+
 def slugify(name: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     slug = slug[:59].strip("-")
@@ -597,6 +606,33 @@ def _build_run_rows(
     return candidate, run_row, items, steps, verdict_rows
 
 
+def _run_total_cost(run: RunCreate) -> Decimal:
+    total = Decimal("0")
+    for comparison in run.scenarios:
+        for repeat in (*comparison.baseline, *comparison.candidate):
+            if repeat.cost_usd is not None:
+                total += Decimal(str(repeat.cost_usd))
+    return total
+
+
+async def _month_to_date_spend(
+    session: AsyncSession, *, project_id: uuid.UUID, now: datetime
+) -> Decimal:
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    total = await session.scalar(
+        select(func.coalesce(func.sum(RunItem.cost_usd), 0))
+        .join(Run, Run.id == RunItem.run_id)
+        .where(Run.project_id == project_id, RunItem.created_at >= month_start)
+    )
+    return Decimal(str(total or 0))
+
+
+async def month_to_date_spend(
+    session: AsyncSession, *, project_id: uuid.UUID, now: datetime | None = None
+) -> Decimal:
+    return await _month_to_date_spend(session, project_id=project_id, now=now or datetime.now(UTC))
+
+
 async def store_run_idempotent(
     session: AsyncSession,
     *,
@@ -610,7 +646,18 @@ async def store_run_idempotent(
     Same key + same payload replays the stored run (``created=False``).
     Same key + different payload raises ``IdempotencyConflictError``. Every
     scenario and version referenced by the run must belong to the project.
+    Project controls (kill switch, per-run and monthly cost budgets) are checked
+    under a row lock so concurrent uploads cannot overspend the budget.
     """
+    project = await session.scalar(
+        select(Project).where(Project.id == project_id).with_for_update()
+    )
+    if project is None:
+        raise LookupError(f"Project {project_id} does not exist.")
+    kill_switch = project.kill_switch
+    max_cost_per_run_usd = project.max_cost_per_run_usd
+    monthly_budget_usd = project.monthly_budget_usd
+
     request_hash = hashlib.sha256(raw_body).hexdigest()
     existing = await session.scalar(
         select(IdempotencyKey).where(
@@ -622,12 +669,41 @@ async def store_run_idempotent(
             raise IdempotencyConflictError(
                 "This Idempotency-Key was already used with a different request."
             )
-        original = await session.get(Run, existing.run_id)
+        original_id = existing.run_id
+        original = await session.get(Run, original_id)
         if original is not None and original.project_id == project_id:
-            return StoredRun(run=original, created=False)
+            await session.rollback()
+            reloaded = await session.get(Run, original_id)
+            if reloaded is not None:
+                return StoredRun(run=reloaded, created=False)
         raise IdempotencyConflictError(
             "This Idempotency-Key was already used with a different request."
         )
+
+    if kill_switch:
+        await session.rollback()
+        raise RunPolicyError(
+            "kill_switch",
+            "The project kill switch is enabled. Run uploads are disabled until an owner "
+            "turns it off.",
+        )
+
+    run_cost = _run_total_cost(run)
+    if max_cost_per_run_usd is not None and run_cost > max_cost_per_run_usd:
+        detail = (
+            f"Run cost ${run_cost:.4f} exceeds the per-run limit of ${max_cost_per_run_usd:.2f}."
+        )
+        await session.rollback()
+        raise RunPolicyError("per_run_budget", detail)
+    if monthly_budget_usd is not None:
+        spent = await _month_to_date_spend(session, project_id=project_id, now=datetime.now(UTC))
+        if spent + run_cost > monthly_budget_usd:
+            detail = (
+                f"Run cost ${run_cost:.4f} would exceed the monthly budget of "
+                f"${monthly_budget_usd:.2f} (${spent:.4f} already spent this month)."
+            )
+            await session.rollback()
+            raise RunPolicyError("monthly_budget", detail)
 
     resolved = await _resolve_run_scenarios(session, project_id=project_id, run=run)
     candidate, run_row, items, steps, verdict_rows = _build_run_rows(

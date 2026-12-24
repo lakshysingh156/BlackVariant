@@ -1,13 +1,32 @@
 """Runtime configuration. Values come from the environment only (BV_* variables)."""
 
+import base64
+import binascii
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LogLevel = Literal["debug", "info", "warning", "error"]
 Environment = Literal["development", "test", "production"]
+
+
+def decode_encryption_key(value: str) -> bytes:
+    """Decode a base64 32-byte key. Raises ValueError when malformed."""
+    candidate = value.strip()
+    padded = candidate + "=" * (-len(candidate) % 4)
+    try:
+        raw = (
+            base64.urlsafe_b64decode(padded)
+            if ("-" in candidate or "_" in candidate)
+            else (base64.b64decode(padded, validate=True))
+        )
+    except (binascii.Error, ValueError) as exc:
+        raise ValueError("must be base64-encoded 32 bytes") from exc
+    if len(raw) != 32:
+        raise ValueError("must decode to exactly 32 bytes")
+    return raw
 
 
 class Settings(BaseSettings):
@@ -18,6 +37,20 @@ class Settings(BaseSettings):
 
     database_url: str = Field(min_length=1)
     redis_url: str = Field(min_length=1)
+
+    # Security controls. Optional values fall back to safe defaults per environment.
+    encryption_key: SecretStr | None = None
+    cors_origins: tuple[str, ...] = ()
+    trust_proxy_headers: bool = False
+    cookie_secure: bool | None = None
+    session_ttl_hours: int = Field(default=12, ge=1, le=720)
+    login_rate_limit: int = Field(default=5, ge=1, le=1000)
+    login_rate_window_seconds: int = Field(default=300, ge=1, le=86400)
+    write_rate_limit: int = Field(default=120, ge=1, le=100000)
+    write_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
+    default_retention_days: int = Field(default=30, ge=1, le=3650)
+    audit_retention_days: int = Field(default=365, ge=1, le=3650)
+    max_concurrent_runs: int = Field(default=8, ge=1, le=1000)
 
     @field_validator("database_url")
     @classmethod
@@ -32,6 +65,42 @@ class Settings(BaseSettings):
         if not value.startswith(("redis://", "rediss://")):
             raise ValueError("must be a redis:// or rediss:// URL")
         return value
+
+    @field_validator("encryption_key", mode="after")
+    @classmethod
+    def _validate_encryption_key(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None:
+            decode_encryption_key(value.get_secret_value())
+        return value
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _validate_cors_origins(cls, value: tuple[str, ...]) -> tuple[str, ...]:
+        validated: list[str] = []
+        for origin in value:
+            cleaned = origin.strip().rstrip("/")
+            if cleaned == "*":
+                raise ValueError("wildcard origins are not allowed with credentialed requests")
+            if not cleaned.startswith(("http://", "https://")):
+                raise ValueError(f"origin {origin!r} must start with http:// or https://")
+            remainder = cleaned.split("://", 1)[1]
+            if "/" in remainder or "?" in remainder or "#" in remainder or "@" in remainder:
+                raise ValueError(f"origin {origin!r} must not contain a path, query or userinfo")
+            if not remainder:
+                raise ValueError(f"origin {origin!r} is missing a host")
+            validated.append(cleaned)
+        return tuple(dict.fromkeys(validated))
+
+    @property
+    def secure_cookies(self) -> bool:
+        return (
+            self.environment == "production" if self.cookie_secure is None else self.cookie_secure
+        )
+
+    def encryption_key_bytes(self) -> bytes | None:
+        if self.encryption_key is None:
+            return None
+        return decode_encryption_key(self.encryption_key.get_secret_value())
 
 
 @lru_cache(maxsize=1)

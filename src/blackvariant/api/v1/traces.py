@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from blackvariant.api.audit import record_audit
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
-from blackvariant.api.deps import AuthContext, get_session, require_api_key
+from blackvariant.api.deps import AuthContext, get_session, require_member, require_viewer
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.middleware import BodyTooLargeError, read_body_limited
 from blackvariant.api.v1.schemas import TraceDetail, TraceListResponse, TraceSummary
@@ -49,7 +50,7 @@ async def upload_trace(
     request: Request,
     response: Response,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_member),
     session: AsyncSession = Depends(get_session),
 ) -> TraceDetail | JSONResponse:
     if not _IDEMPOTENCY_KEY_PATTERN.match(idempotency_key):
@@ -140,6 +141,15 @@ async def upload_trace(
 
     if stored.created:
         response.status_code = 201
+        await record_audit(
+            session,
+            request,
+            auth,
+            "trace.uploaded",
+            target_type="trace",
+            target_id=str(stored.trace.id),
+            metadata={"step_count": stored.trace.step_count},
+        )
     else:
         response.status_code = 200
         response.headers["Idempotent-Replayed"] = "true"
@@ -154,7 +164,7 @@ async def list_traces(
     agent: str | None = Query(default=None, max_length=100),
     status: Literal["ok", "error"] | None = Query(default=None),
     order: Literal["newest", "oldest"] = Query(default="newest"),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> TraceListResponse | JSONResponse:
     decoded: tuple[Any, uuid.UUID] | None = None
@@ -191,7 +201,7 @@ async def list_traces(
 async def get_trace(
     request: Request,
     trace_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> TraceDetail | JSONResponse:
     row = await repositories.get_trace(session, project_id=auth.project_id, trace_id=trace_id)

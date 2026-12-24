@@ -2,9 +2,10 @@
 
 import uuid
 from datetime import datetime
+from decimal import Decimal
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from blackvariant.compare.verdict import Verdict as VerdictKind
 from blackvariant.schemas.run import RepeatCheck, RepeatFlag
@@ -273,3 +274,150 @@ class ScenarioTrendSummary(BaseModel):
 class TrendListResponse(BaseModel):
     items: list[ScenarioTrendSummary]
     next_cursor: str | None
+
+
+RoleOut = Literal["owner", "member", "viewer"]
+ProviderName = Literal["anthropic", "openai"]
+
+
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    name: str
+    created_at: datetime
+
+
+class ProjectAccessOut(BaseModel):
+    project_id: uuid.UUID
+    name: str
+    slug: str
+    role: RoleOut
+
+
+class AuthMeResponse(BaseModel):
+    user: UserOut
+    projects: list[ProjectAccessOut]
+    active_project_id: uuid.UUID | None
+    role: RoleOut | None
+    csrf_token: str
+
+
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=256)
+
+
+class LogoutResponse(BaseModel):
+    ok: bool = True
+
+
+class ProjectOut(BaseModel):
+    id: uuid.UUID
+    name: str
+    slug: str
+    kill_switch: bool
+    monthly_budget_usd: float | None
+    max_cost_per_run_usd: float | None
+    retention_days: int | None
+    max_concurrent_runs: int | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProjectSettingsOut(BaseModel):
+    project: ProjectOut
+    effective_retention_days: int
+    effective_max_concurrent_runs: int
+    month_to_date_spend_usd: float
+
+
+class ProjectSettingsUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kill_switch: bool | None = None
+    monthly_budget_usd: Decimal | None = Field(default=None, ge=0, le=1_000_000)
+    max_cost_per_run_usd: Decimal | None = Field(default=None, ge=0, le=1_000_000)
+    retention_days: int | None = Field(default=None, ge=1, le=3650)
+    max_concurrent_runs: int | None = Field(default=None, ge=1, le=1000)
+
+    @model_validator(mode="after")
+    def _kill_switch_not_null(self) -> "ProjectSettingsUpdate":
+        if "kill_switch" in self.model_fields_set and self.kill_switch is None:
+            raise ValueError("kill_switch must be true or false, not null")
+        return self
+
+
+class ProjectMemberOut(BaseModel):
+    user_id: uuid.UUID
+    email: str
+    name: str
+    role: RoleOut
+    created_at: datetime
+
+
+class ProjectMemberListResponse(BaseModel):
+    items: list[ProjectMemberOut]
+
+
+class ProjectMemberAddRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    email: str = Field(min_length=3, max_length=320)
+    role: RoleOut
+
+
+class ProjectMemberUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: RoleOut
+
+
+class AuditEventOut(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID | None
+    actor_type: Literal["user", "api_key", "system"]
+    actor_user_id: uuid.UUID | None
+    actor_api_key_id: uuid.UUID | None
+    action: str
+    target_type: str | None
+    target_id: str | None
+    metadata: dict[str, JsonValue]
+    request_id: str | None
+    created_at: datetime
+
+
+class AuditListResponse(BaseModel):
+    items: list[AuditEventOut]
+    next_cursor: str | None
+
+
+class ProviderSecretUpsertRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    label: str = Field(min_length=1, max_length=100)
+    secret: str = Field(min_length=1, max_length=4096)
+
+
+class ProviderSecretOut(BaseModel):
+    provider: ProviderName
+    label: str
+    key_version: int
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProviderSecretListResponse(BaseModel):
+    items: list[ProviderSecretOut]
+
+
+class RetentionPurgeResponse(BaseModel):
+    projects_scanned: int
+    traces_deleted: int
+    runs_deleted: int
+    idempotency_keys_deleted: int
+    audit_events_deleted: int
+    sessions_deleted: int

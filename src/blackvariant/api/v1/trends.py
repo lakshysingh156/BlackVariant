@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
-from blackvariant.api.deps import AuthContext, get_session, require_api_key
+from blackvariant.api.deps import AuthContext, get_session, require_viewer
 from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
 from blackvariant.api.v1.schemas import (
     ScenarioSummary,
@@ -104,7 +104,7 @@ async def list_trends(
     request: Request,
     limit: int = Query(default=50, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=512),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> TrendListResponse | JSONResponse:
     decoded, error = _decode(request, cursor)
@@ -133,7 +133,7 @@ async def get_scenario_trends(
     scenario_id: uuid.UUID,
     limit: int = Query(default=50, ge=1, le=100),
     cursor: str | None = Query(default=None, max_length=512),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> ScenarioTrendsResponse | JSONResponse:
     scenario = await repositories.get_scenario(

@@ -9,9 +9,10 @@ from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from blackvariant.api.audit import record_audit
 from blackvariant.api.cursor import InvalidCursorError, decode_cursor, encode_cursor
-from blackvariant.api.deps import AuthContext, get_session, require_api_key
-from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, problem_response
+from blackvariant.api.deps import AuthContext, get_session, require_member, require_viewer
+from blackvariant.api.errors import PROBLEM_TYPE_PREFIX, ApiProblem, problem_response
 from blackvariant.api.middleware import BodyTooLargeError, read_body_limited
 from blackvariant.api.v1.schemas import (
     CandidateOut,
@@ -28,12 +29,16 @@ from blackvariant.db.models import Run, RunItem
 from blackvariant.db.models import Verdict as VerdictRow
 from blackvariant.db.repositories import (
     IdempotencyConflictError,
+    RunPolicyError,
     RunScenarioEvidence,
     RunScenarioReferenceError,
 )
+from blackvariant.logging import get_logger
 from blackvariant.reporting import ScenarioCsvRow, render_csv_rows
 from blackvariant.schemas.run import MAX_RUN_BYTES, RunCreate, RunParseError, parse_run
+from blackvariant.security.rate_limit import ConcurrencyLimiter, SecurityStoreUnavailable
 
+logger = get_logger(__name__)
 router = APIRouter(prefix="/v1/runs", tags=["runs"])
 
 _IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -122,7 +127,7 @@ async def upload_run(
     request: Request,
     response: Response,
     idempotency_key: str = Header(..., alias="Idempotency-Key"),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_member),
     session: AsyncSession = Depends(get_session),
 ) -> RunDetail | JSONResponse:
     if not _IDEMPOTENCY_KEY_PATTERN.match(idempotency_key):
@@ -194,30 +199,86 @@ async def upload_run(
             errors=exc.errors,
         )
 
+    settings = request.app.state.settings
+    project = await repositories.get_project(session, auth.project_id)
+    if project is None:
+        raise ApiProblem(
+            status=404,
+            title="Project Not Found",
+            detail="The authenticated project no longer exists.",
+            type_slug="project-not-found",
+        )
+    limiter: ConcurrencyLimiter = request.app.state.concurrency_limiter
+    concurrency_limit = project.max_concurrent_runs or settings.max_concurrent_runs
+    lease_member = getattr(request.state, "request_id", None) or uuid.uuid4().hex
+    lease_key = f"runs:{auth.project_id}"
     try:
-        stored = await repositories.store_run_idempotent(
-            session,
-            project_id=auth.project_id,
-            idempotency_key=idempotency_key,
-            raw_body=raw,
-            run=run,
+        acquired = await limiter.acquire(
+            key=lease_key, limit=concurrency_limit, lease_seconds=60, member=lease_member
         )
-    except IdempotencyConflictError as exc:
-        return problem_response(
-            request,
-            status=409,
-            title="Idempotency Conflict",
-            detail=str(exc),
-            type_uri=f"{PROBLEM_TYPE_PREFIX}idempotency-conflict",
+    except SecurityStoreUnavailable as exc:
+        raise ApiProblem(
+            status=503,
+            title="Run Gate Unavailable",
+            detail="Run admission controls are temporarily unavailable. Try again shortly.",
+            type_slug="security-store-unavailable",
+        ) from exc
+    if not acquired:
+        raise ApiProblem(
+            status=429,
+            title="Too Many Concurrent Runs",
+            detail=(
+                f"This project already has {concurrency_limit} run upload(s) in progress. "
+                "Retry shortly."
+            ),
+            type_slug="run-concurrency-limit",
+            headers={"Retry-After": "1"},
         )
-    except RunScenarioReferenceError as exc:
-        return problem_response(
-            request,
-            status=422,
-            title="Run Scenario Not Found",
-            detail=str(exc),
-            type_uri=f"{PROBLEM_TYPE_PREFIX}run-scenario-not-found",
-        )
+
+    try:
+        try:
+            stored = await repositories.store_run_idempotent(
+                session,
+                project_id=auth.project_id,
+                idempotency_key=idempotency_key,
+                raw_body=raw,
+                run=run,
+            )
+        except IdempotencyConflictError as exc:
+            return problem_response(
+                request,
+                status=409,
+                title="Idempotency Conflict",
+                detail=str(exc),
+                type_uri=f"{PROBLEM_TYPE_PREFIX}idempotency-conflict",
+            )
+        except RunScenarioReferenceError as exc:
+            return problem_response(
+                request,
+                status=422,
+                title="Run Scenario Not Found",
+                detail=str(exc),
+                type_uri=f"{PROBLEM_TYPE_PREFIX}run-scenario-not-found",
+            )
+        except RunPolicyError as exc:
+            if exc.code == "kill_switch":
+                raise ApiProblem(
+                    status=403,
+                    title="Run Uploads Disabled",
+                    detail=exc.detail,
+                    type_slug="kill-switch-enabled",
+                ) from exc
+            raise ApiProblem(
+                status=402,
+                title="Spend Limit Exceeded",
+                detail=exc.detail,
+                type_slug=exc.code,
+            ) from exc
+    finally:
+        try:
+            await limiter.release(key=lease_key, member=lease_member)
+        except SecurityStoreUnavailable:
+            logger.warning("runs.concurrency_release_failed", key=lease_key)
 
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=stored.run.id)
     if row is None:
@@ -228,6 +289,19 @@ async def upload_run(
 
     if stored.created:
         response.status_code = 201
+        await record_audit(
+            session,
+            request,
+            auth,
+            "run.uploaded",
+            target_type="run",
+            target_id=str(row.id),
+            metadata={
+                "verdict": row.verdict,
+                "scenario_count": row.scenario_count,
+                "regression_count": row.regression_count,
+            },
+        )
     else:
         response.status_code = 200
         response.headers["Idempotent-Replayed"] = "true"
@@ -241,7 +315,7 @@ async def list_runs(
     cursor: str | None = Query(default=None, max_length=512),
     verdict: Literal["pass", "regression", "flaky", "improved"] | None = Query(default=None),
     order: Literal["newest", "oldest"] = Query(default="newest"),
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> RunListResponse | JSONResponse:
     decoded: tuple[datetime, uuid.UUID] | None = None
@@ -282,7 +356,7 @@ async def get_run_scenario_comparison(
     request: Request,
     run_id: uuid.UUID,
     scenario_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> RunScenarioComparison | JSONResponse:
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
@@ -320,7 +394,7 @@ async def get_run_scenario_comparison(
 async def export_run_csv(
     request: Request,
     run_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> Response:
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
@@ -372,7 +446,7 @@ async def export_run_csv(
 async def get_run(
     request: Request,
     run_id: uuid.UUID,
-    auth: AuthContext = Depends(require_api_key),
+    auth: AuthContext = Depends(require_viewer),
     session: AsyncSession = Depends(get_session),
 ) -> RunDetail | JSONResponse:
     row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)

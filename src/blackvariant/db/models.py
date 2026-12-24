@@ -38,11 +38,34 @@ class Project(TimestampMixin, Base):
     __table_args__ = (
         CheckConstraint("char_length(name) > 0", name="name_not_empty"),
         CheckConstraint("slug ~ '^[a-z0-9][a-z0-9-]{1,58}$'", name="slug_format"),
+        CheckConstraint(
+            "monthly_budget_usd IS NULL OR monthly_budget_usd >= 0", name="monthly_budget_valid"
+        ),
+        CheckConstraint(
+            "max_cost_per_run_usd IS NULL OR max_cost_per_run_usd >= 0",
+            name="max_cost_per_run_valid",
+        ),
+        CheckConstraint(
+            "retention_days IS NULL OR (retention_days >= 1 AND retention_days <= 3650)",
+            name="retention_days_valid",
+        ),
+        CheckConstraint(
+            "max_concurrent_runs IS NULL OR (max_concurrent_runs >= 1 "
+            "AND max_concurrent_runs <= 1000)",
+            name="max_concurrent_runs_valid",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
     name: Mapped[str] = mapped_column(String(100), nullable=False)
     slug: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
+    kill_switch: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    monthly_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    max_cost_per_run_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 2), nullable=True)
+    retention_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    max_concurrent_runs: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     api_keys: Mapped[list["ApiKey"]] = relationship(
         back_populates="project", cascade="all, delete-orphan"
@@ -366,3 +389,115 @@ class Verdict(TimestampMixin, Base):
     flakiness_score: Mapped[float] = mapped_column(Float, nullable=False)
     noise_margin: Mapped[float] = mapped_column(Float, nullable=False)
     reason: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class User(TimestampMixin, Base):
+    __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("char_length(email) > 0 AND email = lower(email)", name="email_normalized"),
+        CheckConstraint("char_length(name) > 0", name="name_not_empty"),
+        CheckConstraint("char_length(password_hash) > 0", name="password_hash_not_empty"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
+    email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class ProjectMember(TimestampMixin, Base):
+    __tablename__ = "project_members"
+    __table_args__ = (
+        CheckConstraint("role IN ('owner', 'member', 'viewer')", name="role_valid"),
+        Index("ix_project_members_user_id", "user_id"),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    role: Mapped[str] = mapped_column(String(16), nullable=False)
+
+
+class UserSession(TimestampMixin, Base):
+    __tablename__ = "sessions"
+    __table_args__ = (
+        CheckConstraint("char_length(token_hash) = 64", name="token_hash_length"),
+        CheckConstraint("char_length(csrf_token) >= 32", name="csrf_token_length"),
+        Index("ix_sessions_user_id", "user_id"),
+        Index("ix_sessions_expires_at", "expires_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
+    csrf_token: Mapped[str] = mapped_column(String(128), nullable=False)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        CheckConstraint("actor_type IN ('user', 'api_key', 'system')", name="actor_type_valid"),
+        CheckConstraint("char_length(action) > 0", name="action_not_empty"),
+        Index("ix_audit_events_project_id_created_at_id", "project_id", "created_at", "id"),
+        Index("ix_audit_events_actor_user_id", "actor_user_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=True
+    )
+    actor_type: Mapped[str] = mapped_column(String(16), nullable=False)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    actor_api_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    target_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    target_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    meta: Mapped[dict[str, Any]] = mapped_column(
+        "metadata",
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class ProviderSecret(TimestampMixin, Base):
+    __tablename__ = "provider_secrets"
+    __table_args__ = (
+        UniqueConstraint("project_id", "provider", name="uq_provider_secrets_project_id_provider"),
+        CheckConstraint("provider IN ('anthropic', 'openai')", name="provider_valid"),
+        CheckConstraint("char_length(label) > 0", name="label_not_empty"),
+        CheckConstraint("char_length(nonce) > 0", name="nonce_not_empty"),
+        CheckConstraint("char_length(ciphertext) > 0", name="ciphertext_not_empty"),
+        CheckConstraint("key_version >= 1", name="key_version_positive"),
+        Index("ix_provider_secrets_project_id", "project_id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid7)
+    project_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("projects.id", ondelete="CASCADE"), nullable=False
+    )
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    label: Mapped[str] = mapped_column(String(100), nullable=False)
+    nonce: Mapped[str] = mapped_column(String(64), nullable=False)
+    ciphertext: Mapped[str] = mapped_column(Text, nullable=False)
+    key_version: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    created_by_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )

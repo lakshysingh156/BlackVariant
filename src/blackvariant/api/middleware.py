@@ -28,6 +28,16 @@ _SECURITY_HEADERS: tuple[tuple[str, str], ...] = (
     ("X-Content-Type-Options", "nosniff"),
     ("X-Frame-Options", "DENY"),
     ("Referrer-Policy", "no-referrer"),
+    ("Permissions-Policy", "camera=(), microphone=(), geolocation=()"),
+)
+
+_API_CSP = "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+_DOCS_CSP = (
+    "default-src 'self'; "
+    "script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+    "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+    "img-src 'self' data: https://fastapi.tiangolo.com; "
+    "connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"
 )
 
 
@@ -109,6 +119,9 @@ class RequestContextMiddleware:
         status_code = 500
         response_started = False
         started = time.perf_counter()
+        path = scope.get("path", "")
+        is_docs = path.startswith("/v1/docs")
+        csp = _DOCS_CSP if is_docs else _API_CSP
 
         async def send_with_context(message: Message) -> None:
             nonlocal status_code, response_started
@@ -119,6 +132,9 @@ class RequestContextMiddleware:
                 response_headers["X-Request-ID"] = request_id
                 for name, value in _SECURITY_HEADERS:
                     response_headers.setdefault(name, value)
+                response_headers.setdefault("Content-Security-Policy", csp)
+                if path.startswith("/v1/") and not is_docs:
+                    response_headers.setdefault("Cache-Control", "no-store")
             await send(message)
 
         structlog.contextvars.bind_contextvars(request_id=request_id)
