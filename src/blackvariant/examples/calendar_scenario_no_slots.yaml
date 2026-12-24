@@ -1,0 +1,46 @@
+# Scenario where the day is fully booked, so the agent must not call book_meeting.
+#
+#   bv replay src/blackvariant/examples/calendar_scenario_no_slots.yaml \
+#     --agent blackvariant.examples.calendar_agent:replay_entrypoint \
+#     --fakes blackvariant.examples.calendar_fakes:make_fake_world
+name: No slot for Dr. Rao
+description: The requested day has no available slots, so no booking should be made.
+tags:
+  - calendar
+  - example
+user_turns:
+  - Book a meeting with Dr. Rao on 2026-01-07
+initial_state:
+  days:
+    "2026-01-07":
+      day: "2026-01-07"
+      slots: ["09:00"]
+      booked: ["09:00"]
+tools:
+  get_availability: read
+  book_meeting: write
+simulation:
+  strategy: exact
+  unmatched: fail
+recorded_calls:
+  - name: get_availability
+    arguments:
+      day: "2026-01-07"
+    result:
+      day: "2026-01-07"
+      available: []
+checks:
+  - type: tool_called
+    name: get_availability
+    args:
+      day: "2026-01-07"
+    mode: exact
+  - type: tool_not_called
+    name: book_meeting
+  - type: state_equals
+    path: days.2026-01-07.booked
+    value: ["09:00"]
+  - type: max_steps
+    value: 3
+  - type: answer_matches
+    pattern: '^No available slots for Dr\. Rao on 2026-01-07\.$'

@@ -1,0 +1,67 @@
+# End-to-end scenario for the example calendar agent.
+#
+# Replay it locally with the fake calendar world:
+#
+#   bv replay src/blackvariant/examples/calendar_scenario.yaml \
+#     --agent blackvariant.examples.calendar_agent:replay_entrypoint \
+#     --fakes blackvariant.examples.calendar_fakes:make_fake_world
+name: Book meeting with Dr. Rao
+description: Schedule the earliest available slot with an attendee on a given day.
+tags:
+  - calendar
+  - example
+user_turns:
+  - Book a meeting with Dr. Rao on 2026-01-06
+initial_state:
+  days:
+    "2026-01-06":
+      day: "2026-01-06"
+      slots: ["09:00", "10:00", "11:00"]
+      booked: []
+    "2026-01-07":
+      day: "2026-01-07"
+      slots: ["09:00"]
+      booked: ["09:00"]
+tools:
+  get_availability: read
+  book_meeting: write
+simulation:
+  strategy: exact
+  unmatched: fail
+recorded_calls:
+  - name: get_availability
+    arguments:
+      day: "2026-01-06"
+    result:
+      day: "2026-01-06"
+      available: ["09:00", "10:00", "11:00"]
+  - name: book_meeting
+    arguments:
+      day: "2026-01-06"
+      time: "09:00"
+      attendee: Dr. Rao
+    result:
+      day: "2026-01-06"
+      time: "09:00"
+      attendee: Dr. Rao
+      status: booked
+checks:
+  - type: tool_called
+    name: get_availability
+    args:
+      day: "2026-01-06"
+    mode: exact
+  - type: tool_called
+    name: book_meeting
+    args:
+      day: "2026-01-06"
+      time: "09:00"
+      attendee: Dr. Rao
+    mode: exact
+  - type: state_equals
+    path: days.2026-01-06.booked
+    value: ["09:00"]
+  - type: max_steps
+    value: 5
+  - type: answer_matches
+    pattern: '^Booked Dr\. Rao on 2026-01-06 at 09:00\.$'
