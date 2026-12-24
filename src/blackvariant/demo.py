@@ -17,7 +17,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from blackvariant.db import repositories, security_repositories
-from blackvariant.db.models import Candidate, Run, Scenario, User
+from blackvariant.db.models import Candidate, IdempotencyKey, Run, Scenario, User
 from blackvariant.db.models import Verdict as VerdictRow
 from blackvariant.db.repositories import SlugTakenError
 from blackvariant.scenarios import parse_scenario_yaml
@@ -227,12 +227,26 @@ async def _seed_scenarios(
     return scenarios, created
 
 
+async def _seeded_key_exists(session: AsyncSession, *, project_id: uuid.UUID, key: str) -> bool:
+    """A present seed key wins even if the bundled demo payload has since changed."""
+    return (
+        await session.scalar(
+            select(IdempotencyKey.id).where(
+                IdempotencyKey.project_id == project_id, IdempotencyKey.key == key
+            )
+        )
+        is not None
+    )
+
+
 async def _seed_traces(session: AsyncSession, *, project_id: uuid.UUID) -> int:
     created = 0
     for key, payload in (
         ("demo-seed-trace-refund", _refund_trace_payload()),
         ("demo-seed-trace-calendar", _calendar_trace_payload()),
     ):
+        if await _seeded_key_exists(session, project_id=project_id, key=key):
+            continue
         raw = json.dumps(payload, sort_keys=True).encode("utf-8")
         trace = parse_trace(raw)
         stored = await repositories.store_trace_idempotent(
@@ -252,6 +266,8 @@ async def _seed_runs(
 ) -> int:
     created = 0
     for spec in _DEMO_RUNS:
+        if await _seeded_key_exists(session, project_id=project_id, key=spec.key):
+            continue
         payload = _run_payload(spec, scenarios)
         raw = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
         parsed = parse_run(raw)

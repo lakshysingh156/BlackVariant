@@ -2,12 +2,14 @@
 
 import asyncio
 import json
+from dataclasses import replace
 from typing import Any
 
 import asyncpg
 import pytest
 from typer.testing import CliRunner
 
+import blackvariant.demo as demo_module
 from blackvariant.cli import app
 from tests.integration.helpers import SeededProject
 
@@ -332,6 +334,46 @@ def test_demo_seed_cli_is_idempotent_and_populates_console(
         "pass",
         "regression",
         "pass",
+    ]
+
+
+def test_demo_seed_cli_survives_changed_seed_content_on_existing_project(
+    clean_database: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("BV_DATABASE_URL", clean_database)
+
+    first = runner.invoke(
+        app,
+        ["demo", "seed", "--email", "demo@example.com", "--password-stdin"],
+        input=f"{PASSWORD}\n",
+    )
+    assert first.exit_code == 0, _text(first)
+
+    changed_runs = tuple(
+        replace(spec, name=f"{spec.name} refreshed") for spec in demo_module._DEMO_RUNS
+    )
+    original_refund_trace = demo_module._refund_trace_payload
+
+    def changed_refund_trace() -> dict[str, Any]:
+        payload = original_refund_trace()
+        payload["name"] = "Demo refund request ORD-1001 refreshed"
+        return payload
+
+    monkeypatch.setattr(demo_module, "_DEMO_RUNS", changed_runs)
+    monkeypatch.setattr(demo_module, "_refund_trace_payload", changed_refund_trace)
+
+    second = runner.invoke(app, ["demo", "seed", "--email", "demo@example.com"])
+    assert second.exit_code == 0, _text(second)
+    assert "project=0 membership=0 user=0 scenarios=0 traces=0 runs=0" in _text(second)
+    assert "demo already seeded" in _text(second)
+
+    counts = asyncio.run(_demo_counts(clean_database))
+    assert counts["run_count"] == 6
+    assert counts["traces"] == 2
+    assert counts["trace_names"] == [
+        "Demo calendar request",
+        "Demo refund request ORD-1001",
     ]
 
 
