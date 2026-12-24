@@ -1,5 +1,6 @@
 import base64
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
 from pydantic import ValidationError
@@ -90,7 +91,7 @@ def test_get_settings_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
     assert first is second
 
 
-def _base_settings(**overrides: object) -> Settings:
+def _base_settings(**overrides: Any) -> Settings:
     return Settings(
         database_url="postgresql://u:p@h:5432/d",
         redis_url="redis://h:6379/0",

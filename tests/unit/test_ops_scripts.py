@@ -18,6 +18,11 @@ BASH = shutil.which("bash")
 pytestmark = pytest.mark.skipif(BASH is None, reason="bash is required to test shell scripts")
 
 
+def _bash() -> str:
+    assert BASH is not None
+    return BASH
+
+
 def _run(
     args: list[str],
     *,
@@ -25,7 +30,7 @@ def _run(
     input_text: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [BASH, *args],
+        [_bash(), *args],
         capture_output=True,
         text=True,
         input=input_text,
