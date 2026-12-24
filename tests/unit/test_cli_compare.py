@@ -246,7 +246,7 @@ def test_compare_uploads_validated_run_payload(monkeypatch: pytest.MonkeyPatch) 
     assert output["verdict"] == "pass"
 
 
-def test_compare_writes_markdown_and_junit_reports_with_upload_link(
+def test_compare_writes_markdown_junit_and_csv_reports_with_upload_link(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     scenario_id = uuid.uuid4()
@@ -257,6 +257,7 @@ def test_compare_writes_markdown_and_junit_reports_with_upload_link(
     monkeypatch.setattr(cli_module, "upload_run", fake_upload)
     markdown_path = tmp_path / "compare.md"
     junit_path = tmp_path / "compare.xml"
+    csv_path = tmp_path / "compare.csv"
     result = runner.invoke(
         app,
         _base_args(
@@ -276,6 +277,8 @@ def test_compare_writes_markdown_and_junit_reports_with_upload_link(
             str(markdown_path),
             "--junit",
             str(junit_path),
+            "--csv",
+            str(csv_path),
         ),
     )
     assert result.exit_code == 0, _text(result)
@@ -298,6 +301,13 @@ def test_compare_writes_markdown_and_junit_reports_with_upload_link(
     }
     assert props["run_url"] == "https://console.test/runs/run-456"
     assert props["candidate"] == "prompt-v2"
+    csv_lines = csv_path.read_text(encoding="utf-8").splitlines()
+    assert len(csv_lines) == 2
+    assert csv_lines[0].startswith("run_name,run_id,candidate_name,scenario_id,scenario_name,")
+    assert (
+        f",{scenario_id},Refund ORD-1001,2,pass,false,false,2,2,1.0000,2,2,1.0000," in csv_lines[1]
+    )
+    assert ",https://console.test/runs/run-456" in csv_lines[1]
 
 
 def test_compare_upload_failure_writes_reports_and_exits_one(

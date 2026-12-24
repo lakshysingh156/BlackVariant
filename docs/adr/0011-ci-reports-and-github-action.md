@@ -81,5 +81,17 @@ code or make outbound requests motivated by user data.
 - The composite action is covered by manifest tests and a local uv execution
   check, but a live GitHub-hosted run and real PR comment remain to be observed
   and must not be claimed until verified.
-- CSV export is not implemented in this milestone; it needs a defined interface
-  before adding.
+
+## Addendum: CSV export
+
+CSV export was added after the initial M5 cut to close the reporting gap:
+
+- `bv ci --csv PATH` and `bv compare --csv PATH` write one row per scenario with
+  a fixed header, four-decimal rates and `true`/`false` booleans.
+- `GET /v1/runs/{run_id}/export.csv` exports stored verdicts under project-scoped
+  authentication with attachment and `no-store` headers. The run detail page
+  downloads the same endpoint with the session API key.
+- Untrusted text cells are neutralized against spreadsheet formula injection by
+  prefixing formula starters with `'`; standard CSV quoting handles commas,
+  quotes and newlines. No dependency was added; the renderer uses Python's
+  standard `csv` module.

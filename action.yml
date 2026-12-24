@@ -54,6 +54,10 @@ inputs:
     description: Path for the generated JUnit XML report.
     required: false
     default: "blackvariant-junit.xml"
+  csv-report:
+    description: Path for the generated CSV report.
+    required: false
+    default: "blackvariant-report.csv"
   pr-comment:
     description: Post or update a PR comment when a pull request number and token are available.
     required: false
@@ -81,6 +85,9 @@ outputs:
   junit-report:
     description: Path to the generated JUnit XML report.
     value: ${{ steps.ci.outputs.junit-report }}
+  csv-report:
+    description: Path to the generated CSV report.
+    value: ${{ steps.ci.outputs.csv-report }}
 runs:
   using: composite
   steps:
@@ -103,6 +110,7 @@ runs:
         INPUT_WEB_URL: ${{ inputs.web-url }}
         INPUT_MARKDOWN_REPORT: ${{ inputs.markdown-report }}
         INPUT_JUNIT_REPORT: ${{ inputs.junit-report }}
+        INPUT_CSV_REPORT: ${{ inputs.csv-report }}
         INPUT_PR_COMMENT: ${{ inputs.pr-comment }}
         INPUT_GITHUB_REPOSITORY: ${{ inputs.github-repository }}
         INPUT_GITHUB_API_URL: ${{ inputs.github-api-url }}
@@ -114,6 +122,7 @@ runs:
           {
             echo "markdown-report=$INPUT_MARKDOWN_REPORT"
             echo "junit-report=$INPUT_JUNIT_REPORT"
+            echo "csv-report=$INPUT_CSV_REPORT"
           } >> "$GITHUB_OUTPUT"
         fi
         if [ -n "${GITHUB_ACTION_PATH:-}" ] && command -v uv >/dev/null 2>&1 && [ -f pyproject.toml ]; then
@@ -154,6 +163,9 @@ runs:
         fi
         if [ -n "$INPUT_JUNIT_REPORT" ]; then
           args+=(--junit "$INPUT_JUNIT_REPORT")
+        fi
+        if [ -n "$INPUT_CSV_REPORT" ]; then
+          args+=(--csv "$INPUT_CSV_REPORT")
         fi
         pr_number="${INPUT_PR_NUMBER:-${INPUT_EVENT_PR_NUMBER:-}}"
         repository="${INPUT_GITHUB_REPOSITORY:-${GITHUB_REPOSITORY:-}}"

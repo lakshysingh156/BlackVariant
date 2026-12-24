@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { ApiError, requestJson } from "./client";
-import { getRun, getRunScenarioComparison, listRuns } from "./runs";
+import { getRun, getRunScenarioComparison, listRuns, exportRunCsv } from "./runs";
 import { addScenarioVersion, createScenario, listScenarios, validateScenario } from "./scenarios";
 import { getScenarioTrends, listTrends } from "./trends";
 import {
@@ -55,6 +55,16 @@ describe("API client", () => {
     expect(result.id).toBe(detail.id);
     const [input] = fetchMock.mock.calls[0] ?? [];
     expect(fetchUrl(input as RequestInfo | URL)).toBe("/v1/runs/run%2Fwith%20space");
+  });
+
+  it("downloads CSV exports as authenticated text", async () => {
+    const csv = "run_name,scenario_name\nPR 42,billing refund\n";
+    const fetchMock = mockFetch(async () => jsonResponse(null, { textBody: csv }));
+    const result = await exportRunCsv(TEST_API_KEY, "run/with space");
+    expect(result).toBe(csv);
+    const [input, init] = fetchMock.mock.calls[0] ?? [];
+    expect(fetchUrl(input as RequestInfo | URL)).toBe("/v1/runs/run%2Fwith%20space/export.csv");
+    expect(fetchAuthHeader(init)).toBe(`Bearer ${TEST_API_KEY}`);
   });
 
   it("turns RFC 7807 problem details into ApiError", async () => {

@@ -31,6 +31,7 @@ from blackvariant.db.repositories import (
     RunScenarioEvidence,
     RunScenarioReferenceError,
 )
+from blackvariant.reporting import ScenarioCsvRow, render_csv_rows
 from blackvariant.schemas.run import MAX_RUN_BYTES, RunCreate, RunParseError, parse_run
 
 router = APIRouter(prefix="/v1/runs", tags=["runs"])
@@ -308,6 +309,63 @@ async def get_run_scenario_comparison(
             type_uri=f"{PROBLEM_TYPE_PREFIX}scenario-comparison-not-found",
         )
     return _comparison(row, evidence)
+
+
+@router.get(
+    "/{run_id}/export.csv",
+    response_model=None,
+    summary="Export one run's verdicts as CSV",
+    responses={200: {"content": {"text/csv": {}}}},
+)
+async def export_run_csv(
+    request: Request,
+    run_id: uuid.UUID,
+    auth: AuthContext = Depends(require_api_key),
+    session: AsyncSession = Depends(get_session),
+) -> Response:
+    row = await repositories.get_run(session, project_id=auth.project_id, run_id=run_id)
+    if row is None:
+        return problem_response(
+            request,
+            status=404,
+            title="Run Not Found",
+            detail="No run with that id exists in this project.",
+            type_uri=f"{PROBLEM_TYPE_PREFIX}run-not-found",
+        )
+    verdicts = await repositories.list_run_verdicts(
+        session, project_id=auth.project_id, run_id=row.id
+    )
+    rows = [
+        ScenarioCsvRow(
+            run_name=row.name,
+            run_id=str(row.id),
+            candidate_name=row.candidate.name,
+            scenario_id=str(verdict.scenario_id),
+            scenario_name=verdict.scenario_name,
+            scenario_version=verdict.scenario_version,
+            verdict=verdict.verdict,
+            blocks_release=verdict.verdict == "regression",
+            quarantined=verdict.verdict == "flaky",
+            baseline_passed=verdict.baseline_passed,
+            baseline_repeats=verdict.repeats,
+            baseline_pass_rate=verdict.baseline_pass_rate,
+            candidate_passed=verdict.candidate_passed,
+            candidate_repeats=verdict.repeats,
+            candidate_pass_rate=verdict.candidate_pass_rate,
+            flakiness_score=verdict.flakiness_score,
+            noise_margin=verdict.noise_margin,
+            reason=verdict.reason,
+        )
+        for verdict in verdicts
+    ]
+    return Response(
+        content=render_csv_rows(rows),
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="blackvariant-run-{row.id}.csv"',
+            "Cache-Control": "no-store",
+        },
+    )
 
 
 @router.get("/{run_id}", response_model=RunDetail, summary="Get one run with verdicts")

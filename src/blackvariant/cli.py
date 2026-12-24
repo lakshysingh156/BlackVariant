@@ -44,6 +44,7 @@ from blackvariant.reporting import (
     build_run_payload,
     describe_counts,
     normalize_http_url,
+    render_csv,
     render_junit,
     render_markdown,
     upsert_pr_comment,
@@ -477,6 +478,11 @@ def compare_command(
         "--junit",
         help="Write a JUnit XML report to this path.",
     ),
+    csv_report: Path | None = typer.Option(
+        None,
+        "--csv",
+        help="Write a CSV report to this path.",
+    ),
     api_url: str | None = typer.Option(
         None,
         "--api-url",
@@ -612,6 +618,8 @@ def compare_command(
         _write_report(markdown_report, render_markdown(suite))
     if junit_report is not None:
         _write_report(junit_report, render_junit(suite))
+    if csv_report is not None:
+        _write_report(csv_report, render_csv(suite))
     if json_output:
         data = comparison.to_dict()
         if uploaded is not None:
@@ -664,6 +672,11 @@ def ci_command(
         None,
         "--junit",
         help="Write a JUnit XML report to this path.",
+    ),
+    csv_report: Path | None = typer.Option(
+        None,
+        "--csv",
+        help="Write a CSV report to this path.",
     ),
     json_output: bool = typer.Option(
         False,
@@ -882,6 +895,8 @@ def ci_command(
         _write_report(markdown_report, markdown_text)
     if junit_report is not None:
         _write_report(junit_report, render_junit(suite))
+    if csv_report is not None:
+        _write_report(csv_report, render_csv(suite))
 
     comment_result: PostedComment | None = None
     comment_error: str | None = None

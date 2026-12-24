@@ -58,7 +58,8 @@ Options:
 - `--json`: print the full comparison (`scenario`, `verdict`, `blocks_release`,
   `quarantined`, `reason`, `stats`, per-repeat `baseline` and `candidate`), plus
   `uploaded_run` and `run_url` when uploaded.
-- `--markdown PATH` and `--junit PATH`: write Markdown and JUnit XML reports
+- `--markdown PATH`, `--junit PATH` and `--csv PATH`: write Markdown, JUnit XML
+  and CSV reports
   for the single scenario; `--web-url` (or `BV_WEB_URL`) sets the console base
   for the run permalink. Reports are still written if upload fails.
 - Upload options (all require `--scenario-id`, `--api-url` and `--api-key`):
@@ -67,7 +68,7 @@ Options:
   `--candidate-description`, `--run-name` (defaults to the scenario name).
   `--api-url` and `--api-key` also read `BV_API_URL` / `BV_API_KEY`.
 
-For multiple scenarios in one run, Markdown/JUnit/JSON suite reports and GitHub
+For multiple scenarios in one run, Markdown/JUnit/CSV/JSON suite reports and GitHub
 PR comments, use `bv ci` and the GitHub Action; see
 [docs/ci-and-reports.md](ci-and-reports.md).
 

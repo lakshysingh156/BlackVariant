@@ -1,8 +1,9 @@
 # CI, GitHub Action, PR comments and reports
 
-Milestone 5 adds `bv ci` for replaying a suite of scenarios as one run, Markdown
-and JUnit XML writers, a JSON suite report, PR comment upsert and a composite
-GitHub Action. Decisions are in ADR 0011.
+Milestone 5 adds `bv ci` for replaying a suite of scenarios as one run, Markdown,
+JUnit XML and CSV writers, a JSON suite report, PR comment upsert and a composite
+GitHub Action. Stored runs can also be exported as CSV from the API and console.
+Decisions are in ADR 0011.
 
 The server still never executes agent code. `bv ci` runs locally or in a CI
 runner, imports the configured agent and fakes entry points in that process and
@@ -114,6 +115,32 @@ Suite `<properties>` record overall `verdict`, `candidate`, `run_name`,
 the sum of baseline and candidate repeat latencies in seconds. XML-invalid
 control characters in untrusted text are replaced with U+FFFD before escaping.
 
+### CSV (`--csv PATH`)
+
+Written by `bv compare` and `bv ci`. The header is fixed:
+
+```text
+run_name,run_id,candidate_name,scenario_id,scenario_name,scenario_version,verdict,blocks_release,quarantined,baseline_passed,baseline_repeats,baseline_pass_rate,candidate_passed,candidate_repeats,candidate_pass_rate,flakiness_score,noise_margin,reason,run_url
+```
+
+Each scenario is one row. Rates, flakiness and noise margin are formatted with
+four decimals; booleans are `true`/`false`. `run_id` is empty in CLI reports
+(the upload response id is not part of the pre-upload suite) and set in server
+exports. Untrusted text cells that begin with `=`, `+`, `-`, `@`, tab or CR
+(after optional leading spaces) are prefixed with `'` so spreadsheet software
+does not evaluate them as formulas; commas, quotes and newlines are handled by
+standard CSV quoting.
+
+### CSV export from the API and console
+
+- `GET /v1/runs/{run_id}/export.csv` returns `text/csv; charset=utf-8` with
+  `Content-Disposition: attachment` and `Cache-Control: no-store`. It uses the
+  same project-scoped authentication as the other run endpoints and returns
+  `404 run-not-found` for runs outside the caller's project.
+- The run detail page has an **Export CSV** button that fetches the endpoint
+  with the session API key, downloads `blackvariant-run-<id>.csv`, and shows an
+  inline error while keeping the run view if the export fails.
+
 ### JSON (`--json`)
 
 `bv ci --json` prints one JSON object on stdout (warnings go to stderr):
@@ -215,6 +242,7 @@ jobs:
           web-url: ${{ vars.BLACKVARIANT_CONSOLE_URL }}
           markdown-report: blackvariant-report.md
           junit-report: blackvariant-junit.xml
+          csv-report: blackvariant-report.csv
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -222,6 +250,7 @@ jobs:
           path: |
             blackvariant-report.md
             blackvariant-junit.xml
+            blackvariant-report.csv
 ```
 
 Inputs: `api-url`, `api-key`, `scenarios`, `baseline-agent`, `candidate-agent`
@@ -229,10 +258,10 @@ Inputs: `api-url`, `api-key`, `scenarios`, `baseline-agent`, `candidate-agent`
 `candidate-name` (default `candidate`), `candidate-description`, `run-name`
 (default `Blackvariant CI`), `web-url`, `markdown-report` (default
 `blackvariant-report.md`), `junit-report` (default `blackvariant-junit.xml`),
-`pr-comment` (default `true`), `github-token`, `github-repository`,
+`csv-report` (default `blackvariant-report.csv`), `pr-comment` (default `true`), `github-token`, `github-repository`,
 `github-api-url`, `pr-number`.
 
-Outputs: `markdown-report` and `junit-report` (the chosen paths).
+Outputs: `markdown-report`, `junit-report` and `csv-report` (the chosen paths).
 
 Implementation details:
 
@@ -259,8 +288,6 @@ Implementation details:
 
 ## Not in Milestone 5
 
-- CSV export from the console or API is still TODO; it was not part of the M5
-  milestone scope and no interface has been defined yet.
 - The composite action is validated locally (manifest test plus running the
   same `uv run --with <action path> bv --help` command and CLI flows). It has
   not yet been exercised on a GitHub-hosted runner or used to comment on a live

@@ -541,8 +541,8 @@ log, retention, backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
 
 Also not implemented yet:
 
-- CSV export for reports is TODO; no interface has been defined yet. Markdown,
-  JUnit XML, JSON and GitHub PR comments exist.
+- Reports include Markdown, JUnit XML, JSON, CSV and PR comments; stored runs can
+  be exported as CSV through the API and console.
 - The composite GitHub Action has not been exercised on a GitHub-hosted runner
   or against a live pull request; its manifest and local CLI invocation are
   tested. It does not create Checks API annotations or upload artifacts itself.

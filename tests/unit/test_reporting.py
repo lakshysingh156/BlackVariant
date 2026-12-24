@@ -1,5 +1,7 @@
 """Report rendering: suite aggregation, Markdown escaping, JUnit XML and run payloads."""
 
+import csv
+import io
 import json
 import uuid
 from dataclasses import replace
@@ -13,6 +15,7 @@ from blackvariant.compare.repeats import RepeatRecord
 from blackvariant.compare.verdict import VerdictResult, decide_from_counts
 from blackvariant.replay.runner import ReplayResult
 from blackvariant.reporting import (
+    CSV_COLUMNS,
     ReportContext,
     ScenarioReport,
     SuiteReport,
@@ -20,8 +23,10 @@ from blackvariant.reporting import (
     describe_counts,
     escape_markdown,
     normalize_http_url,
+    render_csv,
     render_junit,
     render_markdown,
+    sanitize_csv_cell,
 )
 from blackvariant.scenarios import parse_scenario_yaml
 from blackvariant.schemas.run import RunCreate
@@ -180,6 +185,71 @@ def test_markdown_reports_upload_failure() -> None:
     markdown = render_markdown(suite)
     assert "- **Upload failed:** upload failed (HTTP 500): boom \\| &lt;x&gt;" in markdown
     assert "local only" not in markdown
+
+
+def test_csv_report_contains_header_rows_and_neutralizes_formulas() -> None:
+    first_id = uuid.uuid4()
+    suite = _suite(
+        _comparison("=cmd|' /C calc'!A0", candidate_passed=1),
+        _comparison('Refund, "quoted"\nsecond line'),
+        scenario_ids=(first_id, None),
+        uploaded=True,
+    )
+    text = render_csv(suite)
+    assert text.endswith("\n")
+    rows = list(csv.reader(io.StringIO(text)))
+    assert tuple(rows[0]) == CSV_COLUMNS
+    assert len(rows) == 3
+    header = rows[0]
+    regression = dict(zip(header, rows[1], strict=True))
+    passed = dict(zip(header, rows[2], strict=True))
+    assert regression["run_name"] == "PR 42"
+    assert regression["run_id"] == ""
+    assert regression["candidate_name"] == "prompt-v2"
+    assert regression["scenario_id"] == str(first_id)
+    assert regression["scenario_version"] == "2"
+    assert regression["scenario_name"] == "'=cmd|' /C calc'!A0"
+    assert regression["verdict"] == "regression"
+    assert regression["blocks_release"] == "true"
+    assert regression["quarantined"] == "false"
+    assert regression["baseline_passed"] == "2"
+    assert regression["baseline_repeats"] == "2"
+    assert regression["baseline_pass_rate"] == "1.0000"
+    assert regression["candidate_passed"] == "1"
+    assert regression["candidate_pass_rate"] == "0.5000"
+    assert regression["flakiness_score"] == "0.0000"
+    assert regression["noise_margin"] == "0.0000"
+    assert regression["run_url"] == "https://bv.example/runs/run-1"
+    assert "stable baseline" in regression["reason"]
+    assert passed["scenario_name"] == 'Refund, "quoted"\nsecond line'
+    assert passed["verdict"] == "pass"
+    assert passed["run_url"] == "https://bv.example/runs/run-1"
+    assert passed["scenario_id"] == ""
+
+
+def test_sanitize_csv_cell_neutralizes_formula_starters() -> None:
+    assert sanitize_csv_cell("=1+1") == "'=1+1"
+    assert sanitize_csv_cell("  +SUM(A1)") == "'  +SUM(A1)"
+    assert sanitize_csv_cell("-2") == "'-2"
+    assert sanitize_csv_cell("@cmd") == "'@cmd"
+    assert sanitize_csv_cell("\tcmd") == "'\tcmd"
+    assert sanitize_csv_cell("safe value") == "safe value"
+
+
+def test_csv_report_handles_flaky_and_improved_rows() -> None:
+    suite = _suite(
+        _comparison("Flaky", baseline_passed=1, candidate_passed=1, baseline_total=2),
+        _comparison("Fixed", baseline_passed=0, candidate_passed=2),
+        run_url=None,
+    )
+    rows = list(csv.DictReader(io.StringIO(render_csv(suite))))
+    assert rows[0]["verdict"] == "flaky"
+    assert rows[0]["quarantined"] == "true"
+    assert rows[0]["blocks_release"] == "false"
+    assert rows[0]["baseline_pass_rate"] == "0.5000"
+    assert rows[0]["run_url"] == ""
+    assert rows[1]["verdict"] == "improved"
+    assert rows[1]["quarantined"] == "false"
 
 
 def test_escape_markdown_collapses_whitespace() -> None:

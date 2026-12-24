@@ -32,10 +32,12 @@ def test_action_manifest_is_composite_with_documented_inputs_and_outputs() -> No
     assert inputs["pr-comment"]["default"] == "true"
     assert inputs["markdown-report"]["default"] == "blackvariant-report.md"
     assert inputs["junit-report"]["default"] == "blackvariant-junit.xml"
+    assert inputs["csv-report"]["default"] == "blackvariant-report.csv"
     outputs = manifest["outputs"]
-    assert set(outputs) == {"markdown-report", "junit-report"}
+    assert set(outputs) == {"markdown-report", "junit-report", "csv-report"}
     assert outputs["markdown-report"]["value"] == "${{ steps.ci.outputs.markdown-report }}"
     assert outputs["junit-report"]["value"] == "${{ steps.ci.outputs.junit-report }}"
+    assert outputs["csv-report"]["value"] == "${{ steps.ci.outputs.csv-report }}"
     assert manifest["runs"]["using"] == "composite"
     steps = manifest["runs"]["steps"]
     assert len(steps) == 1
@@ -63,6 +65,7 @@ def test_action_passes_inputs_through_env_and_never_interpolates_them_in_bash() 
         "INPUT_WEB_URL": "${{ inputs.web-url }}",
         "INPUT_MARKDOWN_REPORT": "${{ inputs.markdown-report }}",
         "INPUT_JUNIT_REPORT": "${{ inputs.junit-report }}",
+        "INPUT_CSV_REPORT": "${{ inputs.csv-report }}",
         "INPUT_PR_COMMENT": "${{ inputs.pr-comment }}",
         "INPUT_GITHUB_REPOSITORY": "${{ inputs.github-repository }}",
         "INPUT_GITHUB_API_URL": "${{ inputs.github-api-url }}",
@@ -83,3 +86,4 @@ def test_action_passes_inputs_through_env_and_never_interpolates_them_in_bash() 
     assert 'args+=("--")' in script
     assert "--markdown" in script
     assert "--junit" in script
+    assert "--csv" in script

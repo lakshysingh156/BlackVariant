@@ -1,7 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   fetchAuthHeader,
@@ -192,6 +192,85 @@ describe("RunDetailPage", () => {
     await user.click(screen.getByRole("button", { name: "Show all verdicts" }));
     expect(screen.getByRole("table", { name: "Verdicts" })).toBeTruthy();
     expect(screen.getByRole("row", { name: /billing refund/ })).toBeTruthy();
+  });
+
+  it("downloads the run verdicts as an authenticated CSV file", async () => {
+    setStoredApiKey();
+    const user = userEvent.setup();
+    const csv = "run_name,scenario_name\ncheckout prompt v2,billing refund\n";
+    const fetchMock = mockFetch(async (input) => {
+      const url = fetchUrl(input as RequestInfo | URL);
+      if (url.endsWith("/export.csv")) {
+        return jsonResponse(null, { textBody: csv });
+      }
+      return jsonResponse(run);
+    });
+    const createObjectURL = vi.fn((blob: Blob) => {
+      void blob;
+      return "blob:bv-export";
+    });
+    const revokeObjectURL = vi.fn();
+    Object.defineProperty(URL, "createObjectURL", {
+      value: createObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    Object.defineProperty(URL, "revokeObjectURL", {
+      value: revokeObjectURL,
+      configurable: true,
+      writable: true,
+    });
+    let clicked: { href: string; download: string } | null = null;
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      clicked = { href: this.href, download: this.download };
+    });
+
+    try {
+      renderConsole(`/runs/${run.id}`, detailRoutes());
+      await screen.findByRole("heading", { name: "checkout prompt v2" });
+
+      await user.click(screen.getByRole("button", { name: "Export CSV" }));
+
+      await waitFor(() => expect(clicked).not.toBeNull());
+      expect(clicked).toEqual({
+        href: "blob:bv-export",
+        download: `blackvariant-run-${run.id}.csv`,
+      });
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL.mock.calls[0]?.[0]).toBeInstanceOf(Blob);
+      expect(revokeObjectURL).toHaveBeenCalledWith("blob:bv-export");
+      const [input, init] = fetchMock.mock.calls[1] ?? [];
+      expect(fetchUrl(input as RequestInfo | URL)).toBe(`/v1/runs/${run.id}/export.csv`);
+      expect(fetchAuthHeader(init)).toBe("Bearer bv_test_key_1234");
+    } finally {
+      clickSpy.mockRestore();
+      delete (URL as Partial<typeof URL>).createObjectURL;
+      delete (URL as Partial<typeof URL>).revokeObjectURL;
+    }
+  });
+
+  it("surfaces a CSV export failure without losing the run view", async () => {
+    setStoredApiKey();
+    const user = userEvent.setup();
+    mockFetch(async (input) => {
+      const url = fetchUrl(input as RequestInfo | URL);
+      if (url.endsWith("/export.csv")) {
+        return problemResponse(500, "Internal Server Error", {
+          detail: "CSV export failed.",
+        });
+      }
+      return jsonResponse(run);
+    });
+
+    renderConsole(`/runs/${run.id}`, detailRoutes());
+    await screen.findByRole("heading", { name: "checkout prompt v2" });
+
+    await user.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("CSV export failed.");
+    expect(screen.getByRole("table", { name: "Verdicts" })).toBeTruthy();
   });
 
   it("shows a not-found state with a way back to runs", async () => {

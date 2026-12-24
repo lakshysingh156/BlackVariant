@@ -105,9 +105,10 @@ function callerAbortError(signal: AbortSignal): unknown {
   return new DOMException("The operation was aborted.", "AbortError");
 }
 
-export async function requestJson<T>(
+async function requestBody<T>(
   path: string,
   { apiKey, method = "GET", body, signal, timeoutMs = DEFAULT_TIMEOUT_MS }: RequestOptions,
+  read: (response: Response) => Promise<T>,
 ): Promise<T> {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -163,7 +164,7 @@ export async function requestJson<T>(
     }
 
     try {
-      const parsed = (await response.json()) as T;
+      const parsed = await read(response);
       if (timedOut) throw requestTimeoutError();
       if (signal?.aborted) throw callerAbortError(signal);
       return parsed;
@@ -185,4 +186,12 @@ export async function requestJson<T>(
     window.clearTimeout(timer);
     signal?.removeEventListener("abort", abortFromCaller);
   }
+}
+
+export function requestJson<T>(path: string, options: RequestOptions): Promise<T> {
+  return requestBody(path, options, async (response) => (await response.json()) as T);
+}
+
+export function requestText(path: string, options: RequestOptions): Promise<string> {
+  return requestBody(path, options, (response) => response.text());
 }

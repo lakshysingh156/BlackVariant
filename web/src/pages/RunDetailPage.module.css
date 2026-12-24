@@ -68,6 +68,12 @@
   color: var(--bv-muted);
 }
 
+.exportError {
+  margin: calc(var(--bv-space-3) * -1) 0 0;
+  font-size: var(--bv-text-xs);
+  color: var(--bv-danger);
+}
+
 .scenarioName {
   display: block;
   max-width: 280px;

@@ -159,7 +159,7 @@ milestone is listed below and marked when it lands.
 | 2 | Scenarios, YAML checks, simulated tools, matching interface, local replay runner | Done |
 | 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Done |
 | 4 | Scenario editor, compare screen, trend history and comparison/trends APIs | Done |
-| 5 | CLI polish, GitHub Action, PR comments, JUnit and markdown reports | Done |
+| 5 | CLI polish, GitHub Action, PR comments, Markdown, JUnit, CSV and JSON reports | Done |
 | 6 | Planted-regression benchmark | Not started |
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Not started |
 | 8 | Final UI polish, accessibility audit, docs, demo video script, LICENSE | Not started |
@@ -181,8 +181,9 @@ milestone is listed below and marked when it lands.
   from stored verdicts and there is no retention window yet. The planted
   regression benchmark (Milestone 6) has not been run, so no detection or
   false-alarm numbers are claimed. The license file is added in Milestone 8.
-- CSV export is not implemented yet (TODO); Markdown, JUnit XML, JSON and PR
-  comments are. The composite GitHub Action is verified by manifest tests and
+- Markdown, JUnit XML, JSON, CSV and PR comments are available from CI; the run
+  detail page and `GET /v1/runs/{id}/export.csv` also export stored runs as CSV.
+  The composite GitHub Action is verified by manifest tests and
   local CLI/uv execution; it has not yet been observed on a GitHub-hosted runner
   or commenting on a live pull request. `bv ci` posts comments through the
   GitHub REST API and does not create Checks API annotations or upload
@@ -198,7 +199,7 @@ milestone is listed below and marked when it lands.
   replay contracts.
 - [Runs and verdicts](docs/runs-and-verdicts.md) — repeat semantics, verdict
   formulas, run payload and API limits.
-- [CI and reports](docs/ci-and-reports.md) — `bv ci`, Markdown/JUnit/JSON
+- [CI and reports](docs/ci-and-reports.md) — `bv ci`, Markdown/JUnit/CSV/JSON
   reports, GitHub PR comments and the composite Action.
 - [Security](SECURITY.md) — threat model and the real status of each control.
 - [ADRs](docs/adr) — decisions behind the single package, local replay, design

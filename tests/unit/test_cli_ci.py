@@ -95,6 +95,7 @@ def _ci_args(
 def test_ci_local_pass_prints_summary_and_writes_reports(tmp_path: Path) -> None:
     markdown_path = tmp_path / "report.md"
     junit_path = tmp_path / "junit.xml"
+    csv_path = tmp_path / "report.csv"
     result = runner.invoke(
         app,
         _ci_args(
@@ -103,6 +104,8 @@ def test_ci_local_pass_prints_summary_and_writes_reports(tmp_path: Path) -> None
             str(markdown_path),
             "--junit",
             str(junit_path),
+            "--csv",
+            str(csv_path),
             "--candidate-name",
             "prompt-v2",
         ),
@@ -133,6 +136,12 @@ def test_ci_local_pass_prints_summary_and_writes_reports(tmp_path: Path) -> None
         "Refund ORD-1003 (already refunded)",
     ]
     assert all(case.find("failure") is None for case in cases)
+
+    csv_lines = csv_path.read_text(encoding="utf-8").splitlines()
+    assert len(csv_lines) == 3
+    assert csv_lines[0].startswith("run_name,run_id,candidate_name,scenario_id,scenario_name,")
+    assert csv_lines[1].startswith("Blackvariant CI,,prompt-v2,,Refund ORD-1001,,pass,false,false,")
+    assert "Refund ORD-1003 (already refunded)" in csv_lines[2]
 
 
 def test_ci_mixed_regression_exits_one_with_combined_report(tmp_path: Path) -> None:
@@ -296,6 +305,7 @@ def test_ci_upload_failure_still_writes_reports_and_fails(
     monkeypatch.setattr(cli_module, "upload_run", fake_upload)
     markdown_path = tmp_path / "report.md"
     junit_path = tmp_path / "junit.xml"
+    csv_path = tmp_path / "report.csv"
     result = runner.invoke(
         app,
         _ci_args(
@@ -308,6 +318,8 @@ def test_ci_upload_failure_still_writes_reports_and_fails(
             str(markdown_path),
             "--junit",
             str(junit_path),
+            "--csv",
+            str(csv_path),
         ),
     )
     assert result.exit_code == 1, _text(result)
@@ -322,6 +334,10 @@ def test_ci_upload_failure_still_writes_reports_and_fails(
         for prop in root.findall("./testsuite/properties/property")
     }
     assert props["upload_error"] == "upload failed (HTTP 500): database unavailable"
+    csv_text = csv_path.read_text(encoding="utf-8")
+    assert "\n" in csv_text
+    assert ",Refund ORD-1001," in csv_text
+    assert "upload failed" not in csv_text
 
 
 def test_ci_network_upload_failure_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:

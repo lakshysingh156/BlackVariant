@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
-import { getRun } from "../api/runs";
+import { exportRunCsv, getRun } from "../api/runs";
 import type { RunDetail, VerdictFilter } from "../api/types";
 import { VerdictBadge } from "../components/VerdictBadge";
 import { Button, Table, TBody, Td, Th, THead, Tr } from "../design";
@@ -75,12 +75,41 @@ export default function RunDetailPage() {
   const navigate = useNavigate();
   const { runId = "" } = useParams<{ runId: string }>();
   const [filter, setFilter] = useState<VerdictFilter>("all");
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: ["run", runId],
     queryFn: ({ signal }) => getRun(apiKey, runId, signal),
     enabled: runId.length > 0,
   });
+
+  async function handleExport(runIdForExport: string) {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const csv = await exportRunCsv(apiKey, runIdForExport);
+      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+      try {
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `blackvariant-run-${runIdForExport}.csv`;
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    } catch (error) {
+      setExportError(
+        error instanceof ApiError
+          ? error.detail
+          : "Couldn't export this run. Check that the API is reachable and retry.",
+      );
+    } finally {
+      setExporting(false);
+    }
+  }
 
   if (query.isPending) {
     return (
@@ -171,6 +200,14 @@ export default function RunDetailPage() {
           <Button
             size="sm"
             variant="secondary"
+            loading={exporting}
+            onClick={() => void handleExport(run.id)}
+          >
+            Export CSV
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
             loading={query.isFetching}
             onClick={() => void query.refetch()}
           >
@@ -178,6 +215,11 @@ export default function RunDetailPage() {
           </Button>
         </div>
       </header>
+      {exportError ? (
+        <p role="alert" className={styles.exportError}>
+          {exportError}
+        </p>
+      ) : null}
 
       <section aria-label="Run summary">
         <div className={styles.summaryStrip}>

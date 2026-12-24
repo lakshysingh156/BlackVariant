@@ -1,6 +1,8 @@
 """Run upload API: verdict persistence, idempotency, pagination and tenant isolation."""
 
 import asyncio
+import csv
+import io
 import json
 import uuid
 from datetime import UTC, datetime
@@ -760,6 +762,55 @@ def test_run_upload_validation_and_problem_details(
     assert api_client.get("/v1/runs", headers=_auth(tenant_a)).json()["items"] == []
 
 
+def test_export_run_csv_is_tenant_scoped_and_neutralizes_formulas(
+    api_client: TestClient,
+    tenant_a: SeededProject,
+    tenant_b: SeededProject,
+    clean_database: str,
+) -> None:
+    scenario_id = _create_scenario(api_client, tenant_a, "Refund CSV")
+    payload = _run_payload(
+        [_comparison(scenario_id)],
+        candidate={"name": "=cmd|' /C calc'!A0", "description": None, "metadata": {}},
+    )
+    created = _post_run(api_client, tenant_a, payload=payload, idem_key="csv-export")
+    assert created.status_code == 201, created.text
+    run_id = created.json()["id"]
+
+    exported = api_client.get(f"/v1/runs/{run_id}/export.csv", headers=_auth(tenant_a))
+    assert exported.status_code == 200, exported.text
+    assert exported.headers["content-type"].startswith("text/csv")
+    assert exported.headers["content-disposition"] == (
+        f'attachment; filename="blackvariant-run-{run_id}.csv"'
+    )
+    assert exported.headers["cache-control"] == "no-store"
+    assert exported.headers["x-content-type-options"] == "nosniff"
+    rows = list(csv.DictReader(io.StringIO(exported.text)))
+    assert len(rows) == 1
+    row = rows[0]
+    assert row["run_name"] == "PR 42 refund prompt"
+    assert row["run_id"] == run_id
+    assert row["candidate_name"] == "'=cmd|' /C calc'!A0"
+    assert row["scenario_id"] == scenario_id
+    assert row["scenario_name"] == "Refund CSV"
+    assert row["scenario_version"] == "1"
+    assert row["verdict"] == "pass"
+    assert row["blocks_release"] == "false"
+    assert row["quarantined"] == "false"
+    assert row["baseline_passed"] == "5"
+    assert row["baseline_repeats"] == "5"
+    assert row["candidate_passed"] == "5"
+    assert row["run_url"] == ""
+
+    hidden = api_client.get(f"/v1/runs/{run_id}/export.csv", headers=_auth(tenant_b))
+    assert hidden.status_code == 404
+    assert _problem(hidden)["type"] == "urn:blackvariant:problem:run-not-found"
+    missing = api_client.get(f"/v1/runs/{uuid.uuid4()}/export.csv", headers=_auth(tenant_a))
+    assert missing.status_code == 404
+    unauthenticated = api_client.get(f"/v1/runs/{run_id}/export.csv")
+    assert unauthenticated.status_code == 401
+
+
 def test_runs_authentication_and_openapi(api_client: TestClient, tenant_a: SeededProject) -> None:
     scenario_id = _create_scenario(api_client, tenant_a, "Refund ORD-1001")
     valid_payload = _run_payload([_comparison(scenario_id)])
@@ -768,6 +819,7 @@ def test_runs_authentication_and_openapi(api_client: TestClient, tenant_a: Seede
         ("get", "/v1/runs"),
         ("post", "/v1/runs"),
         ("get", f"/v1/runs/{uuid.uuid4()}"),
+        ("get", f"/v1/runs/{uuid.uuid4()}/export.csv"),
     ):
         kwargs: dict[str, Any] = {}
         if method == "post":
@@ -786,6 +838,8 @@ def test_runs_authentication_and_openapi(api_client: TestClient, tenant_a: Seede
     paths = spec.json()["paths"]
     assert "/v1/runs" in paths
     assert "/v1/runs/{run_id}" in paths
+    assert "/v1/runs/{run_id}/export.csv" in paths
+    assert "text/csv" in paths["/v1/runs/{run_id}/export.csv"]["get"]["responses"]["200"]["content"]
     post_body = paths["/v1/runs"]["post"]["requestBody"]
     schema = post_body["content"]["application/json"]["schema"]
     assert schema["properties"]["scenarios"]["type"] == "array"

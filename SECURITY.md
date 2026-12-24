@@ -245,8 +245,13 @@ there is no retention/deletion API yet.
   the command exits `1`; comment failure prints a warning to stderr and is
   reported in JSON but does not change the verdict exit code. Report paths are
   created with UTF-8 writes; invalid paths exit `2`.
-- **Known limitation (explicit):** CSV export is not implemented yet (TODO).
-  The composite Action has not yet been observed on a GitHub-hosted runner or
+- **CSV export.** `--csv`, `GET /v1/runs/{id}/export.csv` and the console Export
+  CSV button share the same renderer. Untrusted text cells are quoted per RFC
+  4180 and any cell starting with a spreadsheet formula prefix (`=`, `+`, `-`,
+  `@`, tab, CR after optional spaces) is prefixed with `'`. The API export uses
+  project-scoped auth, `Content-Disposition: attachment`, `Cache-Control:
+  no-store` and the global `nosniff` header.
+- **Known limitation (explicit):** The composite Action has not yet been observed on a GitHub-hosted runner or
   against a live pull request; its manifest and local CLI invocation are
   tested. Comment creation depends on the workflow granting
   `pull-requests: write`.

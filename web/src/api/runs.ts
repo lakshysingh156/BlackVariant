@@ -1,4 +1,4 @@
-import { requestJson } from "./client";
+import { requestJson, requestText } from "./client";
 import type { RunDetail, RunListResponse, RunScenarioComparison, Verdict } from "./types";
 
 export interface ListRunsParams {
@@ -36,4 +36,8 @@ export function getRunScenarioComparison(
     `/v1/runs/${encodeURIComponent(runId)}/scenarios/${encodeURIComponent(scenarioId)}`,
     { apiKey, signal },
   );
+}
+
+export function exportRunCsv(apiKey: string, runId: string, signal?: AbortSignal): Promise<string> {
+  return requestText(`/v1/runs/${encodeURIComponent(runId)}/export.csv`, { apiKey, signal });
 }

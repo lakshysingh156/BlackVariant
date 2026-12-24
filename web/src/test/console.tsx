@@ -210,6 +210,7 @@ export interface StubResponseInit {
   statusText?: string;
   requestId?: string | null;
   jsonError?: boolean;
+  textBody?: string;
 }
 
 export function jsonResponse(body: unknown, init: StubResponseInit = {}): Response {
@@ -227,6 +228,12 @@ export function jsonResponse(body: unknown, init: StubResponseInit = {}): Respon
         throw new SyntaxError("Unexpected token");
       }
       return body;
+    },
+    text: async () => {
+      if (init.jsonError) {
+        throw new SyntaxError("Unexpected token");
+      }
+      return init.textBody ?? "";
     },
   } as unknown as Response;
 }
