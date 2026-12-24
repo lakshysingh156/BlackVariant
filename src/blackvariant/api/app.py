@@ -4,8 +4,9 @@ The server never executes user agent code. Agent code runs only in the user's ow
 process (laptop or CI), which uploads traces and results here. See ADR 0002.
 """
 
+import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,11 +19,42 @@ from blackvariant.api.middleware import RequestBodyLimitMiddleware, RequestConte
 from blackvariant.api.v1 import v1_router
 from blackvariant.api.web import register_web_console
 from blackvariant.config import Settings, get_settings
+from blackvariant.db import security_repositories
 from blackvariant.db.session import create_engine, create_session_factory
 from blackvariant.logging import configure_logging, get_logger
 from blackvariant.security.rate_limit import RedisConcurrencyLimiter, RedisRateLimiter
 
 logger = get_logger(__name__)
+
+
+async def _run_retention_purge(app: FastAPI, settings: Settings) -> None:
+    try:
+        async with app.state.session_factory() as session:
+            report = await security_repositories.purge_expired_data(
+                session,
+                default_retention_days=settings.default_retention_days,
+                audit_retention_days=settings.audit_retention_days,
+            )
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.error("retention.purge_failed", error_type=type(exc).__name__)
+        return
+    logger.info(
+        "retention.purge_completed",
+        projects_scanned=report.projects_scanned,
+        traces_deleted=report.traces_deleted,
+        runs_deleted=report.runs_deleted,
+        idempotency_keys_deleted=report.idempotency_keys_deleted,
+        audit_events_deleted=report.audit_events_deleted,
+        sessions_deleted=report.sessions_deleted,
+    )
+
+
+async def _retention_loop(app: FastAPI, settings: Settings, interval_seconds: int) -> None:
+    while True:
+        await _run_retention_purge(app, settings)
+        await asyncio.sleep(interval_seconds)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -39,9 +71,23 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.rate_limiter = RedisRateLimiter(redis_client)
         app.state.concurrency_limiter = RedisConcurrencyLimiter(redis_client)
         logger.info("app.started", environment=resolved.environment, version=__version__)
+        retention_task: asyncio.Task[None] | None = None
+        if resolved.retention_interval_seconds > 0:
+            retention_task = asyncio.create_task(
+                _retention_loop(app, resolved, resolved.retention_interval_seconds),
+                name="retention-scheduler",
+            )
+            logger.info(
+                "retention.scheduler_started",
+                interval_seconds=resolved.retention_interval_seconds,
+            )
         try:
             yield
         finally:
+            if retention_task is not None:
+                retention_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await retention_task
             await redis_client.aclose()
             await engine.dispose()
             logger.info("app.stopped")

@@ -48,6 +48,16 @@ from blackvariant.schemas.scenario import ScenarioDocument, validation_errors
 
 router = APIRouter(prefix="/v1/scenarios", tags=["scenarios"])
 
+_SCENARIO_BUILD_DETAILS = {
+    "invalid_trace": "Trace is not a valid trace document.",
+    "no_user_turns": (
+        "Trace has no user messages; a scenario needs at least one scripted user turn."
+    ),
+    "too_many_turns": "Trace has too many user turns; a scenario allows at most 20.",
+    "turn_too_long": "A trace user turn exceeds the maximum length of 8000 characters.",
+}
+_SCENARIO_BUILD_DEFAULT_DETAIL = "The trace could not be turned into a scenario draft."
+
 
 def _parse_error(request: Request, exc: ScenarioParseError) -> JSONResponse:
     if exc.kind == "too_large":
@@ -232,7 +242,7 @@ async def create_scenario_from_trace(
             request,
             status=422,
             title="Scenario Build Failed",
-            detail=str(exc),
+            detail=_SCENARIO_BUILD_DETAILS.get(exc.code, _SCENARIO_BUILD_DEFAULT_DETAIL),
             type_uri=f"{PROBLEM_TYPE_PREFIX}scenario-build-failed",
         )
     except ValidationError as exc:

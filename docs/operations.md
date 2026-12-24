@@ -238,8 +238,18 @@ revoked sessions in global runs. Scenarios, memberships, projects and provider
 secrets are kept. Each scoped or global run records `retention.purged` audit
 events with counts only.
 
-Schedule it daily from the host (owner credentials are not needed; the CLI
-talks to PostgreSQL directly):
+The API can run the same global purge on a schedule in-process. Set
+`BV_RETENTION_INTERVAL_SECONDS` to a positive value (production templates use
+`21600`, Render uses `86400`): the process runs one purge at startup and then
+repeats every interval, logging counts only and never failing startup if the
+database is briefly unavailable. Leave it at the default `0` to disable the
+scheduler. This is a single-process loop suited to the single API container in
+the provided Compose topology; multi-replica deployments should disable it and
+use an external scheduler instead.
+
+You can still run the command manually (or from host cron when the scheduler is
+disabled; owner credentials are not needed because the CLI talks to PostgreSQL
+directly):
 
 ```bash
 # Example crontab entry — 03:15 every day, inside the API container
@@ -329,6 +339,9 @@ deployable stack but nothing is live until you run it on a host. The Render
 - No backup scheduler, offsite replication, WAL archive or tested disaster
   recovery drill; add host cron/systemd timers around the backup script and copy
   dumps off-host.
+- Retention purge has an optional single-process in-process scheduler
+  (`BV_RETENTION_INTERVAL_SECONDS`), not a separate worker queue. Multi-replica
+  deployments should disable it and schedule `bv retention purge` externally.
 - No zero-downtime deploys, multiple API replicas or HA PostgreSQL in the
   provided Compose file; migrations run on API container start.
 - No automatic encryption-key rotation/re-encryption.

@@ -249,20 +249,23 @@ async def upload_run(
                 raw_body=raw,
                 run=run,
             )
-        except IdempotencyConflictError as exc:
+        except IdempotencyConflictError:
             return problem_response(
                 request,
                 status=409,
                 title="Idempotency Conflict",
-                detail=str(exc),
+                detail="This Idempotency-Key was already used with a different request.",
                 type_uri=f"{PROBLEM_TYPE_PREFIX}idempotency-conflict",
             )
-        except RunScenarioReferenceError as exc:
+        except RunScenarioReferenceError:
             return problem_response(
                 request,
                 status=422,
                 title="Run Scenario Not Found",
-                detail=str(exc),
+                detail=(
+                    "The run references a scenario or version that is not "
+                    "available in this project."
+                ),
                 type_uri=f"{PROBLEM_TYPE_PREFIX}run-scenario-not-found",
             )
         except RunPolicyError as exc:

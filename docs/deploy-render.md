@@ -44,6 +44,9 @@ https://<your-service>.onrender.com/readyz    Postgres + Key Value readiness
   a deterministic workspace at slug `blackvariant` (4 scenarios, 2 traces, 6
   runs) with a `viewer` login. `BV_PUBLIC_READ_PROJECT_SLUG=blackvariant` lets
   anonymous visitors read that workspace without signing in.
+- **Scheduled retention** — `BV_RETENTION_INTERVAL_SECONDS=86400` runs one
+  global retention purge at container start and daily while the instance is
+  awake (free instances sleep after idle time).
 
 ## Browse without an account
 
@@ -100,7 +103,9 @@ and public preview rather than a durable production SLA:
 
 - Free web services spin down after 15 minutes without traffic and cold-start
   on the next request (typically around a minute). The first page load after
-  idle may be slow.
+  idle may be slow. The repository's `Uptime` workflow pings `/healthz` and
+  `/readyz` every 10 minutes to keep the free instance warm and surface outages
+  in the Actions tab.
 - Free web services have 0.1 CPU / 512 MB RAM and an ephemeral filesystem.
   There is no shell/SSH or one-off job runner on the free plan; migrations and
   seeding run at container start.

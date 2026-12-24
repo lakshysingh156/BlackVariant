@@ -20,7 +20,7 @@ services:
     # Intentionally no published port: only the API container reaches Postgres.
 
   redis:
-    image: redis:8.8-alpine
+    image: redis:8.12-alpine
     restart: unless-stopped
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in deploy/env.production}

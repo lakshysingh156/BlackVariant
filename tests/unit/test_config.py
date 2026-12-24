@@ -48,6 +48,19 @@ def test_defaults_apply_to_non_secret_settings() -> None:
 
     assert loaded.environment == "development"
     assert loaded.log_level == "info"
+    assert loaded.retention_interval_seconds == 0
+
+
+def test_retention_interval_is_bounded() -> None:
+    base: dict[str, Any] = {
+        "database_url": "postgresql://u:p@h:5432/d",
+        "redis_url": "redis://h:6379/0",
+    }
+    assert Settings(**base, retention_interval_seconds=3600).retention_interval_seconds == 3600
+    with pytest.raises(ValidationError):
+        Settings(**base, retention_interval_seconds=-1)
+    with pytest.raises(ValidationError):
+        Settings(**base, retention_interval_seconds=604801)
 
 
 @pytest.mark.parametrize(

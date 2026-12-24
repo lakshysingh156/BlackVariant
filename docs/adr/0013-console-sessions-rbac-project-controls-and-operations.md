@@ -65,8 +65,11 @@ Specifics:
   purge deletes expired traces, runs (cascading items/steps/verdicts) and
   idempotency keys; global purge also deletes expired audit events and
   dead/revoked sessions. Scenarios, versions, memberships and secrets are
-  retained. Purge runs only via `bv retention purge` or the owner endpoint; no
-  scheduler is added.
+  retained. Purge runs via `bv retention purge`, the owner endpoint, or the
+  optional in-process scheduler enabled by `BV_RETENTION_INTERVAL_SECONDS`
+  (0 disables it; production and Render templates enable it). (Amended: the
+  scheduler runs one global purge at startup and then repeats on the configured
+  interval.)
 - **Provider secrets.** `provider_secrets` stores AES-256-GCM ciphertext with a
   random 12-byte nonce per write and associated data
   `bv:provider-secret:v1:{project_id}:{provider}`. The key is a base64 32-byte
@@ -122,8 +125,9 @@ tests.
   and provider calls do not run on the server, a client can still spend its own
   resources locally, and client-reported costs can be understated until real
   provider adapters meter usage.
-- Purge is manual; operators must schedule `bv retention purge` (or an owner
-  call) if they need automatic deletion. Global purge deletes old audit rows.
+- Purge is optional automatically via the single-process scheduler; operators
+  can disable it and schedule `bv retention purge` (or an owner call) instead.
+  Global purge deletes old audit rows.
 - Rotating `BV_ENCRYPTION_KEY` invalidates existing provider ciphertexts;
   secrets must be re-entered until a key-version re-encryption job exists.
 - Production Compose, backup and restore are configuration/guard tested only.

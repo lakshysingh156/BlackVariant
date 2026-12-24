@@ -56,7 +56,11 @@ def test_security_headers_on_api_docs_and_error_responses(
     assert docs_csp != API_CSP
     directives = _parse_csp(docs_csp)
     assert directives["default-src"] == ["'self'"]
-    assert "https://cdn.jsdelivr.net" in directives["script-src"]
+    assert directives["script-src"] == [
+        "'self'",
+        "https://cdn.jsdelivr.net",
+        "'unsafe-inline'",
+    ]
     assert directives["frame-ancestors"] == ["'none'"]
     assert docs.headers["x-content-type-options"] == "nosniff"
 

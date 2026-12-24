@@ -676,8 +676,10 @@ project control columns (`kill_switch`, budget/retention/concurrency values).
   `run.uploaded`, `api_key.revoked`, project/member/settings/provider-secret
   actions and `retention.purged`; global `auth.login`/`auth.logout`. Retention
   purge deletes expired traces, runs, idempotency keys and (globally) dead
-  sessions/old audit events while keeping scenarios and secrets. Manual CLI or
-  owner endpoint trigger only; no scheduler.
+  sessions/old audit events while keeping scenarios and secrets. Triggered by
+  the CLI, the owner endpoint, or the optional in-process scheduler
+  (`BV_RETENTION_INTERVAL_SECONDS`, disabled at 0 and enabled in the production
+  and Render templates).
 - **Frontend:** `LoginScreen`, `AuthProvider`, session/CSRF wiring in the API
   client, project switcher, viewer read-only states and `SettingsPage` with
   Radix tabs/dialogs. Mocked Playwright flows cover login/logout, owner
@@ -792,9 +794,11 @@ Also not implemented yet:
   or against a live pull request; its manifest and local CLI invocation are
   tested. It does not create Checks API annotations or upload artifacts itself.
 - Self-service signup, password-reset email, invitation email, SSO/MFA, a
-  session-management UI, encryption-key rotation/re-encryption and a scheduled
-  retention job. Users/members are managed by CLI or owner endpoints, and
-  retention purge runs only when invoked.
+  session-management UI and encryption-key rotation/re-encryption. Users/members
+  are managed by CLI or owner endpoints. Retention purge runs via the CLI, the
+  owner endpoint, or the optional single-process scheduler enabled by
+  `BV_RETENTION_INTERVAL_SECONDS` in the production and Render templates; there
+  is no separate worker-based scheduler or queue.
 - Backup/restore scripts are guard-tested; a live dump-and-restore drill against
   a production database has not been run here. The self-hosted production
   Compose config is validated, not deployed publicly; the Render Blueprint is

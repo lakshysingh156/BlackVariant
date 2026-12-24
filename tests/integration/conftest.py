@@ -57,7 +57,7 @@ def migrated_database(database_url: str) -> str:
 
 @pytest.fixture(scope="session")
 def redis_container() -> Iterator[RedisContainer]:
-    container = RedisContainer("redis:8.8-alpine")
+    container = RedisContainer("redis:8.12-alpine")
     container.start()
     try:
         yield container

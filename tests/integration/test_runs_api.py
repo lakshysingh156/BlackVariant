@@ -405,7 +405,9 @@ def test_scenario_versions_are_resolved_and_validated(
     assert missing_version.status_code == 422
     problem = _problem(missing_version)
     assert problem["type"] == "urn:blackvariant:problem:run-scenario-not-found"
-    assert "version 99" in problem["detail"]
+    assert problem["detail"] == (
+        "The run references a scenario or version that is not available in this project."
+    )
 
 
 def test_runs_are_isolated_between_projects(

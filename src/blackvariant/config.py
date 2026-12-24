@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     write_rate_window_seconds: int = Field(default=60, ge=1, le=3600)
     default_retention_days: int = Field(default=30, ge=1, le=3650)
     audit_retention_days: int = Field(default=365, ge=1, le=3650)
+    # 0 disables scheduled retention. When positive, the API runs one global
+    # purge at startup and then every N seconds in-process.
+    retention_interval_seconds: int = Field(default=0, ge=0, le=604800)
     max_concurrent_runs: int = Field(default=8, ge=1, le=1000)
     # When set to an existing project slug, anonymous visitors may read that
     # project's runs, scenarios and trends without signing in. Writes and

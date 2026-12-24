@@ -359,6 +359,7 @@ Every setting is read from the environment. Copy [.env.example](.env.example) fo
 | `BV_MAX_CONCURRENT_RUNS` | `8` | Per-project concurrent run-upload lease limit |
 | `BV_DEFAULT_RETENTION_DAYS` | `30` | Default run/trace retention window |
 | `BV_AUDIT_RETENTION_DAYS` | `365` | Audit-event retention window |
+| `BV_RETENTION_INTERVAL_SECONDS` | `0` | Optional in-process scheduled retention; 0 disables, production templates enable it |
 | `BV_API_URL` / `BV_API_KEY` | unset | CLI upload target and project key (or pass `--api-url` / `--api-key`) |
 | `BV_DEMO_EMAIL` / `BV_DEMO_PASSWORD` / `BV_DEMO_ROLE` | unset | Optional Render bootstrap that seeds the workspace login on container start |
 
@@ -452,7 +453,7 @@ For security issues, do not open a public issue; follow the disclosure process i
 - **Replay execution:** `bv compare` and `bv ci` are designed for deterministic entry points and stateful fake worlds. `blackvariant.providers` adapters run client-side for instrumentation; server-side execution, provider calls, response caching and SSE progress are intentionally out of scope ([ADR 0002](docs/adr/0002-server-never-executes-agent-code.md)).
 - **Storage & payloads:** Traces (256 KiB cap) and run payloads are stored inline in PostgreSQL; S3/MinIO offloading is not wired on the active request path yet.
 - **Auth & access:** Console accounts and memberships are managed via the CLI and owner Settings (no public signup). Anonymous read-only access applies only to `BV_PUBLIC_READ_PROJECT_SLUG`.
-- **Hosted free tier:** The live Render instance runs on free plans and is not a durable production SLA. See [docs/deploy-render.md](docs/deploy-render.md) for cold starts and free PostgreSQL expiry.
+- **Hosted free tier:** The live Render instance runs on free plans and is not a durable production SLA. A scheduled uptime check pings it to reduce cold starts, but free PostgreSQL still expires 30 days after creation. See [docs/deploy-render.md](docs/deploy-render.md).
 - **Scenario editor:** The YAML editor validates live via `POST /v1/scenarios/validate`; syntax highlighting and autocomplete are not implemented yet.
 
 ---

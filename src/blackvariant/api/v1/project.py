@@ -214,7 +214,7 @@ async def add_member(
         raise ApiProblem(
             status=409,
             title="Member Already Exists",
-            detail=str(exc),
+            detail="The user is already a member of this project.",
             type_slug="project-member-exists",
         ) from exc
     await record_audit(
@@ -269,7 +269,7 @@ async def update_member(
         raise ApiProblem(
             status=409,
             title="Last Owner",
-            detail=str(exc),
+            detail="A project must keep at least one owner.",
             type_slug="last-owner",
         ) from exc
     await record_audit(
@@ -312,7 +312,7 @@ async def remove_member(
         raise ApiProblem(
             status=409,
             title="Last Owner",
-            detail=str(exc),
+            detail="A project must keep at least one owner.",
             type_slug="last-owner",
         ) from exc
     if not removed:
@@ -376,7 +376,7 @@ async def put_provider_secret(
         raise ApiProblem(
             status=422,
             title="Secret Validation Failed",
-            detail=str(exc),
+            detail="The provider secret must be between 1 and 4096 bytes.",
             type_slug="provider-secret-invalid",
         ) from exc
     row = await security_repositories.upsert_provider_secret(

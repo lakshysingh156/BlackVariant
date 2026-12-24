@@ -30,6 +30,10 @@ from blackvariant.schemas.trace import (
 class ScenarioBuildError(ValueError):
     """A trace cannot be turned into a scenario draft as requested."""
 
+    def __init__(self, message: str, *, code: str) -> None:
+        super().__init__(message)
+        self.code = code
+
 
 def _trace_document(trace: TraceCreate | Mapping[str, Any]) -> TraceCreate:
     if isinstance(trace, TraceCreate):
@@ -37,7 +41,9 @@ def _trace_document(trace: TraceCreate | Mapping[str, Any]) -> TraceCreate:
     try:
         return TraceCreate.model_validate(dict(trace))
     except ValidationError as exc:
-        raise ScenarioBuildError(f"Trace is not a valid trace document: {exc}") from exc
+        raise ScenarioBuildError(
+            f"Trace is not a valid trace document: {exc}", code="invalid_trace"
+        ) from exc
 
 
 def _user_turns(trace: TraceCreate) -> list[str]:
@@ -53,16 +59,19 @@ def _user_turns(trace: TraceCreate) -> list[str]:
                 turns = contents
     if not turns:
         raise ScenarioBuildError(
-            "Trace has no user messages; a scenario needs at least one scripted user turn."
+            "Trace has no user messages; a scenario needs at least one scripted user turn.",
+            code="no_user_turns",
         )
     if len(turns) > MAX_SCENARIO_USER_TURNS:
         raise ScenarioBuildError(
             f"Trace has {len(turns)} user turns; a scenario allows at most "
-            f"{MAX_SCENARIO_USER_TURNS}."
+            f"{MAX_SCENARIO_USER_TURNS}.",
+            code="too_many_turns",
         )
     if any(len(turn) > MAX_USER_TURN_LENGTH for turn in turns):
         raise ScenarioBuildError(
-            f"A trace user turn is longer than {MAX_USER_TURN_LENGTH} characters."
+            f"A trace user turn is longer than {MAX_USER_TURN_LENGTH} characters.",
+            code="turn_too_long",
         )
     return turns
 

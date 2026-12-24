@@ -845,3 +845,38 @@ def test_retention_purge_is_project_scoped_and_keeps_scenarios_and_secrets(
     assert after_b["scenarios"] == 1
     assert after_b["retention_purged"] == 1
     assert owner.get("/v1/project/settings").status_code == 200
+
+
+def test_scheduled_retention_purges_expired_rows_at_startup(
+    client_factory: Callable[..., TestClient],
+    clean_database: str,
+    clean_redis: str,
+    tenant_a: SeededProject,
+) -> None:
+    setup = client_factory()
+    headers = _api_key_headers(tenant_a)
+    scenario_id = _create_scenario(setup, headers)
+    trace = _post_trace_api(setup, tenant_a, "scheduled-trace")
+    assert trace.status_code == 201, trace.text
+    run = _post_run(setup, headers, _run_payload(scenario_id, 0.01), "scheduled-run")
+    assert run.status_code == 201, run.text
+
+    asyncio.run(_age_project_rows(clean_database, tenant_a.project_id, 40))
+    before = asyncio.run(_query_counts(clean_database, tenant_a.project_id))
+    assert before["traces"] == 1
+    assert before["runs"] == 1
+
+    client_factory(retention_interval_seconds=3600)
+
+    counts = before
+    deadline = time.monotonic() + 3.0
+    while time.monotonic() < deadline:
+        counts = asyncio.run(_query_counts(clean_database, tenant_a.project_id))
+        if counts["retention_purged"] >= 1 and counts["traces"] == 0 and counts["runs"] == 0:
+            break
+        time.sleep(0.05)
+
+    assert counts["traces"] == 0
+    assert counts["runs"] == 0
+    assert counts["retention_purged"] == 1
+    assert counts["scenarios"] == 1

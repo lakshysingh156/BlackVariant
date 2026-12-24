@@ -135,12 +135,12 @@ async def upload_trace(
             raw_body=raw,
             trace=trace,
         )
-    except IdempotencyConflictError as exc:
+    except IdempotencyConflictError:
         return problem_response(
             request,
             status=409,
             title="Idempotency Conflict",
-            detail=str(exc),
+            detail="This Idempotency-Key was already used with a different request body.",
             type_uri=f"{PROBLEM_TYPE_PREFIX}idempotency-conflict",
         )
 

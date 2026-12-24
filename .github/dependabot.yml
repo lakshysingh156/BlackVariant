@@ -21,3 +21,7 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # PostgreSQL 16 is a fixed product requirement; do not open major bumps.
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
