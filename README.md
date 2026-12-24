@@ -15,6 +15,7 @@
   <a href="docs/scenario-yaml.md">Scenario YAML</a> ·
   <a href="docs/runs-and-verdicts.md">Runs &amp; verdicts</a> ·
   <a href="docs/ci-and-reports.md">CI &amp; reports</a> ·
+  <a href="docs/benchmark.md">Benchmark</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="docs/adr">ADRs</a>
 </p>
@@ -104,8 +105,9 @@ and directly in the web console under **Scenarios → New scenario**.
 
 - **Trace capture and SDK** — a strict trace schema v1 with size, depth, step
   and string limits; `Recorder`, `@bv.tool` and `bv.model_call`; secret
-  redaction, truncation and sampling; idempotent trace and run uploaders. A
-  deterministic refund agent exercises record → upload → read back end to end.
+  redaction, truncation and sampling; idempotent trace and run uploaders. Two
+  deterministic example agents (refund and calendar, each with stateful fake
+  worlds and scenarios) exercise record → upload → read back and replay.
 - **Scenarios as YAML** — a data-only schema with user turns, fake-world state,
   read/write tool classification, recorded calls and checks (`tool_called`,
   `tool_not_called`, `state_equals`, `max_steps`, `answer_matches`, local-only
@@ -138,6 +140,13 @@ and directly in the web console under **Scenarios → New scenario**.
   comment failures are reported without hiding local reports. The composite
   `action.yml` passes inputs through the environment and runs the CLI from a uv
   project or `PATH`. See [docs/ci-and-reports.md](docs/ci-and-reports.md).
+- **Planted-regression benchmark** — `bv benchmark` runs 240 deterministic
+  scenario comparisons across the refund and calendar example agents: 120
+  planted regressions and 120 harmless changes (12 distinct changes per kind
+  per agent, 5 scenario variations each), with 3 baseline + 3 candidate replays
+  per case on fresh fake worlds. It reports detection rate, false-alarm rate,
+  scenarios per minute and real side effects. See the captured run and metric
+  definitions in [docs/benchmark.md](docs/benchmark.md).
 - **Platform and quality gates** — FastAPI, SQLAlchemy 2 async, Alembic
   (`0001`–`0003`), PostgreSQL 16, React 19 + Vite + strict TypeScript, TanStack
   Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a combined 85%
@@ -148,9 +157,10 @@ and directly in the web console under **Scenarios → New scenario**.
 
 Milestones 0 (foundations), 1 (trace capture and ingest), 2 (scenarios,
 simulated tools and local replay), 3 (repeats, verdicts, run uploads and the
-runs console), 4 (scenario editor, compare evidence and trends) and 5 (CI
-command, reports, PR comments and GitHub Action) are complete. Every later
-milestone is listed below and marked when it lands.
+runs console), 4 (scenario editor, compare evidence and trends), 5 (CI
+command, reports, PR comments and GitHub Action) and 6 (planted-regression
+benchmark) are complete. Every later milestone is listed below and marked when
+it lands.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -160,9 +170,46 @@ milestone is listed below and marked when it lands.
 | 3 | Repeats, verdicts, flaky detection, result upload, runs list and detail UI | Done |
 | 4 | Scenario editor, compare screen, trend history and comparison/trends APIs | Done |
 | 5 | CLI polish, GitHub Action, PR comments, Markdown, JUnit, CSV and JSON reports | Done |
-| 6 | Planted-regression benchmark | Not started |
+| 6 | Planted-regression benchmark | Done |
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Not started |
 | 8 | Final UI polish, accessibility audit, docs, demo video script, LICENSE | Not started |
+
+## Benchmark
+
+Run the full planted-regression benchmark locally with one command:
+
+```bash
+uv run bv benchmark
+```
+
+One captured run on 2026-12-24 (headline fields; throughput varies with the
+machine):
+
+```text
+"metrics": {
+  "detection_rate": 1.0,
+  "false_alarm_rate": 0.0,
+  "scenarios_per_minute": 16228.48,
+  "real_side_effects": 0
+},
+"counts": {
+  "scenarios": 240,
+  "planted_regressions": 120,
+  "harmless_changes": 120,
+  "detected_regressions": 120,
+  "harmless_flagged_regression": 0,
+  "replay_executions": 1440,
+  "elapsed_seconds": 0.887
+}
+```
+
+That is 120/120 planted regressions detected and 0/120 harmless changes
+flagged across 240 generated scenario comparisons (120 refund, 120 calendar),
+with 0 real side effects. The agents and models are deterministic scripted
+examples, so the numbers measure Blackvariant's replay, check and verdict
+pipeline rather than real LLM behaviour; see
+[docs/benchmark.md](docs/benchmark.md) for the change catalogue, metric
+definitions and honest limits.
 
 ## Honest limitations
 
@@ -178,9 +225,11 @@ milestone is listed below and marked when it lands.
   Comparison evidence is returned inline for one scenario in one run.
 - The scenario editor has no YAML autocomplete or syntax highlighting; it
   validates with the same parser as the save path. Trends are computed on read
-  from stored verdicts and there is no retention window yet. The planted
-  regression benchmark (Milestone 6) has not been run, so no detection or
-  false-alarm numbers are claimed. The license file is added in Milestone 8.
+  from stored verdicts and there is no retention window yet. The benchmark is
+  synthetic and local: it covers two deterministic scripted example agents, not
+  real LLM providers, model non-determinism or production latency, and its
+  100% detection means the generated scenario checks cover the planted faults.
+  The license file is added in Milestone 8.
 - Markdown, JUnit XML, JSON, CSV and PR comments are available from CI; the run
   detail page and `GET /v1/runs/{id}/export.csv` also export stored runs as CSV.
   The composite GitHub Action is verified by manifest tests and
@@ -201,6 +250,8 @@ milestone is listed below and marked when it lands.
   formulas, run payload and API limits.
 - [CI and reports](docs/ci-and-reports.md) — `bv ci`, Markdown/JUnit/CSV/JSON
   reports, GitHub PR comments and the composite Action.
+- [Benchmark](docs/benchmark.md) — generated regression and harmless-change
+  cases, one-command metrics and captured results.
 - [Security](SECURITY.md) — threat model and the real status of each control.
 - [ADRs](docs/adr) — decisions behind the single package, local replay, design
   system, schemas, idempotency, simulation and verdicts.

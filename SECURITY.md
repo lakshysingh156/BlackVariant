@@ -1,9 +1,9 @@
 # Security policy and threat model
 
 Blackvariant replays recorded AI agent runs. Traces, scenarios and run
-payloads are attacker-controlled data. This document lists the threats we
-design against, the controls for each, and honestly marks what is implemented
-today (Milestone 5) versus planned.
+payloads are attacker-controlled data. The repository's current milestone is
+Milestone 6. This document lists the threats we design against, the controls
+for each, and honestly marks what is implemented today versus planned.
 
 Report vulnerabilities privately to the maintainers through GitHub security
 advisories on this repository. Do not open a public issue for a vulnerability.
@@ -255,6 +255,29 @@ there is no retention/deletion API yet.
   against a live pull request; its manifest and local CLI invocation are
   tested. Comment creation depends on the workflow granting
   `pull-requests: write`.
+
+## Implemented in Milestone 6 (planted-regression benchmark)
+
+- **No server trust boundary changed.** `bv benchmark` runs entirely in the
+  local CLI process through the existing `compare_scenario` pipeline. It adds
+  no HTTP endpoint, database table, migration, outbound request or evaluation
+  of untrusted content on the server.
+- **Candidate policies stay on simulated tools.** The refund and calendar
+  policies in `benchmark/policies.py` receive only the replay runner's
+  simulated `tools` handler mapping and never import or call the real example
+  write tools. Every benchmark replay uses the example stateful fake worlds;
+  the real `refund_order` and `book_meeting` tools are not reachable from
+  replay.
+- **Real-side-effect measurement is explicit.** Both example agents expose a
+  module counter that increments only when their real write tool mutates real
+  demo state. The benchmark records the total delta before and after the run as
+  `real_side_effects`; the committed result is `0`. This counter is
+  instrumentation on the example tools, not a syscall tracer; the unit
+  `test_replay_isolation.py` suite separately blocks sockets and DNS and proves
+  local replay/compare makes zero outbound attempts.
+- **Baseline integrity.** The benchmark aborts with `BenchmarkError` if any
+  baseline repeat fails, so a benchmark result cannot silently count checks
+  that do not pass on the unmodified agent. No new dependency was added.
 
 Not yet implemented from the broader spec: rate limiting on write endpoints,
 scenario/run audit events, retention, spend controls, CSP and strict CORS

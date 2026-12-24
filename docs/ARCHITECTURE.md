@@ -1,6 +1,6 @@
 # Architecture
 
-Status: Milestone 5. This document describes what exists in the repository
+Status: Milestone 6. This document describes what exists in the repository
 today and marks where later milestones plug in. Nothing here claims behaviour
 that is not implemented and tested.
 
@@ -13,7 +13,10 @@ worlds; there is no server-side agent execution (ADR 0002). For a comparison,
 the CLI replays a baseline and a candidate N times each, computes a local
 preview verdict and can upload the per-repeat results to the API. `bv ci` runs
 a suite of scenarios, uploads one combined run, writes Markdown/JUnit/JSON
-reports and can upsert a GitHub PR comment. The server validates the untrusted
+reports and can upsert a GitHub PR comment. A local planted-regression
+benchmark (`bv benchmark`) replays generated scenarios against the two
+example agents to measure detection, false alarms, throughput and real side
+effects. The server validates the untrusted
 run payload, recomputes the statistical verdict per scenario and for the run,
 stores everything project-scoped, and the web console reads it over REST. No
 LLM provider adapters exist yet; replay is currently deterministic against
@@ -27,7 +30,8 @@ src/blackvariant/
   logging.py         structlog JSON pipeline with request context and redaction
   redaction.py       secret/URL redaction processor and helpers
   ids.py             UUIDv7 generator (RFC 9562, monotonic sequence)
-  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`, `bv compare`, `bv ci`)
+  cli.py             Typer CLI (`bv projects|keys ...`, `bv replay`, `bv compare`,
+                     `bv ci`, `bv benchmark`)
   api/
     app.py           create_app factory, middleware stack, routers, engine lifespan
     deps.py          session dependency, Bearer API key auth (project-scoped)
@@ -64,7 +68,13 @@ src/blackvariant/
     suite.py         SuiteReport aggregation, report context, combined run payload
     markdown.py      escaped Markdown report renderer
     junit.py         JUnit XML report renderer; suite properties
+    csv.py           CSV report rows with formula-injection neutralization
     github.py        GitHub REST PR comment validation and marker-based upsert
+  benchmark/
+    policies.py      deterministic refund/calendar candidate policies with one
+                     planted fault or harmless switch
+    scenarios.py     generated benchmark scenarios and 240 cases
+    runner.py        run_benchmark() metrics from real compare_scenario runs
   sdk/
     recorder.py      Recorder, @bv.tool, model_call, redaction, sampling
     uploader.py      upload_trace() and upload_run() with idempotency keys
@@ -72,6 +82,9 @@ src/blackvariant/
     refund_agent.py  scripted refund agent with fake get_order/refund_order
     refund_fakes.py  RefundWorldFake stateful fake world
     refund_scenario*.yaml  example scenarios
+    calendar_agent.py  scripted calendar agent with fake get_availability/book_meeting
+    calendar_fakes.py  CalendarWorldFake stateful fake world
+    calendar_scenario*.yaml  example scenarios
 migrations/          Alembic environment and versions
                      (0001_initial, 0002_scenarios, 0003_runs)
 tests/
@@ -524,6 +537,47 @@ decisions are in ADR 0011. No server endpoint, table or migration changed.
   execution; a GitHub-hosted Action run and live PR comment are still TODO to
   observe.
 
+## Planted-regression benchmark (Milestone 6)
+
+Reference, change catalogue and captured output are in
+[docs/benchmark.md](benchmark.md); the decision is in ADR 0012. No server
+endpoint, table or migration changed.
+
+- **Second example agent**: `examples/calendar_agent.py` is a deterministic
+  scripted agent with `get_availability` (read) and `book_meeting` (write),
+  a scripted calendar model and `calendar_fakes.py::CalendarWorldFake`.
+  `calendar_scenario.yaml` and `calendar_scenario_no_slots.yaml` replay the
+  happy path and the fully booked day. Both example agents expose
+  `real_side_effect_count()`, incremented only by their real write tools.
+- **Cases**: `benchmark/scenarios.py::build_cases()` deterministically
+  generates 240 `ScenarioDocument` cases: 120 planted regressions (12 changes x
+  5 scenarios per agent) and 120 harmless changes (12 x 5 per agent). Refund
+  cases vary order id, amount and prior refund; calendar cases vary dates,
+  attendees, booked-slot patterns and include fully booked days. Checks cover
+  tool calls, state, max steps 9 and answer prefixes; free-text refund reason
+  and trailing sentence wording are deliberately not over-constrained.
+- **Candidates**: `benchmark/policies.py` has a refund and calendar policy
+  speaking the same OpenAI-style message contract and calling only the replay
+  runner's simulated `tools` mapping. `fault` names plant regressions (wrong
+  amount, skipped lookup/refund, double refund, wrong slot/attendee/day,
+  no-slots booking, wrong final answer, etc.); `harmless` names change model
+  labels/params, call ids, key order, free-text wording, duplicate reads, a
+  planning step, answer suffix, message JSON formatting or scan order.
+- **Runner**: `benchmark/runner.py::run_benchmark()` calls the real
+  `compare_scenario` with each example's fake world and 3 repeats per side,
+  aborts on any failing baseline repeat, computes detection and false-alarm
+  rates from actual verdicts, throughput as scenario comparisons per minute of
+  replay wall time and `real_side_effects` from the example agents' counter
+  deltas. `bv benchmark` (also `python -m blackvariant.benchmark`,
+  `make benchmark`) prints the JSON report; `--output` writes it.
+- **Measured run on 2026-12-24** (throughput varies by machine): 240 scenarios,
+  120/120 planted regressions detected, 0/120 harmless changes flagged, 1,440
+  replay executions in 0.887 s (16,228.48 scenario comparisons/min), 0 real
+  side effects. Unit tests assert dataset counts and these deterministic
+  outcomes, plus a baseline-failure abort path. Limits: deterministic scripted
+  agents, not real LLM providers; 100% detection reflects checks covering the
+  planted faults.
+
 ## Local runtime
 
 `docker-compose.yml` runs postgres:16.16-alpine, redis:8.8-alpine, MinIO
@@ -535,14 +589,12 @@ requests at `http://localhost:8080`.
 
 ## Not implemented yet
 
-Everything beyond Milestone 5: planted-regression benchmark (M6), session auth,
+Everything beyond Milestone 6: session auth,
 roles, CSRF cookies, provider key encryption, spend controls, rate limits, audit
 log, retention, backups and live demo (M7), final a11y/docs/demo/LICENSE (M8).
 
 Also not implemented yet:
 
-- Reports include Markdown, JUnit XML, JSON, CSV and PR comments; stored runs can
-  be exported as CSV through the API and console.
 - The composite GitHub Action has not been exercised on a GitHub-hosted runner
   or against a live pull request; its manifest and local CLI invocation are
   tested. It does not create Checks API annotations or upload artifacts itself.
