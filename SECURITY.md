@@ -327,7 +327,8 @@ of those landed in Milestone 7 below.
 - Authenticated unsafe requests are limited per project in Redis using a
   fixed-window counter (default 120 per 60 s, `BV_WRITE_RATE_LIMIT` /
   `BV_WRITE_RATE_WINDOW_SECONDS`). Over-limit requests get 429 with
-  `Retry-After`. Login limits use the same store and Lua script.
+  `Retry-After`. Login limits use the same store and Lua script. Anonymous
+  public reads have their own per-IP limit (see Milestone 8 below).
 - `POST /v1/runs` acquires a per-project Redis lease (sorted-set membership
   with 60 s expiry, released in `finally`) against the project's
   `max_concurrent_runs` or `BV_MAX_CONCURRENT_RUNS` (default 8). Over-limit
@@ -485,3 +486,43 @@ of those landed in Milestone 7 below.
   covered by `tests/unit/test_replay_isolation.py`; when a provider interface
   is added it must be the only allowed outbound destination and tests must be
   extended before that code merges.
+
+## Implemented in Milestone 8 (public read-only guest access)
+
+- **Opt-in and scoped.** `BV_PUBLIC_READ_PROJECT_SLUG` is off by default. When
+  set, only that one project's read-only routes accept anonymous visitors:
+  runs list/detail/scenario comparison/CSV export, scenario list/detail/version
+  list/version detail and project/scenario trends (`require_reader`). Raw
+  traces, API keys, project settings, members, provider secrets, audit log and
+  every write remain behind `require_viewer` / `require_member` /
+  `require_owner` and return 401 without credentials. The slug is trimmed,
+  lowercased and validated at settings load (`test_config.py`).
+- **Credentials never downgrade.** Any request carrying an `Authorization`
+  header or `bv_session` cookie takes the strict authentication path, even if
+  the value is empty or invalid; bad credentials return 401 instead of falling
+  back to guest. Valid API keys and user sessions keep their real role and
+  permissions. A project header that is malformed returns 400
+  `invalid-project-id`; a different project returns 403
+  `project-access-denied`; cross-project path ids still return 404. An unknown
+  or disabled slug behaves as if public read were off.
+- **Abuse limits and disclosure.** Anonymous reads consume a per-IP Redis
+  fixed-window limit (default 300 per 60 s, `BV_PUBLIC_READ_RATE_LIMIT` /
+  `BV_PUBLIC_READ_RATE_WINDOW_SECONDS`) that fails closed with 503 when Redis
+  is unavailable and returns 429 with `Retry-After`. `GET /v1/auth/public`
+  exposes only `enabled`, the public project's id/name/slug and the `viewer`
+  role. Guest responses still carry the normal security headers/CSP and
+  `Cache-Control: no-store`. The public config is an explicit demo choice;
+  operators who do not want anonymous reads leave the variable unset.
+- **Console.** Anonymous boot enters a read-only guest preview only when
+  `/v1/auth/public` reports it enabled; the shell labels it "Read-only
+  preview", sends `X-BV-Project-ID` with no auth or CSRF headers, hides write
+  actions, and offers Sign in. Signing out returns to the preview. No new
+  browser storage is introduced.
+- **Tests.** `tests/integration/test_public_read_api.py` covers anonymous
+  reads across runs/scenarios/trends, 401 on every write and sensitive read
+  with no rows created, cross-project 404 isolation, header validation,
+  disabled/unknown slug, empty/invalid `Authorization` and stale cookie
+  rejection, 429 rate limiting with `Retry-After` while API-key reads stay
+  unaffected, valid credentials taking precedence, and the exact
+  `/v1/auth/public` payload. `web/src/components/AppShell.test.tsx` covers
+  guest bootstrap, preview-to-login and sign-out return.

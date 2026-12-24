@@ -59,6 +59,8 @@ services:
       BV_REDIS_URL: redis://redis:6379/0
       # Caddy overwrites X-Real-IP before forwarding to the API.
       BV_TRUST_PROXY_HEADERS: "true"
+      # Anonymous visitors can read the seeded demo project without signing in.
+      BV_PUBLIC_READ_PROJECT_SLUG: demo
     ports:
       - "8000:8000"
     depends_on:

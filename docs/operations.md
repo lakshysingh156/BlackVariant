@@ -27,9 +27,10 @@ process or CI runner.
 For a public demo without a server, click **Deploy to Render** in
 [docs/deploy-render.md](deploy-render.md). `render.yaml` provisions the Docker
 image from `deploy/Dockerfile.render` plus free PostgreSQL 16 and Key Value in
-one region, runs Alembic migrations at start and seeds a read-only viewer demo
-account. The single container serves both the built console (`BV_WEB_DIR`) and
-`/v1` on the same HTTPS origin. Render free services spin down after 15 idle
+one region, runs Alembic migrations at start, seeds the read-only viewer demo
+project and enables read-only anonymous browsing for it. The single container
+serves both the built console (`BV_WEB_DIR`) and `/v1` on the same HTTPS
+origin. Render free services spin down after 15 idle
 minutes, free Postgres expires 30 days after creation and free Key Value is
 in-memory; use the topology below or managed databases for durable production.
 
@@ -124,6 +125,37 @@ password to sign in. If you want a second demo project, pass a different
 tell you what already exists. There is no one-command reset: to start clean,
 restore a backup or remove the demo project through a database maintenance
 window.
+
+## Public read-only access
+
+By default every `/v1` read requires credentials. To let anonymous visitors
+read one project without login or signup, set its slug:
+
+```bash
+BV_PUBLIC_READ_PROJECT_SLUG=demo
+# Optional per-IP rate limit for anonymous reads:
+# BV_PUBLIC_READ_RATE_LIMIT=300
+# BV_PUBLIC_READ_RATE_WINDOW_SECONDS=60
+```
+
+The local `docker-compose.yml` and `render.yaml` set the slug to `demo`;
+`deploy/env.production.example` leaves it commented. The slug is validated at
+startup (3-60 lowercase letters, digits or hyphens). If the project does not
+exist yet, public reads return 401 until it is created (for example by
+`bv demo seed --slug demo`; `scripts/render-start.sh` passes the configured slug
+to the seed command).
+
+What anonymous visitors can read for that project: runs list/detail, scenario
+comparison evidence, run CSV export, scenarios and versions, and project or
+scenario trends. `GET /v1/auth/public` reports the enabled state so the console
+can offer the read-only preview. Everything else stays private: raw traces,
+API keys, project settings, members, provider secrets, audit log and every
+write return 401 without credentials. A malformed `X-BV-Project-ID` returns 400
+and a different project id returns 403. Requests that present an `Authorization`
+header or `bv_session` cookie are always authenticated strictly; invalid
+credentials return 401 rather than downgrading to anonymous. Anonymous reads use
+a Redis fixed-window limit per client IP (429 with `Retry-After`, or 503 if
+Redis is unavailable). Remove or unset the variable to disable public read.
 
 ## Backups
 

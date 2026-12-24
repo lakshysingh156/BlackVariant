@@ -6,8 +6,10 @@ alembic upgrade head
 if [ -n "${BV_DEMO_PASSWORD:-}" ]; then
   demo_email="${BV_DEMO_EMAIL:-demo@example.com}"
   demo_role="${BV_DEMO_ROLE:-viewer}"
+  demo_slug="${BV_PUBLIC_READ_PROJECT_SLUG:-demo}"
   printf '%s\n' "$BV_DEMO_PASSWORD" | bv demo seed \
     --email "$demo_email" \
+    --slug "$demo_slug" \
     --role "$demo_role" \
     --password-stdin
 fi

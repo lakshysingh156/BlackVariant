@@ -38,6 +38,10 @@ services:
         value: blackvariant-readonly-demo
       - key: BV_DEMO_ROLE
         value: viewer
+      # Anonymous visitors can read the seeded demo project without signing in.
+      # Clear or remove this variable in the Render dashboard to require login.
+      - key: BV_PUBLIC_READ_PROJECT_SLUG
+        value: demo
 
   - type: keyvalue
     name: blackvariant-kv

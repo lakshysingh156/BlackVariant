@@ -74,10 +74,12 @@ by uv) and Node 24.
 The button opens a Render Blueprint that provisions a real Docker web service
 serving the console + API on one origin, a PostgreSQL 16 database and a Render
 Key Value (Valkey/Redis-compatible) instance on free plans, runs migrations and
-seeds the synthetic demo. Sign in with `demo@example.com` /
-`blackvariant-readonly-demo` (read-only viewer). Free-plan caveats (spin-down,
-30-day database expiry, in-memory Key Value) and private-owner instructions are
-in [docs/deploy-render.md](docs/deploy-render.md).
+seeds the synthetic `demo` project. Open the deployed URL and browse that
+project **without an account** — reads are public and read-only; the viewer
+login (`demo@example.com` / `blackvariant-readonly-demo`) is available if you
+want a signed-in session. Free-plan caveats (spin-down, 30-day database expiry,
+in-memory Key Value) and private-owner instructions are in
+[docs/deploy-render.md](docs/deploy-render.md).
 
 ### Local
 
@@ -89,7 +91,9 @@ docker compose up -d --build
 
 The console is at **http://localhost:8080**, the API health probe at
 **http://localhost:8000/healthz**. Compose runs PostgreSQL 16, Redis 8, MinIO,
-the API (migrating on start) and the web build behind Caddy.
+the API (migrating on start) and the web build behind Caddy, and sets
+`BV_PUBLIC_READ_PROJECT_SLUG=demo` so the seeded demo project is readable
+without signing in.
 
 Run the example comparison locally — no database, API key or network needed:
 
@@ -104,15 +108,22 @@ uv run bv compare src/blackvariant/examples/refund_scenario.yaml \
 ```
 
 `bv compare` prints a per-scenario verdict and exits `1` only on a regression
-(`--json` for the full result). The console uses email-and-password login; there
-is no public signup. Seed a synthetic demo owner, project, scenarios and history
-through the real repositories, then sign in at http://localhost:8080:
+(`--json` for the full result). The console supports guest read-only browsing
+for the configured public project and email-and-password login for everything
+else; there is no public signup. Seed a synthetic demo owner, project,
+scenarios and history through the real repositories, then open
+http://localhost:8080 — visitors can read the `demo` project right away, or
+sign in with the seeded account:
 
 ```bash
 export BV_DATABASE_URL=postgresql://blackvariant:blackvariant@localhost:5432/blackvariant
 uv run bv demo seed --email demo@example.com
 # Prompts for a hidden password (12+ characters), or pass --password-stdin.
 # Add --role viewer for a read-only demo account.
+
+# Guest read-only check, no credentials:
+curl -fsS http://localhost:8000/v1/auth/public
+curl -fsS http://localhost:8000/v1/runs
 ```
 
 For CI or API access, create a project and an API key and provide the key to
@@ -188,6 +199,12 @@ and directly in the web console under **Scenarios → New scenario**.
   cursor-paginated audit log; retention purge command; backup/restore scripts
   with checksum and confirmation guards; production Compose with Caddy TLS, HSTS
   and console CSP; idempotent `bv demo seed` for the synthetic demo.
+- **Public read-only guest access** — `BV_PUBLIC_READ_PROJECT_SLUG` designates
+  one project that anonymous visitors can read without login or signup: runs,
+  comparison evidence, CSV export, scenarios and trends. Writes, raw traces,
+  API keys, project settings, members, provider keys and audit stay
+  authenticated; guest reads are per-IP rate-limited and invalid credentials
+  never downgrade (ADR 0014).
 - **Platform and quality gates** — FastAPI, SQLAlchemy 2 async, Alembic
   (`0001`–`0004`), PostgreSQL 16, Redis 8, React 19 + Vite + strict TypeScript,
   TanStack Query, Radix and CSS variables. CI runs ruff, mypy, pytest with a
@@ -202,8 +219,9 @@ runs console), 4 (scenario editor, compare evidence and trends), 5 (CI
 command, reports, PR comments and GitHub Action), 6 (planted-regression
 benchmark), 7 (security hardening, spend controls, retention, audit log,
 backups, deploy configuration and synthetic demo seed) and 8 (final UI
-accessibility polish, docs, one-click Render Blueprint and LICENSE) are
-complete. The demo video script is deferred for now.
+accessibility polish, docs, one-click Render Blueprint, LICENSE and public
+read-only guest access) are complete. The demo video script is deferred for
+now.
 
 | Milestone | Scope | Status |
 |---|---|---|
@@ -215,7 +233,7 @@ complete. The demo video script is deferred for now.
 | 5 | CLI polish, GitHub Action, PR comments, Markdown, JUnit, CSV and JSON reports | Done |
 | 6 | Planted-regression benchmark | Done |
 | 7 | Security hardening, spend controls, retention, audit log, backups, deploy, live demo | Done (deployable stack and demo seed; no public demo host provisioned from this repo) |
-| 8 | Final UI polish, accessibility audit, docs, one-click Render Blueprint, LICENSE | Done (demo video deferred) |
+| 8 | Final UI polish, accessibility audit, docs, one-click Render Blueprint, LICENSE, public read-only guest access | Done (demo video deferred) |
 
 ## Benchmark
 
@@ -264,8 +282,13 @@ definitions and honest limits.
 - The console uses HttpOnly session cookies and CSRF headers; no credential or
   CSRF token is kept in browser storage (only the active project id is stored
   in `localStorage`). Accounts, password resets and memberships are managed with
-  the CLI; there is no public signup or self-service password reset. The console
-  CSP allows inline styles for the CSS-variable/Radix runtime, while scripts
+  the CLI; there is no public signup or self-service password reset. Anonymous
+  visitors can read runs, scenarios, comparisons, exports and trends for the
+  single project named by `BV_PUBLIC_READ_PROJECT_SLUG` (off by default; Compose
+  and Render set it to `demo`). Raw traces, API keys, settings, members,
+  provider secrets, audit and every write remain behind authentication, and
+  guest reads are rate-limited per IP in Redis (failing closed). The console CSP
+  allows inline styles for the CSS-variable/Radix runtime, while scripts
   remain same-origin only.
 - Traces and run payloads are stored inline in PostgreSQL. S3/MinIO offloading
   for objects over 256 KiB is not wired yet; oversize payloads are rejected.
@@ -311,13 +334,15 @@ definitions and honest limits.
 - [Benchmark](docs/benchmark.md) — generated regression and harmless-change
   cases, one-command metrics and captured results.
 - [Operations](docs/operations.md) — production deploy, first account, demo
-  seed, backups, restore, retention, spend controls and audit log.
+  seed, public read-only access, backups, restore, retention, spend controls
+  and audit log.
 - [Deploy on Render](docs/deploy-render.md) — one-click free Blueprint,
-  demo viewer login, free-tier caveats and local image reproduction.
+  no-account read-only demo, viewer login, free-tier caveats and local image
+  reproduction.
 - [Security](SECURITY.md) — threat model and the real status of each control.
 - [ADRs](docs/adr) — decisions behind the single package, local replay, design
-  system, schemas, idempotency, simulation, verdicts and security controls
-  (ADR 0001–0013).
+  system, schemas, idempotency, simulation, verdicts, security controls and
+  public read-only access (ADR 0001–0014).
 - [Web design contract](web/DESIGN.md) — tokens, primitives and rules; the
   living sheet is at `/__design`.
 

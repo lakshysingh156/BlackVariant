@@ -642,7 +642,10 @@ project control columns (`kill_switch`, budget/retention/concurrency values).
   `X-BV-Project-ID` or a single membership; owner-only settings, membership,
   secret, purge and audit endpoints. Member/owner writes require the role
   threshold; all authenticated unsafe requests pass the per-project Redis
-  write limit.
+  write limit. Read routes for runs, scenario metadata and trends use
+  `require_reader`, which also admits an anonymous guest for the single public
+  project configured by `BV_PUBLIC_READ_PROJECT_SLUG` (ADR 0014); writes and
+  sensitive reads never use it.
 - **Rate limits/concurrency:** Redis Lua fixed-window limiter for login (IP +
   hashed email) and writes, plus ZSET lease limiter per project around
   `POST /v1/runs`; both fail closed with 503 and return 429 with `Retry-After`
@@ -677,14 +680,51 @@ project control columns (`kill_switch`, budget/retention/concurrency values).
   tested; the Render image and Blueprint are schema-validated and smoke-tested
   locally, not deployed to a public host from this repository.
 
+## Public read-only guest access (Milestone 8)
+
+Decisions are in ADR 0014. Milestone 8 adds an opt-in anonymous reader for one
+project without changing the database schema or migration history.
+
+- **Configuration:** `BV_PUBLIC_READ_PROJECT_SLUG` (default `None`, disabled;
+  normalized and validated as 3-60 lowercase letters, digits or hyphens),
+  `BV_PUBLIC_READ_RATE_LIMIT` (default 300) and
+  `BV_PUBLIC_READ_RATE_WINDOW_SECONDS` (default 60). Local Compose and
+  `render.yaml` set the slug to `demo`; production templates leave it off.
+- **Dependency chain:** `require_reader` in `api/deps.py` delegates to the
+  normal strict `_authenticate` path whenever an `Authorization` header or
+  `bv_session` cookie is present. Only a request with neither may resolve
+  `resolve_public_read_project(session, settings)` and receive a guest
+  `AuthContext` (role `viewer`, `actor_type="guest"`, zero actor id) for that
+  project. Invalid credentials never downgrade to guest.
+- **Public routes:** runs list/detail/scenario comparison/CSV export, scenario
+  list/detail/versions/version detail and project/scenario trends. Everything
+  else, including raw traces, API keys, project settings, members, provider
+  secrets, audit log and all writes, stays on `require_viewer` /
+  `require_member` / `require_owner`.
+- **Project scoping and limits:** a guest `X-BV-Project-ID` must match the
+  public project (400 `invalid-project-id` for malformed, 403
+  `project-access-denied` for another project). Guest reads consume a
+  per-IP Redis fixed-window limit that fails closed with 503. Unknown or
+  disabled public slugs leave guest reads at 401.
+- **Discovery and console:** `GET /v1/auth/public` returns
+  `{enabled, project, role}` with project id, name, slug and `viewer` role (or
+  `enabled=false, project=null`). On anonymous boot the console fetches it and
+  enters a read-only preview shell when enabled; the login screen offers
+  "Browse <project> read-only" and sign-out returns to the preview.
+- **Deployment:** `scripts/render-start.sh` passes
+  `--slug "$BV_PUBLIC_READ_PROJECT_SLUG"` so the seeded demo project matches the
+  public slug; the local Compose API sets it to `demo`.
+
 ## Local runtime
 
 `docker-compose.yml` runs postgres:16.16-alpine, redis:8.8-alpine, MinIO
 (pinned Bitnami archive build; the official minio/minio image is no longer
 published on Docker Hub), the API on :8000 and the web build on :8080. The API
-container runs `alembic upgrade head` before starting. The web container's
-Caddy config proxies `/v1/*` to `api:8000`, so the console uses same-origin
-requests at `http://localhost:8080`.
+container runs `alembic upgrade head` before starting and sets
+`BV_PUBLIC_READ_PROJECT_SLUG=demo` so the seeded demo project is readable
+without an account. The web container's Caddy config proxies `/v1/*` to
+`api:8000`, so the console uses same-origin requests at
+`http://localhost:8080`.
 
 For production, `deploy/compose.production.yml` runs postgres, redis, api and
 web with only Caddy publishing 80/443; `deploy/Caddyfile.prod` terminates TLS
@@ -693,8 +733,10 @@ and operator steps are documented in [docs/operations.md](operations.md).
 
 For a one-click free demo, `render.yaml` builds `deploy/Dockerfile.render`
 (Node-built console in `/app/web` plus the API image) and provisions Render
-Postgres 16 and Key Value. `scripts/render-start.sh` runs migrations, seeds a
-read-only viewer demo when `BV_DEMO_PASSWORD` is set, and starts Uvicorn. With
+Postgres 16 and Key Value. `scripts/render-start.sh` runs migrations, seeds the
+demo project at slug `demo` when `BV_DEMO_PASSWORD` is set, and starts Uvicorn.
+`render.yaml` sets `BV_PUBLIC_READ_PROJECT_SLUG=demo`, so that project is
+readable without signing in. With
 `BV_WEB_DIR` set, `blackvariant.api.web` serves the built SPA on the same
 origin as `/v1` with the console CSP; see
 [docs/deploy-render.md](deploy-render.md).
