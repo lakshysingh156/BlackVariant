@@ -7,8 +7,8 @@ export interface LogoMarkProps {
 }
 
 /**
- * The BlackVariant mark: two overlapping rounded tiles. The outlined tile is
- * the baseline run, the solid tile is the variant under test.
+ * The BlackVariant mark: a rounded frame split into two halves. The solid
+ * half is the baseline run, the outlined half is the variant under test.
  */
 export function LogoMark({ size = 18, className }: LogoMarkProps) {
   return (
@@ -22,16 +22,21 @@ export function LogoMark({ size = 18, className }: LogoMarkProps) {
       focusable="false"
     >
       <rect
-        x="2.4"
-        y="2.4"
-        width="13.2"
-        height="13.2"
-        rx="4"
+        x="2.8"
+        y="2.8"
+        width="18.4"
+        height="18.4"
+        rx="5"
         stroke="currentColor"
-        strokeOpacity="0.55"
-        strokeWidth="1.7"
+        strokeWidth="1.8"
       />
-      <rect x="8.4" y="8.4" width="13.2" height="13.2" rx="4" fill="currentColor" />
+      <path
+        d="M12 2.8h4.2a5 5 0 0 1 5 5v8.4a5 5 0 0 1-5 5H12V2.8Z"
+        fill="currentColor"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }
