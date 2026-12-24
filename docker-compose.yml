@@ -2,7 +2,7 @@ name: blackvariant
 
 services:
   postgres:
-    image: postgres:16.16-alpine
+    image: postgres:19.0-alpine
     environment:
       POSTGRES_USER: blackvariant
       POSTGRES_PASSWORD: blackvariant
