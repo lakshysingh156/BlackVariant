@@ -211,7 +211,7 @@ async def oauth_authorize(
     )
     response.set_cookie(
         key=_OAUTH_STATE_COOKIE,
-        value=f"{provider}.{intent}.{state}.{verifier}",
+        value=f"{state}.{verifier}",
         max_age=_OAUTH_STATE_TTL_SECONDS,
         path="/v1/auth/oauth",
         httponly=True,
@@ -228,26 +228,21 @@ async def oauth_callback(
     session: AsyncSession = Depends(get_session),
     code: str | None = Query(default=None, max_length=2048),
     state: str | None = Query(default=None, max_length=128),
+    intent: Literal["login", "signup"] = Query(default="login"),
     error: str | None = Query(default=None, max_length=128),
 ) -> RedirectResponse:
     settings: Settings = request.app.state.settings
     cookie = request.cookies.get(_OAUTH_STATE_COOKIE, "")
-    cookie_provider, provider_separator, payload = cookie.partition(".")
-    cookie_intent, intent_separator, state_payload = payload.partition(".")
-    cookie_state, state_separator, verifier = state_payload.partition(".")
+    cookie_state, state_separator, verifier = cookie.partition(".")
     if (
         not state
-        or not provider_separator
-        or cookie_provider != provider
-        or not intent_separator
-        or cookie_intent not in {"login", "signup"}
         or not state_separator
         or not cookie_state
         or not hmac.compare_digest(state, cookie_state)
         or not verifier
     ):
         return _oauth_redirect(settings, error="invalid_state")
-    signup = cookie_intent == "signup"
+    signup = intent == "signup"
     if error is not None:
         return _oauth_redirect(settings, error="cancelled", signup=signup)
     if not code:
