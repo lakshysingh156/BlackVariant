@@ -12,6 +12,15 @@ const REPLAY_ROWS = [
 
 const STACK = ["Python 3.12", "FastAPI", "React 19", "TypeScript", "PostgreSQL", "Docker"];
 
+const VERDICT_STREAM = [
+  { scenario: "refund_duplicate_guard", verdict: "regression" },
+  { scenario: "calendar_double_book", verdict: "pass" },
+  { scenario: "order_status_tool_args", verdict: "pass" },
+  { scenario: "escalation_flaky_baseline", verdict: "flaky" },
+  { scenario: "refund_faster_path", verdict: "improved" },
+  { scenario: "write_tool_guard", verdict: "pass" },
+] as const;
+
 function ArrowIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
@@ -96,6 +105,33 @@ function SectionArrow() {
   );
 }
 
+function VerdictTicker() {
+  return (
+    <section className={styles.tickerBand} aria-label="Verdict signal stream">
+      <p className="bv-visually-hidden">
+        Continuous verdict stream: pass, regression, flaky and improved outcomes across scenarios.
+      </p>
+      <p className={styles.tickerLabel}>Continuous release signal</p>
+      <div className={styles.tickerViewport}>
+        <div className={styles.tickerTrack}>
+          {[0, 1].map((copy) => (
+            <ul key={copy} className={styles.tickerList} aria-hidden={copy === 1}>
+              {VERDICT_STREAM.map((item) => (
+                <li key={`${copy}-${item.scenario}`} className={styles.tickerItem}>
+                  <span className={styles.tickerScenario}>{item.scenario}</span>
+                  <span className={`${styles.tickerVerdict} ${styles[`verdict_${item.verdict}`]}`}>
+                    {item.verdict}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function LandingPage() {
   return (
     <div className={styles.page}>
@@ -161,6 +197,8 @@ export function LandingPage() {
           </div>
           <ReplayPreview />
         </section>
+
+        <VerdictTicker />
 
         <section className={styles.stackBand} aria-label="Built with">
           <p>Built with a production-minded stack</p>

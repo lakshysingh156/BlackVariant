@@ -164,6 +164,10 @@ docs/operations.md   deployment, accounts, backups, retention and security opera
    without leaking internals, unless the response had already started.
 5. Handled errors (HTTP exceptions, validation errors) are converted to
    `application/problem+json` with a stable `type` and `request_id`.
+6. Responses larger than 1 KiB (run payloads, CSV exports, console assets)
+   are gzip-compressed by `GZipMiddleware`, which runs inside the
+   request-context middleware so request ids, security headers and problem
+   documents are unaffected.
 
 ### Configuration
 

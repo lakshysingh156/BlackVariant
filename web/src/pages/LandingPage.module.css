@@ -1147,4 +1147,124 @@ main,
   .footerLinks a {
     transition: none;
   }
+
+  .tickerTrack {
+    animation: none;
+  }
+
+  .tickerViewport {
+    overflow-x: auto;
+  }
+}
+
+.tickerBand {
+  display: grid;
+  grid-template-columns: minmax(160px, 0.4fr) 2fr;
+  align-items: center;
+  gap: 28px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--bv-border);
+}
+
+.tickerLabel {
+  margin: 0;
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  line-height: 1.65;
+  text-transform: uppercase;
+}
+
+.tickerViewport {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tickerTrack {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  width: max-content;
+  animation: bv-ticker-scroll 36s linear infinite;
+}
+
+.tickerViewport:hover .tickerTrack,
+.tickerViewport:focus-within .tickerTrack {
+  animation-play-state: paused;
+}
+
+.tickerList {
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tickerItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+
+.tickerScenario {
+  color: var(--bv-muted);
+  font-family: var(--bv-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+}
+
+.tickerVerdict {
+  padding: 2px 8px;
+  border: 1px solid var(--bv-border-strong);
+  border-radius: 999px;
+  color: var(--bv-muted);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.verdict_pass {
+  border-color: var(--bv-success-soft);
+  background: var(--bv-success-soft);
+  color: var(--bv-success);
+}
+
+.verdict_regression {
+  border-color: var(--bv-danger-soft);
+  background: var(--bv-danger-soft);
+  color: var(--bv-danger);
+}
+
+.verdict_flaky {
+  border-color: var(--bv-warning-soft);
+  background: var(--bv-warning-soft);
+  color: var(--bv-warning);
+}
+
+.verdict_improved {
+  border-color: var(--bv-accent-soft);
+  background: var(--bv-accent-soft);
+  color: var(--bv-accent);
+}
+
+@keyframes bv-ticker-scroll {
+  from {
+    transform: translateX(0);
+  }
+
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 720px) {
+  .tickerBand {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
 }

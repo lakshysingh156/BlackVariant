@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 
 import { ApiError } from "../api/client";
@@ -158,7 +166,10 @@ function ScenarioEditor({
   const [baselineYaml, setBaselineYaml] = useState(initialYaml);
   const [debouncedYaml, setDebouncedYaml] = useState(initialYaml);
   const [savedVersion, setSavedVersion] = useState<ScenarioVersionMeta | null>(null);
+  const [copyNotice, setCopyNotice] = useState<string | null>(null);
   const allowNavigationRef = useRef(false);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingCaretRef = useRef<number | null>(null);
 
   const scenarioId = mode === "edit" && scenario ? scenario.id : null;
   const dirty = yaml !== baselineYaml;
@@ -257,6 +268,55 @@ function ScenarioEditor({
     resetCreate();
     resetVersion();
   };
+
+  const handleYamlKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== "Tab" || !canWrite) return;
+    event.preventDefault();
+    const target = event.currentTarget;
+    const { value, selectionStart, selectionEnd } = target;
+    if (event.shiftKey) {
+      const lineStart = value.lastIndexOf("\n", selectionStart - 1) + 1;
+      const lineEnd = value.indexOf("\n", selectionEnd);
+      const end = lineEnd === -1 ? value.length : lineEnd;
+      const line = value.slice(lineStart, end);
+      const dedented = line.replace(/^ {1,2}/, "");
+      const removed = line.length - dedented.length;
+      if (removed === 0) return;
+      setYaml(`${value.slice(0, lineStart)}${dedented}${value.slice(end)}`);
+      pendingCaretRef.current = Math.max(lineStart, selectionStart - removed);
+      resetCreate();
+      resetVersion();
+      return;
+    }
+    setYaml(`${value.slice(0, selectionStart)}  ${value.slice(selectionEnd)}`);
+    pendingCaretRef.current = selectionStart + 2;
+    resetCreate();
+    resetVersion();
+  };
+
+  // Restore the caret after Tab edits; a controlled textarea would otherwise
+  // move it to the end of the document on the next render.
+  useEffect(() => {
+    const caret = pendingCaretRef.current;
+    if (caret === null) return;
+    pendingCaretRef.current = null;
+    textareaRef.current?.setSelectionRange(caret, caret);
+  }, [yaml]);
+
+  const copyYaml = useCallback(async () => {
+    try {
+      await navigator.clipboard.writeText(yaml);
+      setCopyNotice("Copied scenario YAML to the clipboard.");
+    } catch {
+      setCopyNotice("Copy failed. Select the YAML and copy it manually.");
+    }
+  }, [yaml]);
+
+  useEffect(() => {
+    if (copyNotice === null) return;
+    const timer = window.setTimeout(() => setCopyNotice(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [copyNotice]);
 
   const showingCurrent = debouncedYaml === yaml;
   const validationChecking =
@@ -423,16 +483,23 @@ function ScenarioEditor({
               <label htmlFor="scenario-yaml" className={styles.panelTitle}>
                 Scenario YAML
               </label>
-              <span className={cx(styles.byteCount, overByteLimit && styles.byteCountOver)}>
-                {integerFormatter.format(byteCount)} / {integerFormatter.format(MAX_YAML_BYTES)}{" "}
-                bytes
-              </span>
+              <div className={styles.panelTools}>
+                <Button size="sm" variant="secondary" onClick={() => void copyYaml()}>
+                  Copy YAML
+                </Button>
+                <span className={cx(styles.byteCount, overByteLimit && styles.byteCountOver)}>
+                  {integerFormatter.format(byteCount)} / {integerFormatter.format(MAX_YAML_BYTES)}{" "}
+                  bytes
+                </span>
+              </div>
             </div>
             <textarea
               id="scenario-yaml"
+              ref={textareaRef}
               className={cx(styles.textarea, !canWrite && styles.textareaReadOnly)}
               value={yaml}
               onChange={handleYamlChange}
+              onKeyDown={handleYamlKeyDown}
               readOnly={!canWrite}
               spellCheck={false}
               autoCapitalize="off"
@@ -445,7 +512,7 @@ function ScenarioEditor({
               <span id="scenario-yaml-hint" className={styles.footerHint}>
                 Nothing is executed here. Python predicate checks run only in your local replay.
               </span>
-              <span>Ctrl+S to save</span>
+              <span role="status">{copyNotice ?? "Tab indents · Ctrl+S to save"}</span>
             </div>
           </section>
 

@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from redis.asyncio import Redis
 
 from blackvariant import __version__
@@ -102,6 +103,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = resolved
     app.add_middleware(RequestBodyLimitMiddleware)
+    # Compression runs inside the request-context middleware so security
+    # headers, CSP and RFC 7807 problem documents are attached after it.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
     if resolved.cors_origins:
         app.add_middleware(
             CORSMiddleware,

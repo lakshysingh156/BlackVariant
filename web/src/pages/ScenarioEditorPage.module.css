@@ -161,6 +161,12 @@
   white-space: nowrap;
 }
 
+.panelTools {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
+}
+
 .byteCountOver {
   color: var(--bv-danger);
 }

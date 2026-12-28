@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CREATED_AT,
@@ -114,6 +114,47 @@ describe("ScenarioEditorPage", () => {
     );
     expect(createCall).toBeDefined();
     expect(requestBody(createCall?.[1])).toEqual({ yaml: starterYaml });
+  });
+
+  it("copies the YAML to the clipboard and indents with Tab and Shift+Tab", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText },
+    });
+    mockFetch(async (input, init) => {
+      if (fetchUrl(input) === "/v1/scenarios/validate" && init?.method === "POST") {
+        return jsonResponse(makeValidation());
+      }
+      throw new Error("Unexpected request");
+    });
+
+    renderConsole("/scenarios/new", newRoutes());
+
+    const textarea = screen.getByLabelText("Scenario YAML") as HTMLTextAreaElement;
+    const starterYaml = textarea.value;
+    const anchor = starterYaml.indexOf("name:");
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy YAML" }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(starterYaml);
+    const copiedNotice = await screen.findByText("Copied scenario YAML to the clipboard.");
+    expect(copiedNotice).toBeTruthy();
+
+    textarea.setSelectionRange(anchor, anchor);
+    fireEvent.keyDown(textarea, { key: "Tab" });
+
+    expect(textarea.value).toBe(
+      `${starterYaml.slice(0, anchor)}  ${starterYaml.slice(anchor)}`,
+    );
+    expect(screen.getByText("Unsaved changes")).toBeTruthy();
+
+    textarea.setSelectionRange(anchor + 2, anchor + 2);
+    fireEvent.keyDown(textarea, { key: "Tab", shiftKey: true });
+
+    expect(textarea.value).toBe(starterYaml);
+    expect(screen.queryByText("Unsaved changes")).toBeNull();
   });
 
   it("shows validation errors and keeps save disabled for invalid YAML", async () => {
