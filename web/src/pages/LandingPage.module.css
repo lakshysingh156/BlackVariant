@@ -231,7 +231,7 @@ main,
   margin: 0;
   font-size: clamp(52px, 7vw, 88px);
   font-weight: var(--bv-weight-medium);
-  line-height: 1.0;
+  line-height: 1;
   letter-spacing: -0.06em;
 }
 

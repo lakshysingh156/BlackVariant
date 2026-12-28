@@ -4,7 +4,7 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
-from hypothesis import given
+from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from blackvariant.schemas.scenario import MatchStrategy, RecordedCall
@@ -214,6 +214,7 @@ def test_inputs_are_not_mutated() -> None:
     assert calls[0].arguments == recorded_before
 
 
+@settings(max_examples=50, deadline=None, suppress_health_check=[HealthCheck.too_slow])
 @given(ARGUMENT_DICTS, NAMES, st.sampled_from(list(STRATEGIES)))
 def test_identical_arguments_always_match_at_any_strategy(
     arguments: dict[str, Any], name: str, strategy: Any

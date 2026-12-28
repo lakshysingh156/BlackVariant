@@ -145,9 +145,7 @@ describe("ScenarioEditorPage", () => {
     textarea.setSelectionRange(anchor, anchor);
     fireEvent.keyDown(textarea, { key: "Tab" });
 
-    expect(textarea.value).toBe(
-      `${starterYaml.slice(0, anchor)}  ${starterYaml.slice(anchor)}`,
-    );
+    expect(textarea.value).toBe(`${starterYaml.slice(0, anchor)}  ${starterYaml.slice(anchor)}`);
     expect(screen.getByText("Unsaved changes")).toBeTruthy();
 
     textarea.setSelectionRange(anchor + 2, anchor + 2);
