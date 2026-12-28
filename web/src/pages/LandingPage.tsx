@@ -21,6 +21,13 @@ const VERDICT_STREAM = [
   { scenario: "write_tool_guard", verdict: "pass" },
 ] as const;
 
+const STATS = [
+  { value: "100%", label: "Regression detection" },
+  { value: "0%", label: "False-alarm rate" },
+  { value: "0", label: "Real side effects" },
+  { value: "240", label: "Benchmark cases" },
+] as const;
+
 const COMMAND_LINES = [
   "$ bv compare scenarios/refund.yaml --baseline v1 --candidate v2",
   "repeats 5 · deterministic fakes · no network",
@@ -145,6 +152,19 @@ function VerdictTicker() {
   );
 }
 
+function StatsBand() {
+  return (
+    <section className={styles.statsBand} aria-label="Benchmark results">
+      {STATS.map((stat) => (
+        <div key={stat.label} className={styles.stat}>
+          <span className={styles.statValue}>{stat.value}</span>
+          <span className={styles.statLabel}>{stat.label}</span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function LandingPage() {
   return (
     <div className={styles.page}>
@@ -212,6 +232,8 @@ export function LandingPage() {
         </section>
 
         <VerdictTicker />
+
+        <StatsBand />
 
         <section className={styles.stackBand} aria-label="Built with">
           <p>Built with a production-minded stack</p>

@@ -32,6 +32,7 @@ main,
 .header,
 .hero,
 .stackBand,
+.statsBand,
 .workflow,
 .safety,
 .engineering,
@@ -41,7 +42,6 @@ main,
   margin-right: auto;
   margin-left: auto;
 }
-
 .header {
   position: sticky;
   top: 0;
@@ -229,10 +229,10 @@ main,
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(48px, 6.2vw, 80px);
+  font-size: clamp(52px, 7vw, 88px);
   font-weight: var(--bv-weight-medium);
-  line-height: 1.02;
-  letter-spacing: -0.055em;
+  line-height: 1.0;
+  letter-spacing: -0.06em;
 }
 
 .heroTitleAccent {
@@ -536,6 +536,40 @@ main,
   text-transform: uppercase;
 }
 
+.statsBand {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bv-space-1);
+  padding: var(--bv-space-6) var(--bv-space-5);
+  border-left: var(--bv-border-width) solid var(--bv-border);
+}
+
+.stat:first-child {
+  border-left: 0;
+}
+
+.statValue {
+  color: var(--bv-fg);
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: var(--bv-weight-medium);
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.statLabel {
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
 .tickerViewport {
   min-width: 0;
   overflow: hidden;
@@ -701,7 +735,7 @@ main,
   position: relative;
   min-width: 0;
   padding: var(--bv-space-6);
-  border-top: var(--bv-border-width) solid var(--bv-border-strong);
+  border-top: 2px solid var(--bv-border);
   transition: border-color var(--bv-duration-fast) var(--bv-ease);
 }
 
@@ -1011,16 +1045,15 @@ main,
   align-items: center;
   justify-content: center;
   gap: var(--bv-space-2);
-  padding: var(--bv-space-16) var(--bv-space-8);
-  border: var(--bv-border-width) solid var(--bv-border);
-  border-top-color: var(--bv-border-strong);
+  padding: var(--bv-space-20) var(--bv-space-8);
+  border: var(--bv-border-width) solid var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
   background: var(--bv-surface);
   text-align: center;
 }
 
 .finalCta h2 {
-  font-size: clamp(26px, 3vw, 36px);
+  font-size: clamp(32px, 4vw, 48px);
 }
 
 .finalCta > p:not(.eyebrow) {
@@ -1076,6 +1109,7 @@ main,
   .header,
   .hero,
   .stackBand,
+  .statsBand,
   .workflow,
   .safety,
   .engineering,
@@ -1125,6 +1159,14 @@ main,
   .tickerBand {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--bv-space-3);
+  }
+
+  .statsBand {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat:nth-child(3) {
+    border-left: 0;
   }
 
   .workflow,
@@ -1212,6 +1254,7 @@ main,
   .header,
   .hero,
   .stackBand,
+  .statsBand,
   .workflow,
   .safety,
   .engineering,
@@ -1363,7 +1406,6 @@ main,
   }
 
   .tickerViewport {
-    mask-image: none;
     overflow-x: auto;
   }
 }
