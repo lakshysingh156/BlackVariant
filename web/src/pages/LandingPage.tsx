@@ -21,6 +21,11 @@ const VERDICT_STREAM = [
   { scenario: "write_tool_guard", verdict: "pass" },
 ] as const;
 
+const COMMAND_LINES = [
+  "$ bv compare scenarios/refund.yaml --baseline v1 --candidate v2",
+  "repeats 5 · deterministic fakes · no network",
+] as const;
+
 function ArrowIcon() {
   return (
     <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
@@ -48,6 +53,14 @@ function ReplayPreview() {
             <h2>Replay verdicts</h2>
           </div>
           <span className={styles.repeatLabel}>5 repeats / scenario</span>
+        </div>
+        <div className={styles.commandBlock} aria-hidden="true">
+          {COMMAND_LINES.map((line) => (
+            <span key={line} className={styles.commandLine}>
+              <i />
+              {line}
+            </span>
+          ))}
         </div>
         <div className={styles.tableWrap}>
           <table className={styles.replayTable} aria-label="Illustrative replay verdicts">
@@ -171,7 +184,7 @@ export function LandingPage() {
             </p>
             <h1 id="hero-title">
               Ship agent changes <br />
-              <span>with evidence.</span>
+              <span className={styles.heroTitleAccent}>with evidence.</span>
             </h1>
             <p className={styles.heroDescription}>
               Replay real agent behavior against new prompts, models, and tools. Catch meaningful
@@ -211,7 +224,10 @@ export function LandingPage() {
 
         <section className={styles.workflow} id="workflow" aria-labelledby="workflow-title">
           <div className={styles.sectionIntro}>
-            <p className={styles.eyebrow}>A clearer release signal</p>
+            <p className={styles.eyebrow}>
+              <span className={styles.eyebrowMark} aria-hidden="true" />
+              A clearer release signal
+            </p>
             <h2 id="workflow-title">
               Test what your agent does,
               <br />
@@ -283,7 +299,10 @@ export function LandingPage() {
 
         <section className={styles.safety} id="product" aria-labelledby="safety-title">
           <div className={styles.safetyCopy}>
-            <p className={styles.eyebrow}>Safety is part of the design</p>
+            <p className={styles.eyebrow}>
+              <span className={styles.eyebrowMark} aria-hidden="true" />
+              Safety is part of the design
+            </p>
             <h2 id="safety-title">A test environment that cannot call production.</h2>
             <p>
               Replay stays in your process or CI runner. Write-classified tools must resolve to a
@@ -332,7 +351,10 @@ export function LandingPage() {
           aria-labelledby="engineering-title"
         >
           <div className={styles.engineeringHead}>
-            <p className={styles.eyebrow}>The engineering behind the product</p>
+            <p className={styles.eyebrow}>
+              <span className={styles.eyebrowMark} aria-hidden="true" />
+              The engineering behind the product
+            </p>
             <h2 id="engineering-title">Thoughtful systems, end to end.</h2>
           </div>
           <div className={styles.engineeringGrid}>
@@ -377,11 +399,12 @@ export function LandingPage() {
         </section>
 
         <section className={styles.finalCta} aria-labelledby="final-title">
-          <div>
-            <p className={styles.eyebrow}>Make the next change with confidence</p>
-            <h2 id="final-title">See the evidence for yourself.</h2>
-            <p>Create a private workspace or explore the source on GitHub.</p>
-          </div>
+          <p className={styles.eyebrow}>
+            <span className={styles.eyebrowMark} aria-hidden="true" />
+            Make the next change with confidence
+          </p>
+          <h2 id="final-title">See the evidence for yourself.</h2>
+          <p>Create a private workspace or explore the source on GitHub.</p>
           <div className={styles.finalActions}>
             <Link to="/signup" className={styles.primaryButton}>
               Get started <ArrowIcon />
