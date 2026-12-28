@@ -247,8 +247,7 @@ export function LandingPage() {
         <section className={styles.workflow} id="workflow" aria-labelledby="workflow-title">
           <div className={styles.sectionIntro}>
             <p className={styles.eyebrow}>
-              <span className={styles.eyebrowMark} aria-hidden="true" />
-              A clearer release signal
+              <span className={styles.eyebrowMark} aria-hidden="true" />A clearer release signal
             </p>
             <h2 id="workflow-title">
               Test what your agent does,
