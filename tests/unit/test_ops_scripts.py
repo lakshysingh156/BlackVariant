@@ -13,6 +13,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 BACKUP = ROOT / "scripts" / "backup-postgres.sh"
 RESTORE = ROOT / "scripts" / "restore-postgres.sh"
+RENDER_START = ROOT / "scripts" / "render-start.sh"
 
 
 def _find_usable_bash() -> str | None:
@@ -71,7 +72,7 @@ def _run(
 
 
 def test_scripts_are_executable_and_parse() -> None:
-    for script in (BACKUP, RESTORE):
+    for script in (BACKUP, RESTORE, RENDER_START):
         if os.name != "nt":
             mode = script.stat().st_mode
             assert mode & stat.S_IXUSR, f"{script.name} should be executable"
