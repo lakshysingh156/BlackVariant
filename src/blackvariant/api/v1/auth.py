@@ -200,6 +200,8 @@ async def oauth_authorize(
     )
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(48)
+    cookie_provider = "google" if provider == "google" else "github"
+    cookie_intent = "signup" if intent == "signup" else "login"
     response = RedirectResponse(
         authorization_url(
             provider,
@@ -211,7 +213,7 @@ async def oauth_authorize(
     )
     response.set_cookie(
         key=_OAUTH_STATE_COOKIE,
-        value=f"{provider}.{intent}.{state}.{verifier}",
+        value=f"{cookie_provider}.{cookie_intent}.{state}.{verifier}",
         max_age=_OAUTH_STATE_TTL_SECONDS,
         path="/v1/auth/oauth",
         httponly=True,
