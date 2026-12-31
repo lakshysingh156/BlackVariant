@@ -29,7 +29,7 @@
 }
 
 .heroBackdrop .aura {
-  opacity: 0.72;
+  opacity: 0.18;
 }
 
 .terrain {
@@ -37,7 +37,11 @@
 }
 
 .heroBackdrop .terrain {
-  opacity: 1;
+  opacity: 0.3;
+}
+
+.heroBackdrop .grid {
+  opacity: 0.35;
 }
 
 .shade {

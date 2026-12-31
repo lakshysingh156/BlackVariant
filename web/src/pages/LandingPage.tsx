@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ConsoleBackdrop } from "../components/ConsoleBackdrop";
@@ -12,13 +13,11 @@ const REPLAY_ROWS = [
 
 const STACK = ["Python 3.12", "FastAPI", "React 19", "TypeScript", "PostgreSQL", "Docker"];
 
-const VERDICT_STREAM = [
-  { scenario: "refund_duplicate_guard", verdict: "regression" },
-  { scenario: "calendar_double_book", verdict: "pass" },
-  { scenario: "order_status_tool_args", verdict: "pass" },
-  { scenario: "escalation_flaky_baseline", verdict: "flaky" },
-  { scenario: "refund_faster_path", verdict: "improved" },
-  { scenario: "write_tool_guard", verdict: "pass" },
+const VERDICT_GUIDE = [
+  { label: "Pass", description: "Checks held", verdict: "pass" },
+  { label: "Regression", description: "Candidate failed", verdict: "regression" },
+  { label: "Flaky", description: "Baseline quarantined", verdict: "flaky" },
+  { label: "Improved", description: "Candidate got better", verdict: "improved" },
 ] as const;
 
 const STATS = [
@@ -127,26 +126,22 @@ function SectionArrow() {
 
 function VerdictTicker() {
   return (
-    <section className={styles.tickerBand} aria-label="Verdict signal stream">
+    <section className={styles.tickerBand} aria-label="Verdict outcomes">
       <p className="bv-visually-hidden">
-        Continuous verdict stream: pass, regression, flaky and improved outcomes across scenarios.
+        Four possible outcomes: pass, regression, flaky and improved.
       </p>
-      <p className={styles.tickerLabel}>Continuous release signal</p>
+      <p className={styles.tickerLabel}>Four outcomes, clearly explained</p>
       <div className={styles.tickerViewport}>
-        <div className={styles.tickerTrack}>
-          {[0, 1].map((copy) => (
-            <ul key={copy} className={styles.tickerList} aria-hidden={copy === 1}>
-              {VERDICT_STREAM.map((item) => (
-                <li key={`${copy}-${item.scenario}`} className={styles.tickerItem}>
-                  <span className={styles.tickerScenario}>{item.scenario}</span>
-                  <span className={`${styles.tickerVerdict} ${styles[`verdict_${item.verdict}`]}`}>
-                    {item.verdict}
-                  </span>
-                </li>
-              ))}
-            </ul>
+        <ul className={styles.tickerList} data-reveal>
+          {VERDICT_GUIDE.map((item) => (
+            <li key={item.verdict} className={styles.tickerItem}>
+              <span className={`${styles.tickerVerdict} ${styles[`verdict_${item.verdict}`]}`}>
+                {item.label}
+              </span>
+              <span className={styles.tickerDescription}>{item.description}</span>
+            </li>
           ))}
-        </div>
+        </ul>
       </div>
     </section>
   );
@@ -155,19 +150,68 @@ function VerdictTicker() {
 function StatsBand() {
   return (
     <section className={styles.statsBand} aria-label="Benchmark results">
-      {STATS.map((stat) => (
-        <div key={stat.label} className={styles.stat}>
-          <span className={styles.statValue}>{stat.value}</span>
-          <span className={styles.statLabel}>{stat.label}</span>
-        </div>
-      ))}
+      <div className={styles.statsIntro}>
+        <p>Planted-regression benchmark</p>
+        <p>Deterministic example agents · not live LLM traffic</p>
+      </div>
+      <div className={styles.statsGrid} data-reveal>
+        {STATS.map((stat) => (
+          <div key={stat.label} className={styles.stat}>
+            <span className={styles.statValue}>{stat.value}</span>
+            <span className={styles.statLabel}>{stat.label}</span>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }
 
-export function LandingPage() {
+function MenuIcon({ open }: { open: boolean }) {
   return (
-    <div className={styles.page}>
+    <svg viewBox="0 0 20 20" width="18" height="18" fill="none" aria-hidden="true">
+      {open ? (
+        <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" strokeWidth="1.5" />
+      ) : (
+        <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.5" />
+      )}
+    </svg>
+  );
+}
+
+export function LandingPage() {
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const pageRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const page = pageRef.current;
+    if (!page) return;
+
+    const targets = Array.from(page.querySelectorAll<HTMLElement>("[data-reveal]"));
+    if (
+      typeof IntersectionObserver === "undefined" ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      targets.forEach((target) => target.setAttribute("data-visible", "true"));
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries, currentObserver) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          entry.target.setAttribute("data-visible", "true");
+          currentObserver.unobserve(entry.target);
+        });
+      },
+      { rootMargin: "0px 0px -48px 0px", threshold: 0.12 },
+    );
+    targets.forEach((target) => observer.observe(target));
+
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <div className={styles.page} ref={pageRef}>
       <ConsoleBackdrop variant="hero" />
       <a className={styles.skipLink} href="#main-content">
         Skip to content
@@ -176,11 +220,27 @@ export function LandingPage() {
         <Link to="/" className={styles.brand} aria-label="Blackvariant home">
           <Wordmark />
         </Link>
-        <nav className={styles.nav} aria-label="Main navigation">
-          <a href="#product">Product</a>
-          <a href="#workflow">How it works</a>
-          <a href="#engineering">Engineering</a>
-          <a href="https://github.com/lakshysingh156/BlackVariant" target="_blank" rel="noreferrer">
+        <nav
+          className={styles.nav}
+          id="main-navigation"
+          aria-label="Main navigation"
+          data-open={mobileNavOpen}
+        >
+          <a href="#product" onClick={() => setMobileNavOpen(false)}>
+            Product
+          </a>
+          <a href="#workflow" onClick={() => setMobileNavOpen(false)}>
+            How it works
+          </a>
+          <a href="#engineering" onClick={() => setMobileNavOpen(false)}>
+            Engineering
+          </a>
+          <a
+            href="https://github.com/lakshysingh156/BlackVariant"
+            target="_blank"
+            rel="noreferrer"
+            onClick={() => setMobileNavOpen(false)}
+          >
             GitHub <span aria-hidden="true">↗</span>
           </a>
         </nav>
@@ -193,11 +253,21 @@ export function LandingPage() {
             Get started <ArrowIcon />
           </Link>
         </div>
+        <button
+          type="button"
+          className={styles.mobileNavToggle}
+          aria-label={mobileNavOpen ? "Close navigation" : "Open navigation"}
+          aria-controls="main-navigation"
+          aria-expanded={mobileNavOpen}
+          onClick={() => setMobileNavOpen((open) => !open)}
+        >
+          <MenuIcon open={mobileNavOpen} />
+        </button>
       </header>
 
       <main id="main-content">
         <section className={styles.hero} aria-labelledby="hero-title">
-          <div className={styles.heroCopy}>
+          <div className={styles.heroCopy} data-reveal>
             <p className={styles.eyebrow}>
               <span className={styles.eyebrowMark} aria-hidden="true" />
               Open-source · agent regression testing
@@ -228,14 +298,16 @@ export function LandingPage() {
               Replays run locally. No live side effects.
             </p>
           </div>
-          <ReplayPreview />
+          <div className={styles.heroPreview} data-reveal>
+            <ReplayPreview />
+          </div>
         </section>
 
         <VerdictTicker />
 
         <StatsBand />
 
-        <section className={styles.stackBand} aria-label="Built with">
+        <section className={styles.stackBand} aria-label="Built with" data-reveal>
           <p>Built with a production-minded stack</p>
           <ul>
             {STACK.map((technology) => (
@@ -245,7 +317,7 @@ export function LandingPage() {
         </section>
 
         <section className={styles.workflow} id="workflow" aria-labelledby="workflow-title">
-          <div className={styles.sectionIntro}>
+          <div className={styles.sectionIntro} data-reveal>
             <p className={styles.eyebrow}>
               <span className={styles.eyebrowMark} aria-hidden="true" />A clearer release signal
             </p>
@@ -260,7 +332,7 @@ export function LandingPage() {
             </p>
           </div>
           <div className={styles.workflowGrid}>
-            <article className={styles.workflowCard}>
+            <article className={styles.workflowCard} data-reveal>
               <span className={styles.stepNumber}>01</span>
               <div className={styles.stepGraphic} aria-hidden="true">
                 <span className={styles.codeLine}>
@@ -280,7 +352,7 @@ export function LandingPage() {
               </p>
               <SectionArrow />
             </article>
-            <article className={styles.workflowCard}>
+            <article className={styles.workflowCard} data-reveal>
               <span className={styles.stepNumber}>02</span>
               <div className={styles.stepGraphic} aria-hidden="true">
                 <span className={styles.replayNode}>baseline</span>
@@ -295,7 +367,7 @@ export function LandingPage() {
               </p>
               <SectionArrow />
             </article>
-            <article className={styles.workflowCard}>
+            <article className={styles.workflowCard} data-reveal>
               <span className={styles.stepNumber}>03</span>
               <div className={styles.stepGraphic} aria-hidden="true">
                 <span className={styles.gateLine}>
@@ -319,7 +391,7 @@ export function LandingPage() {
         </section>
 
         <section className={styles.safety} id="product" aria-labelledby="safety-title">
-          <div className={styles.safetyCopy}>
+          <div className={styles.safetyCopy} data-reveal>
             <p className={styles.eyebrow}>
               <span className={styles.eyebrowMark} aria-hidden="true" />
               Safety is part of the design
@@ -333,7 +405,7 @@ export function LandingPage() {
               See the console <ArrowIcon />
             </Link>
           </div>
-          <div className={styles.boundary} aria-label="Execution boundary">
+          <div className={styles.boundary} aria-label="Execution boundary" data-reveal>
             <div className={styles.boundaryColumn}>
               <span className={styles.boundaryLabel}>Your process / CI</span>
               <div className={styles.boundaryNode}>
@@ -371,7 +443,7 @@ export function LandingPage() {
           id="engineering"
           aria-labelledby="engineering-title"
         >
-          <div className={styles.engineeringHead}>
+          <div className={styles.engineeringHead} data-reveal>
             <p className={styles.eyebrow}>
               <span className={styles.eyebrowMark} aria-hidden="true" />
               The engineering behind the product
@@ -379,7 +451,7 @@ export function LandingPage() {
             <h2 id="engineering-title">Thoughtful systems, end to end.</h2>
           </div>
           <div className={styles.engineeringGrid}>
-            <article>
+            <article data-reveal>
               <span className={styles.engineeringIndex}>01 / Reliability</span>
               <h3>Verdicts with statistical context</h3>
               <p>
@@ -387,7 +459,7 @@ export function LandingPage() {
                 quarantined instead of treated as release blockers.
               </p>
             </article>
-            <article>
+            <article data-reveal>
               <span className={styles.engineeringIndex}>02 / Security</span>
               <h3>Built around clear boundaries</h3>
               <p>
@@ -395,7 +467,7 @@ export function LandingPage() {
                 encrypted provider secrets.
               </p>
             </article>
-            <article>
+            <article data-reveal>
               <span className={styles.engineeringIndex}>03 / Delivery</span>
               <h3>Useful from laptop to CI</h3>
               <p>
@@ -404,7 +476,7 @@ export function LandingPage() {
               </p>
             </article>
           </div>
-          <div className={styles.skillLine}>
+          <div className={styles.skillLine} data-reveal>
             <span>Engineering skills</span>
             <ul>
               <li>API design</li>
@@ -419,7 +491,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className={styles.finalCta} aria-labelledby="final-title">
+        <section className={styles.finalCta} aria-labelledby="final-title" data-reveal>
           <p className={styles.eyebrow}>
             <span className={styles.eyebrowMark} aria-hidden="true" />
             Make the next change with confidence

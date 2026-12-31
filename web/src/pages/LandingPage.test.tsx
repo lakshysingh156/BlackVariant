@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
@@ -36,5 +36,40 @@ describe("LandingPage", () => {
     expect(screen.getByRole("heading", { name: /cannot call production/i })).toBeTruthy();
     expect(screen.getByText("Security controls")).toBeTruthy();
     expect(screen.getByText("Statistical testing")).toBeTruthy();
+  });
+
+  it("explains verdicts and puts benchmark results in context", () => {
+    renderLandingPage();
+
+    expect(screen.getByRole("region", { name: "Verdict outcomes" })).toBeTruthy();
+    expect(screen.getByText("Baseline quarantined")).toBeTruthy();
+    expect(screen.getByText("Deterministic example agents · not live LLM traffic")).toBeTruthy();
+  });
+
+  it("provides an accessible collapsible navigation control for small screens", () => {
+    renderLandingPage();
+
+    const menuButton = screen.getByRole("button", { name: "Open navigation" });
+    expect(menuButton.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(menuButton);
+    expect(
+      screen.getByRole("button", { name: "Close navigation" }).getAttribute("aria-expanded"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("link", { name: "Product" }));
+    expect(
+      screen.getByRole("button", { name: "Open navigation" }).getAttribute("aria-expanded"),
+    ).toBe("false");
+  });
+
+  it("keeps every section visible when scroll observation is unavailable", () => {
+    renderLandingPage();
+
+    const revealTargets = Array.from(document.querySelectorAll("[data-reveal]"));
+    expect(revealTargets.length).toBeGreaterThan(0);
+    expect(revealTargets.every((target) => target.getAttribute("data-visible") === "true")).toBe(
+      true,
+    );
   });
 });
