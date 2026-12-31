@@ -153,7 +153,7 @@ curl.exe -fsS http://localhost:8000/v1/auth/providers
 
 ### Add a CI gate
 
-Add a workflow using the composite action; it replays the suite, uploads one run, writes reports and updates the pull request:
+Add a workflow using the composite action; it replays the suite, uploads one run, writes reports and updates the pull request cleanly:
 
 ```yaml
 name: Blackvariant
