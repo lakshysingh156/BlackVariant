@@ -21,10 +21,11 @@
 
 .grid {
   opacity: 0.72;
+  animation: grid-drift 36s linear infinite;
 }
 
 .aura {
-  opacity: 0.5;
+  opacity: 0.26;
   mix-blend-mode: screen;
 }
 
@@ -33,7 +34,7 @@
 }
 
 .terrain {
-  opacity: 0.94;
+  opacity: 0.62;
 }
 
 .heroBackdrop .terrain {
@@ -102,12 +103,12 @@
 }
 
 :global([data-theme="light"]) .aura {
-  opacity: 0.34;
+  opacity: 0.2;
   mix-blend-mode: normal;
 }
 
 :global([data-theme="light"]) .terrain {
-  opacity: 0.82;
+  opacity: 0.56;
 }
 
 :global([data-theme="light"]) .grid {
@@ -120,6 +121,15 @@
 
 :global([data-theme="light"]) .veilLayer {
   opacity: 0.3;
+}
+
+@keyframes grid-drift {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-24px);
+  }
 }
 
 @keyframes flame-breathe {
@@ -185,20 +195,21 @@
 @media (max-width: 720px) {
   .terrain,
   .heroBackdrop .terrain {
-    opacity: 0.8;
+    opacity: 0.56;
   }
 
   .aura,
   .heroBackdrop .aura {
-    opacity: 0.44;
+    opacity: 0.26;
   }
 
   .heroBackdrop .aura {
-    opacity: 0.54;
+    opacity: 0.32;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .grid,
   .flameCluster,
   .tongueBack,
   .tongueSide,

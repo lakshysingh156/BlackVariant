@@ -122,6 +122,7 @@
 }
 
 .statValue {
+  font-family: var(--bv-font-mono);
   font-size: 24px;
   font-weight: var(--bv-weight-semibold);
   line-height: 1.1;

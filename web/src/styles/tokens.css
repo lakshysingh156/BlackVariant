@@ -51,12 +51,12 @@
   /* Neutral soft fill (badges) */
   --bv-neutral-soft: rgba(255, 255, 255, 0.06);
 
-  /* Atmosphere: living terrain field and spectral flame layers (decorative only) */
+  /* Atmosphere: signal terrain and ember layers (decorative only) */
   --bv-backdrop-ink: #f4f5f8;
-  --bv-backdrop-hot: #ff5266;
-  --bv-flame-blue: #3f8cff;
-  --bv-flame-ice: #d8ecff;
-  --bv-flame-veil: #ffffff;
+  --bv-backdrop-hot: #ff9b54;
+  --bv-flame-amber: #e87934;
+  --bv-flame-pale: #ffd0a8;
+  --bv-flame-core: #fff3e7;
   --bv-flame-shadow: #000000;
 
   /* Primary action: bright neutral with dark ink */
@@ -185,10 +185,10 @@
   --bv-neutral-soft: rgba(18, 22, 34, 0.06);
 
   --bv-backdrop-ink: #15171d;
-  --bv-backdrop-hot: #c0343e;
-  --bv-flame-blue: #2f78e0;
-  --bv-flame-ice: #bcdcff;
-  --bv-flame-veil: #ffffff;
+  --bv-backdrop-hot: #8b3e12;
+  --bv-flame-amber: #a94c1b;
+  --bv-flame-pale: #f3c79f;
+  --bv-flame-core: #fff4e8;
   --bv-flame-shadow: #0b0c10;
 
   --bv-primary-bg: #8b3e12;

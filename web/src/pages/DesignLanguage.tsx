@@ -82,8 +82,8 @@ const ALL_TOKENS = SWATCH_GROUPS.flatMap((group) => group.tokens);
 
 const PRINCIPLES = [
   {
-    title: "Layered near-black surfaces",
-    copy: "Cool charcoal layers separated by hairline borders. Structure comes from a top-edge highlight, not from shadows.",
+    title: "An instrument-panel canvas",
+    copy: "Near-black surfaces sit inside a slow signal grid, with hairline borders and a warm ember edge instead of generic shadows.",
   },
   {
     title: "A warm signal accent",
@@ -94,8 +94,8 @@ const PRINCIPLES = [
     copy: "Eyebrows, stat labels and sidebar group labels use 10px uppercase mono with wide tracking. Everything else is natural-case Inter.",
   },
   {
-    title: "Atmosphere without noise",
-    copy: "A dot matrix and a soft radial glow sit behind the shell as inline SVG. Motion is short fades and 6px lifts; reduced-motion turns it off.",
+    title: "Motion with a reason",
+    copy: "The terrain drifts behind the workspace while route entrances and landing reveals make state changes legible. Reduced-motion turns it off.",
   },
 ];
 

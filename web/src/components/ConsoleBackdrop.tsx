@@ -2,7 +2,7 @@ import { useEffect, useId, useRef } from "react";
 
 import styles from "./ConsoleBackdrop.module.css";
 
-const RED_MARKS = [
+const SIGNAL_MARKS = [
   { u: 0.135, v: 0.132, width: 18, phase: 0.4 },
   { u: 0.836, v: 0.036, width: 16, phase: 2.1 },
   { u: 0.796, v: 0.131, width: 14, phase: 3.8 },
@@ -18,7 +18,7 @@ const RED_MARKS = [
 
 type Palette = {
   ink: string;
-  hot: string;
+  accent: string;
 };
 
 function hash3(x: number, y: number, z: number, seed: number): number {
@@ -102,7 +102,7 @@ function readPalette(): Palette {
       computed.getPropertyValue("--bv-backdrop-ink"),
       light ? "21,23,29" : "244,245,248",
     ),
-    hot: tokenToRgb(
+    accent: tokenToRgb(
       computed.getPropertyValue("--bv-backdrop-hot"),
       light ? "192,52,62" : "255,82,102",
     ),
@@ -119,10 +119,10 @@ interface FlameClusterProps {
   scale: number;
   flip?: boolean;
   delay: string;
-  blueId: string;
-  whiteId: string;
-  glowBlueId: string;
-  glowWhiteId: string;
+  amberId: string;
+  coreId: string;
+  glowAmberId: string;
+  glowCoreId: string;
   softBlurId: string;
   coreBlurId: string;
 }
@@ -133,10 +133,10 @@ function FlameCluster({
   scale,
   flip = false,
   delay,
-  blueId,
-  whiteId,
-  glowBlueId,
-  glowWhiteId,
+  amberId,
+  coreId,
+  glowAmberId,
+  glowCoreId,
   softBlurId,
   coreBlurId,
 }: FlameClusterProps) {
@@ -148,32 +148,32 @@ function FlameCluster({
           cy="-96"
           rx="248"
           ry="182"
-          fill={`url(#${glowBlueId})`}
+          fill={`url(#${glowAmberId})`}
           filter={`url(#${softBlurId})`}
         />
-        <ellipse cx="-12" cy="-76" rx="96" ry="96" fill={`url(#${glowWhiteId})`} />
+        <ellipse cx="-12" cy="-76" rx="96" ry="96" fill={`url(#${glowCoreId})`} />
         <g filter={`url(#${softBlurId})`}>
           <path
             className={styles.tongueBack}
             d="M -36 6 C -56 -50 -26 -96 -36 -152 C -42 -196 -18 -226 -10 -278 C -2 -236 16 -218 16 -178 C 28 -204 46 -198 44 -148 C 42 -90 60 -50 40 6 Z"
-            fill={`url(#${blueId})`}
+            fill={`url(#${amberId})`}
           />
           <path
             className={styles.tongueSide}
             d="M -88 6 C -118 -44 -100 -90 -114 -138 C -120 -168 -100 -188 -90 -218 C -74 -180 -56 -158 -62 -116 C -68 -74 -48 -34 -60 6 Z"
-            fill={`url(#${blueId})`}
+            fill={`url(#${amberId})`}
           />
           <path
             className={styles.tongueSideAlt}
             d="M 54 6 C 62 -42 84 -76 78 -124 C 74 -154 94 -176 108 -208 C 118 -170 128 -150 122 -106 C 116 -64 128 -34 112 6 Z"
-            fill={`url(#${blueId})`}
+            fill={`url(#${amberId})`}
           />
         </g>
         <g filter={`url(#${coreBlurId})`}>
           <path
             className={styles.tongueCore}
             d="M -16 4 C -28 -40 -12 -82 -16 -126 C -18 -156 -4 -180 2 -222 C 12 -184 26 -168 22 -132 C 18 -88 34 -44 20 4 Z"
-            fill={`url(#${whiteId})`}
+            fill={`url(#${coreId})`}
           />
         </g>
       </g>
@@ -256,8 +256,8 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
       const barGap = 4.2 * scale;
       const barThickness = clamp(2 * scale, 1.6, 2.4);
       const widths = [1, 0.74, 0.46];
-      ctx.fillStyle = `rgb(${palette.hot})`;
-      for (const mark of RED_MARKS) {
+      ctx.fillStyle = `rgb(${palette.accent})`;
+      for (const mark of SIGNAL_MARKS) {
         const pulse = 0.55 + 0.32 * Math.sin(time * 0.72 + mark.phase);
         const length = mark.width * scale;
         const x = mark.u * width;
@@ -355,10 +355,10 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
   const vignetteId = `${uid}-vignette`;
   const shadeId = `${uid}-shade`;
   const veilId = `${uid}-veil`;
-  const blueId = `${uid}-blue`;
-  const whiteId = `${uid}-white`;
-  const glowBlueId = `${uid}-glow-blue`;
-  const glowWhiteId = `${uid}-glow-white`;
+  const amberId = `${uid}-amber`;
+  const coreId = `${uid}-core`;
+  const glowAmberId = `${uid}-glow-amber`;
+  const glowCoreId = `${uid}-glow-core`;
   const softBlurId = `${uid}-soft-blur`;
   const coreBlurId = `${uid}-core-blur`;
 
@@ -393,25 +393,25 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
         preserveAspectRatio="none"
       >
         <defs>
-          <linearGradient id={blueId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--bv-flame-blue)" stopOpacity="0" />
-            <stop offset="46%" stopColor="var(--bv-flame-blue)" stopOpacity="0.5" />
-            <stop offset="100%" stopColor="var(--bv-flame-ice)" stopOpacity="0.9" />
+          <linearGradient id={amberId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--bv-flame-amber)" stopOpacity="0" />
+            <stop offset="46%" stopColor="var(--bv-flame-amber)" stopOpacity="0.5" />
+            <stop offset="100%" stopColor="var(--bv-flame-pale)" stopOpacity="0.9" />
           </linearGradient>
-          <linearGradient id={whiteId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="var(--bv-flame-veil)" stopOpacity="0" />
-            <stop offset="54%" stopColor="var(--bv-flame-veil)" stopOpacity="0.52" />
-            <stop offset="100%" stopColor="var(--bv-flame-veil)" stopOpacity="0.95" />
+          <linearGradient id={coreId} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="var(--bv-flame-core)" stopOpacity="0" />
+            <stop offset="54%" stopColor="var(--bv-flame-core)" stopOpacity="0.52" />
+            <stop offset="100%" stopColor="var(--bv-flame-core)" stopOpacity="0.95" />
           </linearGradient>
-          <radialGradient id={glowBlueId} cx="50%" cy="58%" r="54%">
-            <stop offset="0%" stopColor="var(--bv-flame-blue)" stopOpacity="0.62" />
-            <stop offset="48%" stopColor="var(--bv-flame-blue)" stopOpacity="0.2" />
-            <stop offset="100%" stopColor="var(--bv-flame-blue)" stopOpacity="0" />
+          <radialGradient id={glowAmberId} cx="50%" cy="58%" r="54%">
+            <stop offset="0%" stopColor="var(--bv-flame-amber)" stopOpacity="0.62" />
+            <stop offset="48%" stopColor="var(--bv-flame-amber)" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="var(--bv-flame-amber)" stopOpacity="0" />
           </radialGradient>
-          <radialGradient id={glowWhiteId} cx="50%" cy="60%" r="54%">
-            <stop offset="0%" stopColor="var(--bv-flame-veil)" stopOpacity="0.36" />
-            <stop offset="52%" stopColor="var(--bv-flame-veil)" stopOpacity="0.1" />
-            <stop offset="100%" stopColor="var(--bv-flame-veil)" stopOpacity="0" />
+          <radialGradient id={glowCoreId} cx="50%" cy="60%" r="54%">
+            <stop offset="0%" stopColor="var(--bv-flame-core)" stopOpacity="0.36" />
+            <stop offset="52%" stopColor="var(--bv-flame-core)" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="var(--bv-flame-core)" stopOpacity="0" />
           </radialGradient>
           <filter id={softBlurId} x="-60%" y="-60%" width="220%" height="220%">
             <feGaussianBlur stdDeviation="16" />
@@ -425,10 +425,10 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
           y={1004}
           scale={0.74}
           delay="-0.8s"
-          blueId={blueId}
-          whiteId={whiteId}
-          glowBlueId={glowBlueId}
-          glowWhiteId={glowWhiteId}
+          amberId={amberId}
+          coreId={coreId}
+          glowAmberId={glowAmberId}
+          glowCoreId={glowCoreId}
           softBlurId={softBlurId}
           coreBlurId={coreBlurId}
         />
@@ -438,10 +438,10 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
           scale={0.76}
           flip
           delay="-4.2s"
-          blueId={blueId}
-          whiteId={whiteId}
-          glowBlueId={glowBlueId}
-          glowWhiteId={glowWhiteId}
+          amberId={amberId}
+          coreId={coreId}
+          glowAmberId={glowAmberId}
+          glowCoreId={glowCoreId}
           softBlurId={softBlurId}
           coreBlurId={coreBlurId}
         />
@@ -450,10 +450,10 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
           y={1006}
           scale={0.6}
           delay="-6.3s"
-          blueId={blueId}
-          whiteId={whiteId}
-          glowBlueId={glowBlueId}
-          glowWhiteId={glowWhiteId}
+          amberId={amberId}
+          coreId={coreId}
+          glowAmberId={glowAmberId}
+          glowCoreId={glowCoreId}
           softBlurId={softBlurId}
           coreBlurId={coreBlurId}
         />
@@ -471,9 +471,9 @@ export function ConsoleBackdrop({ variant = "ambient" }: { variant?: "ambient" |
             <stop offset="100%" stopColor="var(--bv-flame-shadow)" stopOpacity="0" />
           </radialGradient>
           <radialGradient id={veilId} cx="50%" cy="50%" r="54%">
-            <stop offset="0%" stopColor="var(--bv-flame-veil)" stopOpacity="0.4" />
-            <stop offset="52%" stopColor="var(--bv-flame-veil)" stopOpacity="0.1" />
-            <stop offset="100%" stopColor="var(--bv-flame-veil)" stopOpacity="0" />
+            <stop offset="0%" stopColor="var(--bv-flame-core)" stopOpacity="0.4" />
+            <stop offset="52%" stopColor="var(--bv-flame-core)" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="var(--bv-flame-core)" stopOpacity="0" />
           </radialGradient>
         </defs>
         <g className={styles.voidLayer}>

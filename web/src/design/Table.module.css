@@ -27,10 +27,12 @@
   padding: 0 var(--bv-space-3);
   background: var(--bv-surface-2);
   color: var(--bv-subtle);
-  font-size: var(--bv-text-2xs);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
   font-weight: var(--bv-weight-medium);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.09em;
   border-bottom: var(--bv-border-width) solid var(--bv-border);
+  text-transform: uppercase;
   white-space: nowrap;
 }
 

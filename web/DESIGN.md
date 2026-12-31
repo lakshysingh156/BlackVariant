@@ -32,13 +32,13 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
 
 ## Tokens
 
-- **Surfaces:** `--bv-bg` (`#101012`), `--bv-surface`, `--bv-surface-2`,
-  `--bv-surface-3`, `--bv-surface-hover`. Cool charcoal layers, lowest to
-  highest.
+- **Surfaces:** `--bv-bg`, `--bv-surface`, `--bv-surface-2`, `--bv-surface-3`,
+  `--bv-surface-hover`. Near-black charcoal layers, lowest to highest.
 - **Ink:** `--bv-fg`, `--bv-muted`, `--bv-subtle`, `--bv-disabled`.
 - **Lines and atmosphere:** `--bv-border`, `--bv-border-strong` (1px
-  hairlines), `--bv-highlight`, `--bv-grid-dot`.
-- **Accent:** `--bv-accent` (warm amber ink), `--bv-accent-hover`,
+  hairlines), `--bv-highlight`, `--bv-grid-dot`, and ember-toned terrain behind
+  the workspace.
+- **Accent:** `--bv-accent` (warm signal orange), `--bv-accent-hover`,
   `--bv-accent-ink`, `--bv-accent-soft`, `--bv-accent-glow`. Reserved for
   selection, links and information. Filled primary actions use the warm
   amber `--bv-primary-bg` / `--bv-primary-bg-hover` / `--bv-primary-fg`.
@@ -53,7 +53,8 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
   arguments, code, diffs, tabular values and small tracked meta labels.
 - **Controls:** heights 28 / 32 / 42 (`--bv-control-sm|md|lg`).
 - **Motion:** 120ms / 200ms / 420ms, `cubic-bezier(0.2, 0, 0, 1)` and
-  `cubic-bezier(0.16, 1, 0.3, 1)`. All animations collapse under
+  `cubic-bezier(0.16, 1, 0.3, 1)`. The signal grid drifts slowly behind the
+  interface; page entrances and reveals stay brief. All animations collapse under
   `prefers-reduced-motion: reduce`.
 
 ## Typography

@@ -4,6 +4,8 @@
   justify-content: space-between;
   gap: var(--bv-space-5);
   flex-wrap: wrap;
+  padding-bottom: var(--bv-space-5);
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
 }
 
 .titleGroup {
@@ -14,14 +16,26 @@
 
 .eyebrow,
 .signalEyebrow {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-2);
   margin: 0;
-  color: var(--bv-subtle);
+  color: var(--bv-accent);
   font-family: var(--bv-font-mono);
   font-size: 11px;
   font-weight: 500;
   letter-spacing: 0.13em;
   line-height: 1.45;
   text-transform: uppercase;
+}
+
+.eyebrow::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--bv-radius-full);
+  background: currentColor;
+  content: "";
 }
 
 .title {

@@ -91,6 +91,7 @@
 }
 
 .statValue {
+  font-family: var(--bv-font-mono);
   color: var(--bv-fg);
   font-size: 24px;
   font-weight: var(--bv-weight-semibold);
