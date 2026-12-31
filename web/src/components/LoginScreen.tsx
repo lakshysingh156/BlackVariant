@@ -198,6 +198,20 @@ export function LoginScreen() {
                 <strong>4</strong> report formats
               </span>
             </div>
+            <dl className={styles.pitchChips} aria-label="How replays are handled">
+              <div className={styles.pitchChip}>
+                <dt>Storage</dt>
+                <dd>Traces redacted before upload</dd>
+              </div>
+              <div className={styles.pitchChip}>
+                <dt>Runtime</dt>
+                <dd>Fake tools or fail closed</dd>
+              </div>
+              <div className={styles.pitchChip}>
+                <dt>Session</dt>
+                <dd>HttpOnly cookie, never browser storage</dd>
+              </div>
+            </dl>
           </section>
 
           <section className={styles.panel} aria-labelledby="login-title">

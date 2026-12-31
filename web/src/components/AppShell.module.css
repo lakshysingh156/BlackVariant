@@ -58,6 +58,8 @@
   justify-content: space-between;
   gap: var(--bv-space-2);
   padding: 0 6px 20px;
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+  margin-bottom: 18px;
 }
 
 .brandLink {
@@ -370,7 +372,7 @@
   min-height: var(--bv-topbar-height);
   padding: 0 var(--bv-space-8);
   border-bottom: var(--bv-border-width) solid var(--bv-border);
-  background: var(--bv-surface);
+  background: var(--bv-bg);
 }
 
 .breadcrumb {
@@ -578,6 +580,8 @@
   .brandRow {
     order: 1;
     padding: 0;
+    border-bottom: 0;
+    margin-bottom: 0;
   }
 
   .projectCard {

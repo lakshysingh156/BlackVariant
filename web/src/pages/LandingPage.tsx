@@ -367,6 +367,20 @@ export function LandingPage() {
               <span className={styles.safeDot} aria-hidden="true" />
               Replays run locally. No live side effects.
             </p>
+            <dl className={styles.heroChips} aria-label="How replays are handled">
+              <div className={styles.heroChip}>
+                <dt>Storage</dt>
+                <dd>Traces redacted before they leave your runner</dd>
+              </div>
+              <div className={styles.heroChip}>
+                <dt>Runtime</dt>
+                <dd>Write tools resolve to fakes or the replay fails closed</dd>
+              </div>
+              <div className={styles.heroChip}>
+                <dt>Verdict</dt>
+                <dd>5 repeats per scenario, noise-aware decision rule</dd>
+              </div>
+            </dl>
           </div>
           <div className={styles.heroPreview} data-reveal>
             <ReplayPreview />

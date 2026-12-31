@@ -211,6 +211,45 @@
   font-weight: var(--bv-weight-semibold);
 }
 
+.pitchChips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--bv-space-4);
+  margin: var(--bv-space-5) 0 0;
+  padding: 0;
+  width: 100%;
+}
+
+.pitchChip {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: var(--bv-space-2);
+  border-top: var(--bv-border-width) solid var(--bv-border-strong);
+}
+
+.pitchChip dt {
+  color: var(--bv-accent);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.pitchChip dd {
+  margin: 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-2xs);
+  line-height: 1.55;
+}
+
+@media (max-width: 900px) {
+  .pitchChips {
+    grid-template-columns: 1fr;
+  }
+}
+
 .terminalBody {
   margin: 0;
   padding: 18px 20px;
