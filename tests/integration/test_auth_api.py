@@ -10,6 +10,7 @@ import asyncpg
 import pytest
 from fastapi.testclient import TestClient
 
+from blackvariant.api.errors import ApiProblem
 from blackvariant.security.oauth import OAuthCredentials, OAuthProfile, OAuthProvider
 from tests.factories import make_trace_payload
 from tests.integration.helpers import (
@@ -96,7 +97,7 @@ def test_login_me_logout_csrf_and_session_expiry(
     client = client_factory()
 
     response = client.post(
-        "/v1/auth/login", json={"email": "Owner@Example.com", "password": PASSWORD}
+        "/v1/auth/login", json={"email": "  Owner@Example.com  ", "password": PASSWORD}
     )
     assert response.status_code == 200, response.text
     set_cookie_lower = response.headers["set-cookie"].lower()
@@ -188,6 +189,31 @@ def test_login_me_logout_csrf_and_session_expiry(
         "auth.logout",
         "auth.login",
     ]
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {},
+        {"email": "x", "password": PASSWORD},
+        {"email": "owner@example.com", "password": ""},
+        {"email": "owner@example.com", "password": "x" * 257},
+        {"email": "x" * 321, "password": PASSWORD},
+        {"email": "owner@example.com", "password": PASSWORD, "extra": "not-allowed"},
+    ],
+)
+def test_login_rejects_malformed_or_out_of_range_payloads(
+    client_factory: Callable[..., TestClient],
+    payload: dict[str, str],
+) -> None:
+    client = client_factory()
+
+    response = client.post("/v1/auth/login", json=payload)
+
+    assert response.status_code == 422
+    assert response.headers["content-type"].startswith("application/problem+json")
+    assert response.json()["type"].endswith("request-validation")
+    assert "bv_session" not in response.headers.get("set-cookie", "")
 
 
 def test_oauth_links_only_existing_accounts_and_uses_state_pkce_and_sessions(
@@ -373,6 +399,100 @@ def test_oauth_signup_requires_explicit_server_enablement(
     assert response.status_code == 303
     assert response.headers["location"] == "/signup?auth_error=signup_disabled"
     assert client.cookies.get("bv_oauth_state") is None
+
+
+def test_oauth_start_rate_limit_redirects_back_to_login(
+    client_factory: Callable[..., TestClient],
+) -> None:
+    client = client_factory(
+        google_oauth_client_id="google-client",
+        google_oauth_client_secret="google-secret",
+        google_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/google/callback",
+        login_rate_limit=1,
+        login_rate_window_seconds=60,
+    )
+
+    first = client.get("/v1/auth/oauth/google/authorize", follow_redirects=False)
+    limited = client.get("/v1/auth/oauth/google/authorize", follow_redirects=False)
+
+    assert first.status_code == 303
+    assert first.headers["location"].startswith("https://accounts.google.com/")
+    assert limited.status_code == 303
+    assert limited.headers["location"] == "/login?auth_error=rate_limited"
+
+
+def test_oauth_start_service_outage_redirects_to_login(
+    client_factory: Callable[..., TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = client_factory(
+        google_oauth_client_id="google-client",
+        google_oauth_client_secret="google-secret",
+        google_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/google/callback",
+    )
+
+    async def fail_closed(*_args: object, **_kwargs: object) -> None:
+        raise ApiProblem(
+            status=503,
+            title="Unavailable",
+            detail="Rate limiting is unavailable.",
+            type_slug="rate-limit-unavailable",
+        )
+
+    monkeypatch.setattr("blackvariant.api.v1.auth.consume_login_limit", fail_closed)
+
+    response = client.get("/v1/auth/oauth/google/authorize", follow_redirects=False)
+
+    assert response.status_code == 303
+    assert response.headers["location"] == "/login?auth_error=temporarily_unavailable"
+
+
+def test_oauth_signup_callback_rate_limit_returns_signup_error(
+    client_factory: Callable[..., TestClient],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    client = client_factory(
+        allow_oauth_signup=True,
+        google_oauth_client_id="google-client",
+        google_oauth_client_secret="google-secret",
+        google_oauth_redirect_uri="http://localhost:8080/v1/auth/oauth/google/callback",
+        login_rate_limit=1,
+        login_rate_window_seconds=60,
+    )
+
+    async def verified_profile(
+        provider: OAuthProvider,
+        *,
+        code: str,
+        code_verifier: str,
+        credentials: OAuthCredentials,
+    ) -> OAuthProfile:
+        return OAuthProfile(subject="new-google-user", email="new@example.com")
+
+    monkeypatch.setattr("blackvariant.api.v1.auth.fetch_verified_profile", verified_profile)
+    start = client.get(
+        "/v1/auth/oauth/google/authorize?intent=signup",
+        follow_redirects=False,
+    )
+    cookie = client.cookies.get("bv_oauth_state")
+    assert cookie is not None
+    state = cookie.split(".", maxsplit=3)[2]
+
+    completed = client.get(
+        "/v1/auth/oauth/google/callback",
+        params={"code": "provider-code", "state": state},
+        follow_redirects=False,
+    )
+    client.cookies.set("bv_oauth_state", cookie, path="/v1/auth/oauth")
+    limited = client.get(
+        "/v1/auth/oauth/google/callback",
+        params={"code": "provider-code", "state": state},
+        follow_redirects=False,
+    )
+
+    assert start.status_code == 303
+    assert completed.headers["location"] == "/overview"
+    assert limited.headers["location"] == "/signup?auth_error=rate_limited"
 
 
 def test_forwarded_ip_is_trusted_only_when_proxy_headers_enabled(

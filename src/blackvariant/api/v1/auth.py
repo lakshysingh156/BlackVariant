@@ -192,12 +192,21 @@ async def oauth_authorize(
         return _oauth_redirect(settings, error="provider_unavailable", signup=intent == "signup")
     if intent == "signup" and not settings.allow_oauth_signup:
         return _oauth_redirect(settings, error="signup_disabled", signup=True)
-    await consume_login_limit(
-        request,
-        limit=settings.login_rate_limit,
-        window_seconds=settings.login_rate_window_seconds,
-        keys=[f"oauth:start:{provider}:{client_ip(request, settings)}"],
-    )
+    try:
+        await consume_login_limit(
+            request,
+            limit=settings.login_rate_limit,
+            window_seconds=settings.login_rate_window_seconds,
+            keys=[f"oauth:start:{provider}:{client_ip(request, settings)}"],
+        )
+    except ApiProblem as exc:
+        if exc.status == 429:
+            return _oauth_redirect(settings, error="rate_limited", signup=intent == "signup")
+        if exc.status >= 500:
+            return _oauth_redirect(
+                settings, error="temporarily_unavailable", signup=intent == "signup"
+            )
+        raise
     state = secrets.token_urlsafe(32)
     verifier = secrets.token_urlsafe(48)
     cookie_provider = "google" if provider == "google" else "github"
@@ -260,12 +269,19 @@ async def oauth_callback(
     if signup and not settings.allow_oauth_signup:
         return _oauth_redirect(settings, error="signup_disabled", signup=True)
 
-    await consume_login_limit(
-        request,
-        limit=settings.login_rate_limit,
-        window_seconds=settings.login_rate_window_seconds,
-        keys=[f"oauth:callback:{provider}:{client_ip(request, settings)}"],
-    )
+    try:
+        await consume_login_limit(
+            request,
+            limit=settings.login_rate_limit,
+            window_seconds=settings.login_rate_window_seconds,
+            keys=[f"oauth:callback:{provider}:{client_ip(request, settings)}"],
+        )
+    except ApiProblem as exc:
+        if exc.status == 429:
+            return _oauth_redirect(settings, error="rate_limited", signup=signup)
+        if exc.status >= 500:
+            return _oauth_redirect(settings, error="temporarily_unavailable", signup=signup)
+        raise
     try:
         profile = await fetch_verified_profile(
             provider,

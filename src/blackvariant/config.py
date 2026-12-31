@@ -56,6 +56,7 @@ class Settings(BaseSettings):
     # purge at startup and then every N seconds in-process.
     retention_interval_seconds: int = Field(default=0, ge=0, le=604800)
     max_concurrent_runs: int = Field(default=8, ge=1, le=1000)
+    run_migrations_on_startup: bool = False
     google_oauth_client_id: str | None = None
     google_oauth_client_secret: SecretStr | None = None
     google_oauth_redirect_uri: str | None = None

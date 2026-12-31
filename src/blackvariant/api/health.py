@@ -74,17 +74,24 @@ async def healthz() -> dict[str, str]:
 @router.get("/readyz", summary="Readiness probe")
 async def readyz(request: Request) -> JSONResponse:
     settings: Settings = request.app.state.settings
+    startup_ready = getattr(request.app.state, "startup_ready", True)
     postgres, redis = await asyncio.gather(
         check_postgres(settings.database_url),
         check_redis(settings.redis_url),
     )
-    checks = (postgres, redis)
-    ready = all(check.ok for check in checks)
+    checks = {
+        check.name: {"ok": check.ok, "latency_ms": check.latency_ms, "error": check.error}
+        for check in (postgres, redis)
+    }
+    if settings.run_migrations_on_startup:
+        checks["startup_migrations"] = {
+            "ok": startup_ready,
+            "latency_ms": 0.0,
+            "error": None if startup_ready else "in_progress",
+        }
+    ready = startup_ready and all(check.ok for check in (postgres, redis))
     payload = {
         "status": "ready" if ready else "not_ready",
-        "checks": {
-            check.name: {"ok": check.ok, "latency_ms": check.latency_ms, "error": check.error}
-            for check in checks
-        },
+        "checks": checks,
     }
     return JSONResponse(payload, status_code=200 if ready else 503)

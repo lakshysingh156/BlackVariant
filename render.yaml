@@ -6,7 +6,7 @@ services:
     dockerContext: .
     plan: free
     region: oregon
-    healthCheckPath: /healthz
+    healthCheckPath: /readyz
     autoDeployTrigger: commit
     envVars:
       - key: BV_ENVIRONMENT
@@ -16,6 +16,8 @@ services:
       - key: BV_WEB_DIR
         value: /app/web
       - key: BV_TRUST_PROXY_HEADERS
+        value: "true"
+      - key: BV_RUN_MIGRATIONS_ON_STARTUP
         value: "true"
       - key: BV_COOKIE_SECURE
         value: "true"

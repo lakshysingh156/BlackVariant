@@ -1,3 +1,4 @@
+import asyncio
 import re
 from typing import Annotated
 
@@ -120,3 +121,32 @@ def test_readyz_reports_broken_dependencies_without_leaking_credentials(
     assert isinstance(body["checks"]["redis"]["error"], str)
     assert "blackvariant:blackvariant" not in response.text
     assert "postgresql://" not in response.text
+
+
+def test_readyz_waits_for_render_startup_migrations(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import blackvariant.api.app as app_module
+    from blackvariant.config import Settings
+
+    async def hold_migrations(app: FastAPI) -> None:
+        await asyncio.Event().wait()
+
+    monkeypatch.setattr(app_module, "_run_startup_migrations", hold_migrations)
+    settings = Settings(
+        environment="test",
+        log_level="warning",
+        database_url="postgresql://blackvariant:blackvariant@127.0.0.1:1/blackvariant",
+        redis_url="redis://127.0.0.1:1/0",
+        run_migrations_on_startup=True,
+    )
+    with TestClient(app_module.create_app(settings)) as startup_client:
+        assert startup_client.get("/healthz").status_code == 200
+        response = startup_client.get("/readyz")
+
+    assert response.status_code == 503
+    assert response.json()["checks"]["startup_migrations"] == {
+        "ok": False,
+        "latency_ms": 0.0,
+        "error": "in_progress",
+    }

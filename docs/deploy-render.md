@@ -19,7 +19,9 @@ https://<your-service>.onrender.com/readyz    Postgres + Key Value readiness
 
 - **`blackvariant`** - free Docker web service built from
   `deploy/Dockerfile.render`. It builds the console and Python package,
-  applies Alembic migrations, and starts Uvicorn. It does not seed a demo
+  starts Uvicorn immediately, then applies Alembic migrations in the
+  background. Render checks `/readyz`, which stays unavailable until startup
+  migrations and database dependencies are ready. It does not seed a demo
   account or allow anonymous project reads by default.
 - **`blackvariant-db`** - free PostgreSQL 16 database.
 - **`blackvariant-kv`** - free Render Key Value instance for login/write rate
@@ -123,7 +125,9 @@ The free plan is suitable for evaluation, not a durable production SLA:
   concurrency leases. PostgreSQL remains the source of truth for accounts,
   sessions and product data.
 - Free services do not provide shell/SSH or a one-off job runner. Migrations
-  run at startup; optional demo seeding is controlled by `BV_DEMO_PASSWORD`.
+  run in the background at startup while the HTTP port binds immediately;
+  `/readyz` stays unavailable until migrations finish. Optional demo seeding
+  runs after migrations and is controlled by `BV_DEMO_PASSWORD`.
 - The instance is single-replica and does not provide zero-downtime deploys.
   Render cookies are `Secure` because TLS terminates at the Render proxy.
 
@@ -136,7 +140,7 @@ For durable production, use the self-hosted topology in
 ```bash
 docker compose up -d postgres redis
 docker build -f deploy/Dockerfile.render -t blackvariant-render .
-docker run --rm --network blackvariant_default -p 10001:10000 -e PORT=10000 -e BV_DATABASE_URL=postgresql://blackvariant:blackvariant@postgres:5432/blackvariant -e BV_REDIS_URL=redis://redis:6379/0 -e BV_ENVIRONMENT=production -e BV_COOKIE_SECURE=false -e BV_TRUST_PROXY_HEADERS=true blackvariant-render
+docker run --rm --network blackvariant_default -p 10001:10000 -e PORT=10000 -e BV_DATABASE_URL=postgresql://blackvariant:blackvariant@postgres:5432/blackvariant -e BV_REDIS_URL=redis://redis:6379/0 -e BV_ENVIRONMENT=production -e BV_COOKIE_SECURE=false -e BV_TRUST_PROXY_HEADERS=true -e BV_RUN_MIGRATIONS_ON_STARTUP=true blackvariant-render
 ```
 
 Open `http://localhost:10001`; project data requires sign-in. `BV_COOKIE_SECURE=false`

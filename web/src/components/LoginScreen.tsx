@@ -19,7 +19,7 @@ function loginErrorMessage(error: unknown): string {
   return "Could not sign in. Try again.";
 }
 
-function oauthErrorMessage(code: string | null): string | null {
+function oauthErrorMessage(code: string | null, signup: boolean): string | null {
   switch (code) {
     case "account_not_found":
       return "No Blackvariant account matches this verified email. Ask a project owner to provision your account.";
@@ -28,13 +28,27 @@ function oauthErrorMessage(code: string | null): string | null {
     case "identity_conflict":
       return "This sign-in provider is already linked to another account. Contact your workspace owner.";
     case "invalid_state":
-      return "This sign-in attempt expired or could not be verified. Please try again.";
+      return signup
+        ? "This account creation attempt expired or could not be verified. Please try again."
+        : "This sign-in attempt expired or could not be verified. Please try again.";
     case "cancelled":
-      return "Sign-in was cancelled.";
+      return signup ? "Account creation was cancelled." : "Sign-in was cancelled.";
     case "provider_unavailable":
-      return "That sign-in provider is not configured for this installation.";
+      return signup
+        ? "That account creation provider is not configured for this installation."
+        : "That sign-in provider is not configured for this installation.";
     case "provider_failed":
-      return "The provider could not complete sign-in. Please try again.";
+      return signup
+        ? "The provider could not complete account creation. Please try again."
+        : "The provider could not complete sign-in. Please try again.";
+    case "rate_limited":
+      return signup
+        ? "Too many account creation attempts. Wait a few minutes, then try again."
+        : "Too many sign-in attempts. Wait a few minutes, then try again.";
+    case "temporarily_unavailable":
+      return signup
+        ? "Account creation is temporarily unavailable. Please try again shortly."
+        : "Sign-in is temporarily unavailable. Please try again shortly.";
     default:
       return code === null ? null : "Sign-in could not be completed. Please try again.";
   }
@@ -56,6 +70,9 @@ export function LoginScreen() {
     staleTime: 60_000,
   });
   const { signIn, sessionExpired, bootstrapError, retryBootstrap } = useAuth();
+  const canCreateAccount =
+    providersQuery.data?.signup_enabled === true &&
+    (providersQuery.data.google || providersQuery.data.github);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -63,7 +80,8 @@ export function LoginScreen() {
   const [terminalTab, setTerminalTab] = useState<"compare" | "ci" | "guard">("compare");
   const formErrorId = useId();
   const providerNoticeId = useId();
-  const oauthError = oauthErrorMessage(new URLSearchParams(location.search).get("auth_error"));
+  const oauthErrorCode = new URLSearchParams(location.search).get("auth_error");
+  const oauthError = oauthErrorMessage(oauthErrorCode, isAccessRequest);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -185,11 +203,15 @@ export function LoginScreen() {
           <section className={styles.panel} aria-labelledby="login-title">
             <p className={styles.eyebrow}>{isAccessRequest ? "Workspace access" : "Console"}</p>
             <h1 id="login-title" className={styles.title}>
-              {isAccessRequest ? "Create your account" : "Sign in to Blackvariant"}
+              {isAccessRequest
+                ? providersQuery.isPending || canCreateAccount
+                  ? "Create your account"
+                  : "Request workspace access"
+                : "Sign in to Blackvariant"}
             </h1>
             <p className={styles.copy}>
               {isAccessRequest
-                ? providersQuery.data?.signup_enabled
+                ? canCreateAccount
                   ? "Create a private workspace with a verified Google or GitHub account."
                   : "Blackvariant access is managed by workspace owners. Ask your project owner to add your email."
                 : "Review replay runs, scenario history and release verdicts for your project."}
@@ -241,7 +263,7 @@ export function LoginScreen() {
                       className={styles.providerButton}
                       disabled
                       aria-describedby={providerNoticeId}
-                      title={`${label} sign-in is not available for this server.`}
+                      title={`${label} ${isAccessRequest ? "account creation" : "sign-in"} is not available for this server.`}
                     >
                       <Icon />
                       Continue with {label}
@@ -253,7 +275,9 @@ export function LoginScreen() {
                 {providersQuery.isPending
                   ? "Checking available sign-in providers…"
                   : providersQuery.isError
-                    ? "Could not load provider availability. Email sign-in is still available."
+                    ? isAccessRequest
+                      ? "Could not confirm account creation options. Try again shortly or ask a workspace owner for access."
+                      : "Could not load provider availability. Email sign-in is still available."
                     : isAccessRequest
                       ? providersQuery.data?.signup_enabled &&
                         (providersQuery.data.google || providersQuery.data.github)
@@ -265,6 +289,16 @@ export function LoginScreen() {
               </p>
               {isAccessRequest ? (
                 <div className={styles.accessRequest}>
+                  {providersQuery.isError ? (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      loading={providersQuery.isFetching}
+                      onClick={() => void providersQuery.refetch()}
+                    >
+                      Retry provider check
+                    </Button>
+                  ) : null}
                   <Link to="/login" className={styles.returnLink}>
                     Back to sign in
                   </Link>

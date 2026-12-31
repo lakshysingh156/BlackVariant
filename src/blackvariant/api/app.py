@@ -5,6 +5,7 @@ process (laptop or CI), which uploads traces and results here. See ADR 0002.
 """
 
 import asyncio
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -26,6 +27,10 @@ from blackvariant.logging import configure_logging, get_logger
 from blackvariant.security.rate_limit import RedisConcurrencyLimiter, RedisRateLimiter
 
 logger = get_logger(__name__)
+
+_STARTUP_MIGRATION_ATTEMPTS = 12
+_STARTUP_MIGRATION_RETRY_SECONDS = 5
+_STARTUP_COMMAND_TIMEOUT_SECONDS = 60
 
 
 async def _run_retention_purge(app: FastAPI, settings: Settings) -> None:
@@ -58,6 +63,104 @@ async def _retention_loop(app: FastAPI, settings: Settings, interval_seconds: in
         await asyncio.sleep(interval_seconds)
 
 
+async def _run_startup_command(
+    command: list[str],
+    *,
+    stdin: bytes | None = None,
+) -> bool:
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *command,
+            stdin=asyncio.subprocess.PIPE if stdin is not None else asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.STDOUT,
+        )
+    except OSError as exc:
+        logger.error(
+            "app.startup_command_unavailable",
+            command=command[0],
+            error_type=type(exc).__name__,
+        )
+        return False
+    try:
+        output, _ = await asyncio.wait_for(
+            process.communicate(stdin), timeout=_STARTUP_COMMAND_TIMEOUT_SECONDS
+        )
+    except TimeoutError:
+        with suppress(ProcessLookupError):
+            process.kill()
+        await process.communicate()
+        logger.error(
+            "app.startup_command_timed_out",
+            command=command[0],
+            timeout_seconds=_STARTUP_COMMAND_TIMEOUT_SECONDS,
+        )
+        return False
+    except asyncio.CancelledError:
+        with suppress(ProcessLookupError):
+            process.kill()
+        await process.communicate()
+        raise
+    if process.returncode != 0:
+        logger.error(
+            "app.startup_command_failed",
+            command=command[0],
+            returncode=process.returncode,
+            output=output.decode("utf-8", errors="replace")[-4000:],
+        )
+        return False
+    if output:
+        logger.info(
+            "app.startup_command_completed",
+            command=command[0],
+            output=output.decode("utf-8", errors="replace")[-4000:],
+        )
+    return True
+
+
+async def _run_startup_migrations(app: FastAPI) -> None:
+    commands: list[tuple[list[str], bytes | None]] = [(["alembic", "upgrade", "head"], None)]
+    demo_password = os.environ.get("BV_DEMO_PASSWORD", "")
+    if demo_password:
+        commands.append(
+            (
+                [
+                    "bv",
+                    "demo",
+                    "seed",
+                    "--email",
+                    os.environ.get("BV_DEMO_EMAIL", "viewer@blackvariant.dev"),
+                    "--slug",
+                    "blackvariant",
+                    "--role",
+                    os.environ.get("BV_DEMO_ROLE", "viewer"),
+                    "--password-stdin",
+                ],
+                demo_password.encode(),
+            )
+        )
+
+    for attempt in range(1, _STARTUP_MIGRATION_ATTEMPTS + 1):
+        complete = True
+        for command, stdin in commands:
+            if not await _run_startup_command(command, stdin=stdin):
+                complete = False
+                break
+        if complete:
+            app.state.startup_ready = True
+            logger.info("app.startup_tasks_completed")
+            return
+        if attempt < _STARTUP_MIGRATION_ATTEMPTS:
+            logger.warning(
+                "app.startup_tasks_retrying",
+                attempt=attempt,
+                attempts=_STARTUP_MIGRATION_ATTEMPTS,
+                delay_seconds=_STARTUP_MIGRATION_RETRY_SECONDS,
+            )
+            await asyncio.sleep(_STARTUP_MIGRATION_RETRY_SECONDS)
+    logger.error("app.startup_tasks_exhausted", attempts=_STARTUP_MIGRATION_ATTEMPTS)
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings if settings is not None else get_settings()
     configure_logging(level=resolved.log_level)
@@ -71,8 +174,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.redis = redis_client
         app.state.rate_limiter = RedisRateLimiter(redis_client)
         app.state.concurrency_limiter = RedisConcurrencyLimiter(redis_client)
+        app.state.startup_ready = not resolved.run_migrations_on_startup
         logger.info("app.started", environment=resolved.environment, version=__version__)
         retention_task: asyncio.Task[None] | None = None
+        startup_task: asyncio.Task[None] | None = None
+        if resolved.run_migrations_on_startup:
+            startup_task = asyncio.create_task(
+                _run_startup_migrations(app),
+                name="startup-migrations",
+            )
         if resolved.retention_interval_seconds > 0:
             retention_task = asyncio.create_task(
                 _retention_loop(app, resolved, resolved.retention_interval_seconds),
@@ -85,6 +195,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            if startup_task is not None:
+                startup_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await startup_task
             if retention_task is not None:
                 retention_task.cancel()
                 with suppress(asyncio.CancelledError):

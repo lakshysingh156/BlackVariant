@@ -124,7 +124,7 @@ describe("AppShell and session auth", () => {
       { session: null },
     );
 
-    expect(screen.getByRole("heading", { name: "Create your account" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Request workspace access" })).toBeTruthy();
     expect(screen.getByText(/managed by workspace owners/)).toBeTruthy();
 
     await user.click(screen.getByRole("link", { name: "Back to sign in" }));
@@ -138,6 +138,103 @@ describe("AppShell and session auth", () => {
     expect(
       screen.getByText("Google and GitHub sign-in aren’t configured for this server."),
     ).toBeTruthy();
+  });
+
+  it("explains cancelled signup and OAuth rate limits in the signup flow", async () => {
+    mockFetch(async () => jsonResponse({ google: true, github: false, signup_enabled: true }));
+    renderConsole(
+      "/signup?auth_error=cancelled",
+      <>
+        <Route element={<AppShell />}>
+          <Route path="/signup" element={null} />
+          <Route path="/login" element={null} />
+        </Route>
+      </>,
+      { session: null },
+    );
+
+    expect(await screen.findByRole("heading", { name: "Create your account" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("Account creation was cancelled.");
+  });
+
+  it("can retry provider discovery when signup options fail to load", async () => {
+    const user = userEvent.setup();
+    let providerRequests = 0;
+    mockFetch(async () => {
+      providerRequests += 1;
+      if (providerRequests === 1) {
+        return problemResponse(503, "Unavailable", {
+          detail: "Provider availability is unavailable.",
+        });
+      }
+      return jsonResponse({ google: true, github: false, signup_enabled: true });
+    });
+    renderConsole(
+      "/signup",
+      <>
+        <Route element={<AppShell />}>
+          <Route path="/signup" element={null} />
+          <Route path="/login" element={null} />
+        </Route>
+      </>,
+      { session: null },
+    );
+
+    expect(await screen.findByText(/Could not confirm account creation options/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Retry provider check" }));
+
+    expect(await screen.findByRole("link", { name: "Continue with Google" })).toBeTruthy();
+    expect(providerRequests).toBe(2);
+  });
+
+  it("shows a clear message when provider account creation is rate limited", async () => {
+    mockFetch(async () => jsonResponse({ google: true, github: false, signup_enabled: true }));
+    renderConsole(
+      "/signup?auth_error=rate_limited",
+      <>
+        <Route element={<AppShell />}>
+          <Route path="/signup" element={null} />
+          <Route path="/login" element={null} />
+        </Route>
+      </>,
+      { session: null },
+    );
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Too many account creation attempts");
+  });
+
+  it("shows server rate limits without losing the sign-in form", async () => {
+    const user = userEvent.setup();
+    mockFetch(async (input) => {
+      if (fetchUrl(input) === "/v1/auth/me") {
+        return problemResponse(401, "Unauthorized");
+      }
+      if (fetchUrl(input) === "/v1/auth/providers") {
+        return jsonResponse({ google: false, github: false, signup_enabled: false });
+      }
+      return problemResponse(429, "Too Many Requests", {
+        detail: "Too many login attempts. Try again later.",
+      });
+    });
+    renderConsole(
+      "/login",
+      <>
+        <Route element={<AppShell />}>
+          <Route path="/login" element={null} />
+        </Route>
+      </>,
+      { session: null },
+    );
+
+    await user.type(screen.getByLabelText("Email"), "owner@example.com");
+    await user.type(screen.getByLabelText("Password"), "incorrect-password");
+    await user.click(screen.getByRole("button", { name: "Sign in" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Too many login attempts. Try again later.",
+    );
+    expect(screen.getByLabelText("Password")).toBeTruthy();
   });
 
   it("bootstraps anonymously, validates the login form, and signs in with a cookie session", async () => {
@@ -174,7 +271,7 @@ describe("AppShell and session auth", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByRole("alert").textContent).toBe("Enter your email address.");
 
-    await user.type(screen.getByLabelText("Email"), "owner@example.com");
+    await user.type(screen.getByLabelText("Email"), " owner@example.com ");
     await user.click(screen.getByRole("button", { name: "Sign in" }));
     expect(screen.getByRole("alert").textContent).toBe("Enter your password.");
 
