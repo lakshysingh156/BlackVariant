@@ -209,27 +209,47 @@ export default function OverviewPage() {
         </div>
       </section>
 
-      <div className={shared.statGrid} role="group" aria-label="Recent replay metrics">
+      <div
+        className={cx(shared.statGrid, styles.metricStrip)}
+        role="group"
+        aria-label="Recent replay metrics"
+      >
         <div className={shared.statCard}>
           <span className={shared.statLabel}>Runs analyzed</span>
-          <span className={shared.statValue}>{runsQuery.isSuccess ? runs.length : "-"}</span>
+          <span className={cx(shared.statValue, styles.metricValue)}>
+            {runsQuery.isSuccess ? runs.length : "-"}
+          </span>
           <span className={shared.statHint}>Most recent uploads · max 5</span>
         </div>
         <div className={shared.statCard}>
           <span className={shared.statLabel}>Scenario executions</span>
-          <span className={shared.statValue}>{runsQuery.isSuccess ? scenarioExecutions : "-"}</span>
+          <span className={cx(shared.statValue, styles.metricValue)}>
+            {runsQuery.isSuccess ? scenarioExecutions : "-"}
+          </span>
           <span className={shared.statHint}>Across the analyzed runs</span>
         </div>
         <div className={shared.statCard}>
           <span className={shared.statLabel}>Regression verdicts</span>
-          <span className={cx(shared.statValue, totalRegressions > 0 && shared.countDanger)}>
+          <span
+            className={cx(
+              shared.statValue,
+              styles.metricValue,
+              totalRegressions > 0 && shared.countDanger,
+            )}
+          >
             {runsQuery.isSuccess ? totalRegressions : "-"}
           </span>
           <span className={shared.statHint}>Require release review</span>
         </div>
         <div className={shared.statCard}>
           <span className={shared.statLabel}>Flaky verdicts</span>
-          <span className={cx(shared.statValue, totalFlaky > 0 && shared.countWarning)}>
+          <span
+            className={cx(
+              shared.statValue,
+              styles.metricValue,
+              totalFlaky > 0 && shared.countWarning,
+            )}
+          >
             {runsQuery.isSuccess ? totalFlaky : "-"}
           </span>
           <span className={shared.statHint}>Separated from regressions</span>

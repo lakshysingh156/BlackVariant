@@ -263,14 +263,14 @@ main,
 
 .hero h1 {
   margin: 0;
-  font-size: clamp(48px, 4.5vw, 64px);
-  font-weight: var(--bv-weight-medium);
-  line-height: 1;
-  letter-spacing: -0.06em;
+  font-size: clamp(54px, 5.2vw, 78px);
+  font-weight: var(--bv-weight-semibold);
+  line-height: 0.99;
+  letter-spacing: -0.075em;
 }
 
 .heroTitleAccent {
-  color: var(--bv-muted);
+  color: var(--bv-accent);
 }
 
 .heroDescription {
@@ -388,6 +388,50 @@ main,
   font-size: var(--bv-text-xl);
   font-weight: var(--bv-weight-medium);
   letter-spacing: -0.03em;
+}
+
+.previewTabs {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.previewTabList {
+  width: 100%;
+  justify-content: flex-start;
+  overflow-x: auto;
+  gap: var(--bv-space-4);
+  padding: 0;
+  border: 0;
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+  border-radius: 0;
+  background: transparent;
+}
+
+.previewTabList button {
+  height: 38px;
+  padding: 0 var(--bv-space-1);
+  border-radius: 0;
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.previewTabList button[data-state="active"] {
+  border-bottom: 2px solid var(--bv-accent);
+  background: transparent;
+  color: var(--bv-fg);
+}
+
+.previewTabList button:focus-visible {
+  outline-offset: -3px;
+}
+
+.previewPanel {
+  min-width: 0;
+  min-height: 310px;
 }
 
 .repeatLabel {
@@ -549,6 +593,143 @@ main,
   background: var(--bv-surface-2);
   color: var(--bv-subtle);
   font-size: 10px;
+}
+
+.traceHeader,
+.gateReportTop,
+.gateArtifacts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bv-space-3);
+  color: var(--bv-subtle);
+  font-family: var(--bv-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+
+.traceHeader {
+  padding: var(--bv-space-3) 0;
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+}
+
+.traceList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.traceStep {
+  display: grid;
+  grid-template-columns: 28px 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--bv-space-3);
+  min-height: 62px;
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+}
+
+.traceIndex,
+.traceKind,
+.traceState {
+  font-family: var(--bv-font-mono);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.traceIndex,
+.traceKind {
+  color: var(--bv-subtle);
+}
+
+.traceRail {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--bv-accent);
+}
+
+.traceCopy {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.traceValue {
+  overflow: hidden;
+  color: var(--bv-fg);
+  font-family: var(--bv-font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.traceState {
+  color: var(--bv-success);
+  text-transform: uppercase;
+}
+
+.traceNote {
+  margin: var(--bv-space-4) 0 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-2xs);
+}
+
+.gateReport {
+  margin-top: var(--bv-space-4);
+  border: var(--bv-border-width) solid var(--bv-border);
+  background: var(--bv-surface-2);
+}
+
+.gateReportTop {
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
+}
+
+.gateDecision {
+  display: flex;
+  align-items: center;
+  gap: var(--bv-space-3);
+  padding: var(--bv-space-5) var(--bv-space-4);
+}
+
+.gateDecisionMark {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  place-items: center;
+  border: var(--bv-border-width) solid var(--bv-danger-soft);
+  border-radius: 50%;
+  color: var(--bv-danger);
+  font-family: var(--bv-font-mono);
+  font-weight: var(--bv-weight-semibold);
+}
+
+.gateDecision strong {
+  color: var(--bv-fg);
+  font-size: var(--bv-text-sm);
+  font-weight: var(--bv-weight-medium);
+}
+
+.gateDecision p {
+  margin: 4px 0 0;
+  color: var(--bv-muted);
+  font-size: var(--bv-text-2xs);
+}
+
+.gateArtifacts {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  padding: var(--bv-space-3) var(--bv-space-4);
+  border-top: var(--bv-border-width) solid var(--bv-border);
+  text-transform: none;
+}
+
+.gateArtifacts span:first-child {
+  margin-right: auto;
+  text-transform: uppercase;
 }
 
 .tickerBand {
@@ -762,19 +943,24 @@ main,
 }
 
 .workflowGrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-direction: column;
   margin-top: var(--bv-space-16);
-  border: var(--bv-border-width) solid var(--bv-border);
-  border-radius: var(--bv-radius-lg);
-  background: var(--bv-surface);
+  border-top: var(--bv-border-width) solid var(--bv-border-strong);
 }
 
 .workflowCard {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  grid-template-areas:
+    "number graphic"
+    "copy graphic";
+  align-items: center;
+  column-gap: clamp(48px, 9vw, 140px);
   min-width: 0;
-  padding: var(--bv-space-6);
-  border-top: 2px solid var(--bv-border);
+  padding: var(--bv-space-10) 0;
+  border-bottom: var(--bv-border-width) solid var(--bv-border);
   transition:
     border-color var(--bv-duration-fast) var(--bv-ease),
     opacity var(--bv-duration-slow) var(--bv-ease-out),
@@ -791,14 +977,6 @@ main,
   transition-delay: 180ms;
 }
 
-.workflowCard + .workflowCard {
-  border-left: var(--bv-border-width) solid var(--bv-border);
-}
-
-.workflowCard:hover {
-  border-top-color: var(--bv-accent);
-}
-
 .stepNumber,
 .engineeringIndex {
   color: var(--bv-accent);
@@ -808,17 +986,37 @@ main,
   text-transform: uppercase;
 }
 
+.stepNumber {
+  grid-area: number;
+  align-self: end;
+}
+
+.stepCopy {
+  grid-area: copy;
+  align-self: start;
+  padding-top: var(--bv-space-4);
+}
+
 .stepGraphic {
+  grid-area: graphic;
   display: flex;
   flex-direction: column;
   justify-content: center;
   gap: var(--bv-space-2);
-  min-height: 140px;
-  margin: var(--bv-space-6) 0;
-  padding: var(--bv-space-4);
+  min-height: 210px;
+  margin: 0;
+  padding: var(--bv-space-6);
   border: var(--bv-border-width) solid var(--bv-border);
-  border-radius: var(--bv-radius-md);
-  background: var(--bv-surface-2);
+  border-left: 2px solid var(--bv-accent-soft);
+  background: var(--bv-surface);
+  transition:
+    border-color var(--bv-duration-fast) var(--bv-ease),
+    background-color var(--bv-duration-fast) var(--bv-ease);
+}
+
+.workflowCard:hover .stepGraphic {
+  border-color: var(--bv-accent);
+  background-color: var(--bv-surface-2);
 }
 
 .codeLine,
@@ -876,7 +1074,7 @@ main,
   letter-spacing: -0.02em;
 }
 
-.workflowCard > p,
+.stepCopy > p,
 .engineeringGrid p {
   margin: var(--bv-space-3) 0 0;
   color: var(--bv-muted);
@@ -1158,7 +1356,7 @@ main,
   }
 
   .hero h1 {
-    font-size: clamp(42px, 4.4vw, 52px);
+    font-size: clamp(48px, 5.2vw, 58px);
   }
 
   .nav {
@@ -1316,21 +1514,30 @@ main,
   }
 
   .workflowGrid {
-    grid-template-columns: 1fr;
+    margin-top: var(--bv-space-10);
   }
 
   .workflowCard {
-    padding: var(--bv-space-5);
-  }
-
-  .workflowCard + .workflowCard {
-    border-top: var(--bv-border-width) solid var(--bv-border);
-    border-left: 0;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "number"
+      "graphic"
+      "copy";
+    row-gap: var(--bv-space-3);
+    padding: var(--bv-space-6) 0;
   }
 
   .stepGraphic {
-    min-height: 100px;
-    margin-top: var(--bv-space-3);
+    min-height: 150px;
+    padding: var(--bv-space-4);
+  }
+
+  .stepCopy {
+    padding-top: var(--bv-space-2);
+  }
+
+  .previewPanel {
+    min-height: 0;
   }
 
   .engineeringGrid {
@@ -1421,7 +1628,7 @@ main,
   }
 
   .hero h1 {
-    font-size: clamp(44px, 12.5vw, 58px);
+    font-size: clamp(42px, 12vw, 56px);
   }
 
   .heroDescription {

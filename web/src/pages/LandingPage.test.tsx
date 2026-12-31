@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
@@ -16,8 +17,10 @@ describe("LandingPage", () => {
   it("introduces the product, labels its sample output, and links into the console", () => {
     renderLandingPage();
 
-    expect(screen.getByRole("heading", { name: /Ship agent changes with evidence/i })).toBeTruthy();
-    expect(screen.getByText("Example output")).toBeTruthy();
+    expect(
+      screen.getByRole("heading", { name: /Ship the change\.\s*See what breaks\./i }),
+    ).toBeTruthy();
+    expect(screen.getByText("Illustrative data")).toBeTruthy();
     expect(screen.getByRole("table", { name: "Illustrative replay verdicts" })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Create a workspace/ }).getAttribute("href")).toBe(
       "/signup",
@@ -36,6 +39,18 @@ describe("LandingPage", () => {
     expect(screen.getByRole("heading", { name: /cannot call production/i })).toBeTruthy();
     expect(screen.getByText("Security controls")).toBeTruthy();
     expect(screen.getByText("Statistical testing")).toBeTruthy();
+  });
+
+  it("switches the replay demo between verdict, trace, and CI views", async () => {
+    const user = userEvent.setup();
+    renderLandingPage();
+
+    await user.click(screen.getByRole("tab", { name: "Tool trace" }));
+    expect(screen.getByText("refund_order(amount=48.00)")).toBeTruthy();
+
+    await user.click(screen.getByRole("tab", { name: "CI gate" }));
+    expect(screen.getByText("REQUIRED CHECK")).toBeTruthy();
+    expect(screen.getByText("junit.xml")).toBeTruthy();
   });
 
   it("explains verdicts and puts benchmark results in context", () => {

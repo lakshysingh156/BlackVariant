@@ -2,13 +2,24 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ConsoleBackdrop } from "../components/ConsoleBackdrop";
-import { ThemeToggle, Wordmark } from "../design";
+import { Tabs, TabsContent, TabsList, TabsTrigger, ThemeToggle, Wordmark } from "../design";
 import styles from "./LandingPage.module.css";
 
 const REPLAY_ROWS = [
   { name: "refund_duplicate_guard", baseline: "5 / 5", candidate: "1 / 5", verdict: "Regression" },
   { name: "calendar_no_slots", baseline: "5 / 5", candidate: "5 / 5", verdict: "Pass" },
   { name: "write_tool_guard", baseline: "5 / 5", candidate: "5 / 5", verdict: "Pass" },
+] as const;
+
+const TRACE_STEPS = [
+  { index: "01", kind: "USER TURN", value: "Please refund order ORD-1842", state: "Captured" },
+  { index: "02", kind: "TOOL CALL", value: "refund_order(amount=48.00)", state: "Faked" },
+  {
+    index: "03",
+    kind: "ASSERTION",
+    value: "Refund matches the original order total",
+    state: "Passed",
+  },
 ] as const;
 
 const STACK = ["Python 3.12", "FastAPI", "React 19", "TypeScript", "PostgreSQL", "Docker"];
@@ -41,78 +52,136 @@ function ArrowIcon() {
 }
 
 function ReplayPreview() {
+  const [previewTab, setPreviewTab] = useState("results");
+
   return (
-    <div className={styles.preview} aria-label="Illustrative replay result">
+    <section className={styles.preview} aria-label="Illustrative replay report">
       <div className={styles.previewBar}>
         <div className={styles.windowDots} aria-hidden="true">
           <span />
           <span />
           <span />
         </div>
-        <span className={styles.previewPath}>blackvariant / replay review</span>
-        <span className={styles.exampleTag}>Example output</span>
+        <span className={styles.previewPath}>RUN / 0142 · REFUND AGENT</span>
+        <span className={styles.exampleTag}>Illustrative data</span>
       </div>
       <div className={styles.previewBody}>
         <div className={styles.previewHeading}>
           <div>
-            <p className={styles.previewEyebrow}>Candidate · prompt-v2</p>
-            <h2>Replay verdicts</h2>
+            <p className={styles.previewEyebrow}>CANDIDATE · PROMPT-V2</p>
+            <h2>Behavioral replay</h2>
           </div>
-          <span className={styles.repeatLabel}>5 repeats / scenario</span>
+          <span className={styles.repeatLabel}>5 REPEATS / SCENARIO</span>
         </div>
-        <div className={styles.commandBlock} aria-hidden="true">
-          {COMMAND_LINES.map((line) => (
-            <span key={line} className={styles.commandLine}>
-              <i />
-              {line}
-            </span>
-          ))}
-        </div>
-        <div className={styles.tableWrap}>
-          <table className={styles.replayTable} aria-label="Illustrative replay verdicts">
-            <thead>
-              <tr>
-                <th scope="col">Scenario</th>
-                <th scope="col">Baseline</th>
-                <th scope="col">Candidate</th>
-                <th scope="col">Verdict</th>
-              </tr>
-            </thead>
-            <tbody>
-              {REPLAY_ROWS.map((row) => (
-                <tr key={row.name}>
-                  <th scope="row">{row.name}</th>
-                  <td>{row.baseline}</td>
-                  <td>{row.candidate}</td>
-                  <td>
-                    <span
-                      className={row.verdict === "Regression" ? styles.regression : styles.pass}
-                    >
-                      <span className={styles.verdictDot} aria-hidden="true" />
-                      {row.verdict}
-                    </span>
-                  </td>
-                </tr>
+        <Tabs
+          value={previewTab}
+          onValueChange={(value) => setPreviewTab(value)}
+          className={styles.previewTabs}
+        >
+          <TabsList aria-label="Replay report views" className={styles.previewTabList}>
+            <TabsTrigger value="results">Results</TabsTrigger>
+            <TabsTrigger value="trace">Tool trace</TabsTrigger>
+            <TabsTrigger value="gate">CI gate</TabsTrigger>
+          </TabsList>
+          <TabsContent value="results" className={styles.previewPanel}>
+            <div className={styles.commandBlock}>
+              {COMMAND_LINES.map((line) => (
+                <span key={line} className={styles.commandLine}>
+                  <i />
+                  {line}
+                </span>
               ))}
-            </tbody>
-          </table>
-        </div>
-        <div className={styles.previewResult}>
-          <span className={styles.resultMark} aria-hidden="true">
-            !
-          </span>
-          <div>
-            <strong>Regression found</strong>
-            <p>One scenario changed beyond the expected noise margin.</p>
-          </div>
-          <span className={styles.blockedLabel}>Release blocked</span>
-        </div>
+            </div>
+            <div className={styles.tableWrap}>
+              <table className={styles.replayTable} aria-label="Illustrative replay verdicts">
+                <thead>
+                  <tr>
+                    <th scope="col">Scenario</th>
+                    <th scope="col">Baseline</th>
+                    <th scope="col">Candidate</th>
+                    <th scope="col">Verdict</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {REPLAY_ROWS.map((row) => (
+                    <tr key={row.name}>
+                      <th scope="row">{row.name}</th>
+                      <td>{row.baseline}</td>
+                      <td>{row.candidate}</td>
+                      <td>
+                        <span
+                          className={row.verdict === "Regression" ? styles.regression : styles.pass}
+                        >
+                          <span className={styles.verdictDot} aria-hidden="true" />
+                          {row.verdict}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className={styles.previewResult}>
+              <span className={styles.resultMark} aria-hidden="true">
+                !
+              </span>
+              <div>
+                <strong>Regression found</strong>
+                <p>One scenario changed beyond the expected noise margin.</p>
+              </div>
+              <span className={styles.blockedLabel}>Release blocked</span>
+            </div>
+          </TabsContent>
+          <TabsContent value="trace" className={styles.previewPanel}>
+            <div className={styles.traceHeader}>
+              <span>SCENARIO / REFUND-1842</span>
+              <span>3 EVENTS</span>
+            </div>
+            <ol className={styles.traceList}>
+              {TRACE_STEPS.map((step) => (
+                <li key={step.index} className={styles.traceStep}>
+                  <span className={styles.traceIndex}>{step.index}</span>
+                  <span className={styles.traceRail} aria-hidden="true" />
+                  <span className={styles.traceCopy}>
+                    <span className={styles.traceKind}>{step.kind}</span>
+                    <span className={styles.traceValue}>{step.value}</span>
+                  </span>
+                  <span className={styles.traceState}>{step.state}</span>
+                </li>
+              ))}
+            </ol>
+            <p className={styles.traceNote}>Tool responses are replayed from the fake world.</p>
+          </TabsContent>
+          <TabsContent value="gate" className={styles.previewPanel}>
+            <div className={styles.gateReport}>
+              <div className={styles.gateReportTop}>
+                <span>REQUIRED CHECK</span>
+                <span>EXIT CODE 1</span>
+              </div>
+              <div className={styles.gateDecision}>
+                <span className={styles.gateDecisionMark} aria-hidden="true">
+                  !
+                </span>
+                <div>
+                  <strong>Release blocked</strong>
+                  <p>1 regression across 4 scenarios</p>
+                </div>
+              </div>
+              <div className={styles.gateArtifacts}>
+                <span>REPORTS WRITTEN</span>
+                <span>markdown</span>
+                <span>junit.xml</span>
+                <span>report.json</span>
+              </div>
+            </div>
+          </TabsContent>
+        </Tabs>
       </div>
       <div className={styles.previewFoot}>
-        <span>Deterministic replay</span>
-        <span>Fake tools · isolated execution</span>
+        <span>DETERMINISTIC REPLAY</span>
+        <span>FAKE TOOLS · ISOLATED EXECUTION</span>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -273,12 +342,13 @@ export function LandingPage() {
               Open-source · agent regression testing
             </p>
             <h1 id="hero-title">
-              Ship agent changes <br />
-              <span className={styles.heroTitleAccent}>with evidence.</span>
+              Ship the change.
+              <br />
+              <span className={styles.heroTitleAccent}>See what breaks.</span>
             </h1>
             <p className={styles.heroDescription}>
-              Replay real agent behavior against new prompts, models, and tools. Catch meaningful
-              regressions before they reach production.
+              Replay agent behavior against a new prompt, model, or tool. Find the regression before
+              it reaches production.
             </p>
             <div className={styles.heroActions}>
               <Link to="/signup" className={styles.primaryButton}>
@@ -345,12 +415,14 @@ export function LandingPage() {
                   <i /> response recorded
                 </span>
               </div>
-              <h3>Capture real behavior</h3>
-              <p>
-                Record agent runs and turn important flows into versioned YAML scenarios with
-                explicit checks.
-              </p>
-              <SectionArrow />
+              <div className={styles.stepCopy}>
+                <h3>Capture real behavior</h3>
+                <p>
+                  Record agent runs and turn important flows into versioned YAML scenarios with
+                  explicit checks.
+                </p>
+                <SectionArrow />
+              </div>
             </article>
             <article className={styles.workflowCard} data-reveal>
               <span className={styles.stepNumber}>02</span>
@@ -360,12 +432,14 @@ export function LandingPage() {
                 <span className={styles.replayNode}>candidate</span>
                 <span className={styles.repeatBadge}>× 5</span>
               </div>
-              <h3>Replay in fake worlds</h3>
-              <p>
-                Compare a proposed change with controlled fake tools, then repeat runs to tell a
-                genuine shift from flaky behavior.
-              </p>
-              <SectionArrow />
+              <div className={styles.stepCopy}>
+                <h3>Replay in fake worlds</h3>
+                <p>
+                  Compare a proposed change with controlled fake tools, then repeat runs to tell a
+                  genuine shift from flaky behavior.
+                </p>
+                <SectionArrow />
+              </div>
             </article>
             <article className={styles.workflowCard} data-reveal>
               <span className={styles.stepNumber}>03</span>
@@ -380,12 +454,14 @@ export function LandingPage() {
                   <i /> regression · block
                 </span>
               </div>
-              <h3>Gate on evidence</h3>
-              <p>
-                Add the CLI to CI. Publish Markdown, JSON, JUnit XML, or CSV reports and block only
-                on a regression.
-              </p>
-              <SectionArrow />
+              <div className={styles.stepCopy}>
+                <h3>Gate on evidence</h3>
+                <p>
+                  Add the CLI to CI. Publish Markdown, JSON, JUnit XML, or CSV reports and block
+                  only on a regression.
+                </p>
+                <SectionArrow />
+              </div>
             </article>
           </div>
         </section>

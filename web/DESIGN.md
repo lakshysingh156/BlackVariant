@@ -56,6 +56,9 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
   `cubic-bezier(0.16, 1, 0.3, 1)`. The signal grid drifts slowly behind the
   interface; page entrances and reveals stay brief. All animations collapse under
   `prefers-reduced-motion: reduce`.
+- **Marketing surfaces:** product stories use numbered editorial rows with a
+  real interface example, not a row of feature cards. The replay example uses
+  underlined tabs to keep the verdict, trace and CI output in one focused frame.
 
 ## Typography
 
@@ -119,7 +122,8 @@ and document it below.
   dots and the focus ring meet 3:1.
 - Every interactive element shows the shared `:focus-visible` ring
   (`--bv-focus-ring`, 2px, 2px offset).
-- Dense tables over card grids. Real empty, loading and error states.
+- Dense tables over card grids. Real empty, loading and error states. Marketing
+  feature stories use editorial rows; dashboard metrics use a ruled strip.
 
 ## Icons
 
