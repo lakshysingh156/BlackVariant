@@ -71,6 +71,15 @@ export function ChevronRightIcon(props: IconProps) {
   );
 }
 
+export function SearchIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="7" cy="7" r="4.25" />
+      <path d="m10.25 10.25 3.25 3.25" />
+    </Icon>
+  );
+}
+
 export function ActivityIcon(props: IconProps) {
   return (
     <Icon {...props}>

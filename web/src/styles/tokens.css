@@ -30,13 +30,13 @@
   --bv-highlight: rgba(255, 255, 255, 0.055);
   --bv-grid-dot: rgba(255, 255, 255, 0.045);
 
-  /* Accent: selection, links, information. Never decorative. */
-  --bv-accent: #dedee2;
-  --bv-accent-hover: #ffffff;
+  /* Accent: warm signal for selection, links and primary actions. */
+  --bv-accent: #ff9b54;
+  --bv-accent-hover: #ffb47a;
   --bv-accent-ink: #09090b;
   --bv-accent-contrast: #09090b;
-  --bv-accent-soft: rgba(255, 255, 255, 0.09);
-  --bv-accent-glow: rgba(255, 255, 255, 0.14);
+  --bv-accent-soft: rgba(255, 155, 84, 0.13);
+  --bv-accent-glow: rgba(255, 155, 84, 0.18);
 
   /* Semantic */
   --bv-success: #4ade9f;
@@ -60,9 +60,9 @@
   --bv-flame-shadow: #000000;
 
   /* Primary action: bright neutral with dark ink */
-  --bv-primary-bg: #f2f2f4;
-  --bv-primary-bg-hover: #dedee2;
-  --bv-primary-fg: #141416;
+  --bv-primary-bg: #ff9b54;
+  --bv-primary-bg-hover: #ffb47a;
+  --bv-primary-fg: #09090b;
 
   /* Overlays and focus */
   --bv-overlay: rgba(4, 5, 9, 0.72);
@@ -142,8 +142,8 @@
   --bv-z-tooltip: 60;
 
   /* Layout */
-  --bv-content-max: 1320px;
-  --bv-sidebar-width: 264px;
+  --bv-content-max: 1480px;
+  --bv-sidebar-width: 248px;
   --bv-topbar-height: 56px;
 }
 
@@ -166,12 +166,12 @@
   --bv-highlight: rgba(18, 22, 34, 0.04);
   --bv-grid-dot: rgba(18, 22, 34, 0.14);
 
-  --bv-accent: #25252a;
-  --bv-accent-hover: #09090b;
+  --bv-accent: #8b3e12;
+  --bv-accent-hover: #6e2d0b;
   --bv-accent-ink: #ffffff;
   --bv-accent-contrast: #ffffff;
-  --bv-accent-soft: rgba(18, 22, 34, 0.07);
-  --bv-accent-glow: rgba(18, 22, 34, 0.12);
+  --bv-accent-soft: rgba(139, 62, 18, 0.1);
+  --bv-accent-glow: rgba(139, 62, 18, 0.14);
 
   --bv-success: #0e7a50;
   --bv-success-soft: rgba(14, 122, 80, 0.1);
@@ -191,8 +191,8 @@
   --bv-flame-veil: #ffffff;
   --bv-flame-shadow: #0b0c10;
 
-  --bv-primary-bg: #25252a;
-  --bv-primary-bg-hover: #09090b;
+  --bv-primary-bg: #8b3e12;
+  --bv-primary-bg-hover: #6e2d0b;
   --bv-primary-fg: #ffffff;
 
   --bv-overlay: rgba(18, 22, 34, 0.42);

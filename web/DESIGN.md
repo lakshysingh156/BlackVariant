@@ -38,10 +38,10 @@ stored theme (`localStorage["bv-theme"]`, dark by default) before first paint.
 - **Ink:** `--bv-fg`, `--bv-muted`, `--bv-subtle`, `--bv-disabled`.
 - **Lines and atmosphere:** `--bv-border`, `--bv-border-strong` (1px
   hairlines), `--bv-highlight`, `--bv-grid-dot`.
-- **Accent:** `--bv-accent` (cobalt ink), `--bv-accent-hover`,
+- **Accent:** `--bv-accent` (warm amber ink), `--bv-accent-hover`,
   `--bv-accent-ink`, `--bv-accent-soft`, `--bv-accent-glow`. Reserved for
-  selection, links and information. Filled primary actions use
-  `--bv-primary-bg` (cobalt) / `--bv-primary-bg-hover` / `--bv-primary-fg`.
+  selection, links and information. Filled primary actions use the warm
+  amber `--bv-primary-bg` / `--bv-primary-bg-hover` / `--bv-primary-fg`.
 - **Semantic:** `--bv-success`, `--bv-warning`, `--bv-danger` with `-soft`
   fills and hover/ink pairs, plus `--bv-neutral-soft`. Verdict mapping: pass
   → success, regression → danger, flaky → warning, improved → accent.

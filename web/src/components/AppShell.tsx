@@ -12,6 +12,7 @@ import {
   Kbd,
   LayersIcon,
   LogOutIcon,
+  SearchIcon,
   SlidersIcon,
   TerminalIcon,
   ThemeToggle,
@@ -51,6 +52,22 @@ function initials(name: string): string {
 
 function navClass({ isActive }: { isActive: boolean }): string {
   return cx(styles.navItem, isActive && styles.navItemActive);
+}
+
+function pageContext(pathname: string): string {
+  if (pathname === "/overview") return "Overview";
+  if (pathname === "/runs") return "Runs";
+  if (pathname.startsWith("/runs/") && pathname.includes("/scenarios/")) return "Comparison";
+  if (pathname.startsWith("/runs/")) return "Run detail";
+  if (pathname === "/scenarios") return "Scenarios";
+  if (pathname === "/scenarios/new") return "New scenario";
+  if (pathname.endsWith("/trends") && pathname.startsWith("/scenarios/")) {
+    return "Scenario history";
+  }
+  if (pathname.startsWith("/scenarios/")) return "Scenario editor";
+  if (pathname === "/trends") return "Trends";
+  if (pathname === "/settings") return "Settings";
+  return "Workspace";
 }
 
 function SessionLoading() {
@@ -270,16 +287,6 @@ export function AppShell() {
           onSelect={selectProject}
         />
 
-        <button
-          type="button"
-          className={styles.commandTrigger}
-          onClick={() => setPaletteOpen(true)}
-          aria-label="Open command palette"
-        >
-          <span className={styles.commandTriggerLabel}>Quick jump…</span>
-          <Kbd>Ctrl K</Kbd>
-        </button>
-
         <nav className={styles.nav} aria-label="Project">
           <span className={styles.navGroupLabel}>Monitor</span>
           <NavLink to="/overview" className={navClass}>
@@ -336,8 +343,30 @@ export function AppShell() {
         </div>
       </aside>
       <div className={styles.main}>
+        <header className={styles.topbar}>
+          <div className={styles.breadcrumb} aria-label="Current location">
+            <span className={styles.breadcrumbProject}>Workspace</span>
+            <span className={styles.breadcrumbSeparator} aria-hidden="true">
+              /
+            </span>
+            <span className={styles.breadcrumbPage}>{pageContext(location.pathname)}</span>
+          </div>
+          <button
+            type="button"
+            className={styles.commandTrigger}
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Open command palette"
+          >
+            <SearchIcon className={styles.commandIcon} />
+            <span className={styles.commandTriggerLabel}>Search</span>
+            <Kbd>Ctrl K</Kbd>
+          </button>
+        </header>
         <main id="main-content" ref={mainRef} tabIndex={-1} className={styles.mainInner}>
-          <div className={styles.content} key={activeProjectId ?? "no-project"}>
+          <div
+            className={styles.content}
+            key={`${activeProjectId ?? "no-project"}:${location.pathname}`}
+          >
             <Suspense fallback={<div className={shared.pageFallback}>Loading page…</div>}>
               <Outlet />
             </Suspense>

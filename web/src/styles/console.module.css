@@ -1,7 +1,7 @@
 .page {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-8);
+  gap: var(--bv-space-10);
   min-width: 0;
 }
 
@@ -40,7 +40,7 @@
 
 .title {
   margin: 0;
-  font-size: clamp(30px, 2.4vw, 36px);
+  font-size: clamp(32px, 2.8vw, 40px);
   font-weight: var(--bv-weight-semibold);
   line-height: var(--bv-leading-tight);
   letter-spacing: -0.035em;
@@ -130,7 +130,7 @@
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  padding: 20px 18px;
+  padding: 18px 20px;
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);
   border-radius: var(--bv-radius-lg);
@@ -185,7 +185,7 @@
 .section {
   display: flex;
   flex-direction: column;
-  gap: var(--bv-space-4);
+  gap: var(--bv-space-5);
   min-width: 0;
 }
 
@@ -224,7 +224,7 @@
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  padding: clamp(var(--bv-space-10), 7vw, var(--bv-space-16)) var(--bv-space-8);
+  padding: clamp(var(--bv-space-12), 8vw, var(--bv-space-20)) var(--bv-space-8);
   overflow: hidden;
   border: var(--bv-border-width) solid var(--bv-border);
   border-top-color: var(--bv-border-strong);

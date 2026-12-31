@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -54,6 +54,15 @@ function ExpiringContent() {
 }
 
 describe("AppShell and session auth", () => {
+  it("shows a clear workspace breadcrumb and command search in the global header", () => {
+    renderConsole("/runs", shellRoutes());
+
+    const header = screen.getByRole("banner");
+    expect(within(header).getByText("Workspace")).toBeTruthy();
+    expect(within(header).getByText("Runs")).toBeTruthy();
+    expect(within(header).getByRole("button", { name: "Open command palette" })).toBeTruthy();
+  });
+
   it("links only configured OAuth providers to their authorize endpoints", async () => {
     mockFetch(async (input) => {
       expect(fetchUrl(input)).toBe("/v1/auth/providers");

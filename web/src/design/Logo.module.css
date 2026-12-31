@@ -1,7 +1,7 @@
 .mark {
   display: inline-flex;
   flex: none;
-  color: var(--bv-fg);
+  color: var(--bv-accent);
   transition: transform var(--bv-duration-base) var(--bv-ease-out);
 }
 

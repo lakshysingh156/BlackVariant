@@ -86,8 +86,8 @@ const PRINCIPLES = [
     copy: "Cool charcoal layers separated by hairline borders. Structure comes from a top-edge highlight, not from shadows.",
   },
   {
-    title: "One cobalt accent",
-    copy: "Filled actions and active states use cobalt; text accent marks links and selection. Semantic colour stays on verdicts and stats.",
+    title: "A warm signal accent",
+    copy: "A restrained amber accent marks active navigation, links and primary actions. Semantic colours stay reserved for verdicts and status.",
   },
   {
     title: "Tracked mono for meta only",

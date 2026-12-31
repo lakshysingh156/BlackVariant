@@ -40,6 +40,7 @@ export {
   MoonIcon,
   PlusIcon,
   RefreshIcon,
+  SearchIcon,
   ShieldIcon,
   SlidersIcon,
   SunIcon,
